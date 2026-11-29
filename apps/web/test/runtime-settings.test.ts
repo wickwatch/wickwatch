@@ -1,0 +1,89 @@
+import type { ManagedInstance, SettingsRollout } from "@wickwatch/core";
+import { flushPromises, mount, RouterLinkStub } from "@vue/test-utils";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import RuntimeSettings from "../src/components/RuntimeSettings.vue";
+import { i18n, setLocale } from "../src/i18n";
+import { session } from "../src/session";
+
+const instance = (name: string, configVersion: number, differs = true) =>
+  ({
+    name,
+    config: { version: 2 },
+    deployment: {
+      status: "running",
+      managed: true,
+      configVersion,
+      ...(differs ? { settingDifferences: [{ setting: "memory_limit", wanted: 1024 ** 3 }] } : {}),
+    },
+  }) as ManagedInstance;
+let instances: ManagedInstance[];
+let rollout: SettingsRollout | undefined;
+let posted: unknown[];
+
+beforeEach(() => {
+  setLocale("en", false);
+  signIn("admin");
+  instances = [instance("a", 2), instance("b", 1), instance("c", 2, false)];
+  rollout = undefined;
+  posted = [];
+  vi.stubGlobal("fetch", (input: URL, init?: RequestInit) => {
+    if (!input.pathname.endsWith("/apply-settings")) return Promise.resolve(Response.json(instances));
+    if (init?.method === "POST") {
+      posted.push(JSON.parse(String(init.body)));
+      rollout = { running: true, startedAt: "2026-11-29T12:00:00.000Z", pending: ["a"], updated: [], skipped: [] };
+      return Promise.resolve(Response.json(rollout, { status: 202 }));
+    }
+    return Promise.resolve(Response.json(rollout ? { rollout } : {}));
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+function signIn(role: "admin" | "viewer") {
+  session.value = {
+    setupRequired: false,
+    masterKeyConfigured: true,
+    user: { username: "a", role, totpEnabled: false, apiTokens: 0 },
+  };
+}
+const render = async () => {
+  const wrapper = mount(RuntimeSettings, { global: { plugins: [i18n], stubs: { RouterLink: RouterLinkStub } } });
+  await flushPromises();
+  return wrapper;
+};
+
+it("applies to the instances that differ only in settings, after confirmation, and says what it did", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const wrapper = await render();
+  expect(wrapper.findAll("li").map((l) => l.text())).toEqual([
+    "a · The container runs without the memory limit of 1,024 MB.",
+  ]);
+  await wrapper
+    .findAll("button")
+    .find((b) => b.text() === "Apply to all")
+    ?.trigger("click");
+  const dialog = wrapper.findComponent({ name: "ConfirmDialog" });
+  expect(dialog.props("message")).toContain("Deploys a again");
+  expect(dialog.props("message")).toContain("Each running bot restarts");
+  expect(posted).toEqual([]);
+  dialog.vm.$emit("confirm");
+  await flushPromises();
+  expect(posted).toEqual([{ confirm: "all" }]);
+  expect(wrapper.text()).toContain("Applying to one instance");
+
+  rollout = { ...rollout!, running: false, pending: [], skipped: [{ name: "a", reason: "open_position" }] };
+  await vi.advanceTimersByTimeAsync(2000);
+  await flushPromises();
+  expect(wrapper.text()).toContain("No instance changed. a left alone: open position.");
+});
+
+it("offers viewers no button, and stays away while nothing differs", async () => {
+  signIn("viewer");
+  const viewer = await render();
+  expect(viewer.text()).toContain("without the memory limit");
+  expect(viewer.findAll("button")).toHaveLength(0);
+  instances = [instance("c", 2, false)];
+  expect((await render()).find("section").exists()).toBe(false);
+});

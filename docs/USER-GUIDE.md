@@ -53,7 +53,7 @@ Open the instance, tab **Configuration**:
 
 - **Create container** creates the bot's container from the current version and leaves it stopped; **Create and start** also starts it. Both ask for confirmation, because a started bot trades on the account.
 - After you **Edit** and save again, the new version is not in effect yet. A banner says "Version N is saved, the container still uses version M" (also on the Overview tab) with **Apply version N**. On a running bot that is a restart. A stopped or crashed bot stays stopped until you start it.
-- The same banner appears when the container runs with other runtime settings than it would get now, e.g. without the memory limit (`INSTANCE_MEMORY_LIMIT`) or with another restart policy (`INSTANCE_RESTART_POLICY`). **Apply version N** builds it again with them; wickwatch never does so on its own.
+- The same banner appears when the container runs with other runtime settings than it would get now, e.g. without the memory limit (`INSTANCE_MEMORY_LIMIT`) or with another restart policy (`INSTANCE_RESTART_POLICY`). **Apply version N** builds it again with them; **Apply to all** on the Algos page does so for every instance that differs only in these settings, leaving those with an open position alone. wickwatch never does so on its own.
 - **Start, Stop, Restart** are in the page head, and in every row of the instance table on the Overview.
 - The history lists every version with author, comment and what changed. **Restore…** takes an old version back as a new one. **Download .cbotset** gives the parameters of a version as a file.
 - **Duplicate** (menu in the page head) starts a new instance with the same settings. **Delete** removes the instance with its history and its container; nothing changes at the broker.

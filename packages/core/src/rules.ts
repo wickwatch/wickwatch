@@ -134,3 +134,15 @@ export function newerVersion(current: string, tags: readonly string[]): string |
   const version = latest === undefined ? undefined : stableVersion(latest);
   return own && version && compareVersions(version, own) > 0 ? latest : undefined;
 }
+
+/**
+ * wickwatch's container runs the saved configuration version, but with other runtime settings than it would get now:
+ * deploying it again changes nothing but the settings ("apply to all").
+ */
+export const onlySettingsDiffer = (instance: {
+  config: { version: number };
+  deployment?: { managed: boolean; configVersion?: number; settingDifferences?: readonly unknown[] };
+}): boolean =>
+  instance.deployment?.managed === true &&
+  instance.deployment.configVersion === instance.config.version &&
+  (instance.deployment.settingDifferences?.length ?? 0) > 0;

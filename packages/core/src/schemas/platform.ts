@@ -51,3 +51,7 @@ export const rolloutProgress = {
 /** An update of all instances to the platform image ("update all"), running in the background or done. */
 export const ImageRollout = Type.Object({ image: Type.String(), ...rolloutProgress });
 export type ImageRollout = Type.Static<typeof ImageRollout>;
+
+/** Applying changed runtime settings (e.g. the memory limit) to all instances that differ only in them. */
+export const SettingsRollout = Type.Object(rolloutProgress);
+export type SettingsRollout = Type.Static<typeof SettingsRollout>;

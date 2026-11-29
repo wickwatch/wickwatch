@@ -281,6 +281,7 @@
       "invalid_parameters": "Some parameters are invalid; see the marked fields.",
       "invalid_order_label": "The order label pattern is missing or not a valid regular expression.",
       "algo_not_found": "This algo version no longer exists.",
+      "instance_changed": "The instance was changed meanwhile.",
       "config_unchanged": "Nothing changed compared to the current version.",
       "account_in_use": "Instances are set up on this account; delete them first.",
       "algo_in_use": "An instance uses this algo version; switch it to another version first.",
@@ -1028,6 +1029,7 @@
       "instance_schedule_pause": "Paused by its schedule",
       "instance_schedule_resume": "Started again after its pause",
       "platform_image": "Platform version chosen",
+      "instance_apply_settings": "Runtime settings applied to all instances",
       "instance_update_images": "All instances updated to the platform version",
       "instance_update_algo": "Instances moved to an algo version and deployed",
       "algo_update": "Algo version filed under another name or version"
@@ -1206,5 +1208,15 @@
     "downloadFailed": "Version {version} could not be downloaded; see the server log.",
     "updating": "Updating to {version}: {done} of {total} done, now {name}.",
     "updatingStart": "Updating to {version}: waiting for the download …"
+  },
+  "runtimeSettings": {
+    "title": "Runtime settings",
+    "intro": "These instances run their saved configuration, but with other runtime settings than they would get now:",
+    "applyAll": "Apply to all",
+    "confirm": "Deploys {names} again with the current runtime settings, one after the other. Each running bot restarts; stopped ones stay stopped. Instances with an open position are left alone.",
+    "applying": "Applying: {done} of {total} done, now {name}.",
+    "applyingStart": "Applying to one instance … | Applying to {total} instances …",
+    "applied": "Runtime settings applied: {names}.",
+    "nothingApplied": "No instance changed."
   }
 }

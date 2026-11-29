@@ -1,6 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AdapterError } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listTags, registryOf } from "../src/services/registry";
 import { loginAs, startApp, type TestApp } from "./helpers";
@@ -221,6 +222,92 @@ describe("platform image", () => {
     await vi.waitFor(async () => {
       expect((await progress())?.running).toBe(false);
     });
+  });
+
+  it("applies runtime settings to all that differ only in them, except open positions and changed ones", async () => {
+    // x1 holds a position, x3 has a newer version, x4 gets one during the rollout, x5 has nothing to apply.
+    const symbols = { x1: "GER40", x2: "US30", x3: "GER40", x4: "US30", x5: "GER40" };
+    for (const [name, symbol] of Object.entries(symbols)) await createInstance(name, symbol);
+    const save = async (name: "x3" | "x4") => {
+      const res = await inject("POST", `/managed-instances/${name}/configs`, {
+        algoId,
+        symbol: symbols[name],
+        period: "m5",
+        parameters: { RiskPercent: 1, EntryMode: "Pullback" },
+        attribution: { mode: "auto" },
+      });
+      expect(res.statusCode).toBe(201);
+    };
+    await save("x3");
+    await inject("POST", "/instances/x2/start", { confirm: "x2" });
+    // What the runtime would report: a difference until the instance is updated.
+    const outdated = new Set(["x1", "x2", "x3", "x4"]);
+    const { runtime } = t.adapters;
+    const list = runtime.list.bind(runtime);
+    vi.spyOn(runtime, "list").mockImplementation(async () =>
+      (await list()).map((i) =>
+        outdated.has(i.ref) ? { ...i, settingDifferences: [{ setting: "restart_policy" as const }] } : i,
+      ),
+    );
+    const update = runtime.update.bind(runtime);
+    const updates = vi.spyOn(runtime, "update").mockImplementation(async (ref, spec, opts) => {
+      outdated.delete(ref);
+      return update(ref, spec, opts);
+    });
+    const real = t.app.overview.overview.bind(t.app.overview);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.spyOn(t.app.overview, "overview").mockImplementation(async (...args) => {
+      await held;
+      const loaded = await real(...args);
+      return {
+        ...loaded,
+        instances: loaded.instances.map((i) => ({ ...i, openPositions: i.name === "x1" ? 1 : 0 })),
+      };
+    });
+
+    const url = "/managed-instances/apply-settings";
+    const viewer = await loginAs(t, "viewer");
+    expect((await inject("POST", url, { confirm: "all" }, viewer)).statusCode).toBe(403);
+    expect((await inject("POST", url, { confirm: "x" })).json()).toEqual({ error: "confirmation_required" });
+    const started = await inject("POST", url, { confirm: "all" });
+    expect(started.statusCode).toBe(202);
+    expect(started.json()).toMatchObject({ running: true, pending: ["x1", "x2", "x4"] });
+    for (const other of [url, "/managed-instances/update-images"]) {
+      expect((await inject("POST", other, { confirm: "all" })).json()).toEqual({ error: "update_running" });
+    }
+    await save("x4");
+    release();
+    const progress = async () => (await inject("GET", url)).json<{ rollout?: { running: boolean } }>().rollout;
+    await vi.waitFor(async () => {
+      expect((await progress())?.running).toBe(false);
+    });
+    expect(await progress()).toMatchObject({
+      updated: ["x2"],
+      skipped: [
+        { name: "x1", reason: "open_position" },
+        { name: "x4", reason: "failed", error: "instance_changed" },
+      ],
+    });
+    expect(updates.mock.calls.map((c) => c[0])).toEqual(["x2"]);
+    expect((await list()).find((i) => i.ref === "x2")?.status).toBe("running");
+    const log = await t.db
+      .selectFrom("audit_log")
+      .select("details")
+      .where("action", "=", "instance.apply_settings")
+      .execute();
+    expect(log.map((l) => JSON.parse(l.details ?? "{}") as unknown)).toEqual([
+      { updated: ["x2"], skipped: ["x1: open_position", "x4: failed"] },
+    ]);
+  });
+
+  it("does not report an unreachable runtime as nothing to apply", async () => {
+    vi.spyOn(t.adapters.runtime, "list").mockRejectedValue(new AdapterError("unavailable", "down"));
+    const res = await inject("POST", "/managed-instances/apply-settings", { confirm: "all" });
+    expect(res.statusCode).toBeGreaterThanOrEqual(500);
+    // The slot is free again.
+    vi.restoreAllMocks();
+    expect((await inject("POST", "/managed-instances/apply-settings", { confirm: "all" })).statusCode).toBe(202);
   });
 
   it("fetches a chosen image ahead and shows the download", async () => {

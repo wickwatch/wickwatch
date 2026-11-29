@@ -1,4 +1,4 @@
-import type { RuntimeSettingDifference } from "@wickwatch/core";
+import type { ManagedInstance, RuntimeSettingDifference } from "@wickwatch/core";
 import type { ManagedInstanceDetail } from "./api";
 import { formatFileSize } from "./format";
 
@@ -24,6 +24,10 @@ function settingText(t: Translate, locale: string, difference: RuntimeSettingDif
   return t(current === wanted ? "deploy.settings.memorySwap" : "deploy.settings.memoryOther", named);
 }
 
+/** The runtime settings an instance runs differently, as sentences. */
+export const settingsText = (t: Translate, locale: string, managed: ManagedInstance): string =>
+  (managed.deployment?.settingDifferences ?? []).map((d) => settingText(t, locale, d)).join(" ");
+
 /** What an outdated deployment runs, the same on the overview and the configuration tab. */
 export function outdatedText(t: Translate, locale: string, managed: ManagedInstanceDetail): string {
   const parts: string[] = [];
@@ -32,6 +36,7 @@ export function outdatedText(t: Translate, locale: string, managed: ManagedInsta
     const running = managed.deployment?.configVersion;
     parts.push(running ? t("deploy.outdated", { version, running }) : t("deploy.outdatedUnknown", { version }));
   }
-  for (const d of managed.deployment?.settingDifferences ?? []) parts.push(settingText(t, locale, d));
+  const settings = settingsText(t, locale, managed);
+  if (settings) parts.push(settings);
   return parts.join(" ");
 }
