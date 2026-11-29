@@ -4,6 +4,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+### Added
+- Instances whose container runs with other runtime settings than it would get now (`INSTANCE_MEMORY_LIMIT`, `INSTANCE_RESTART_POLICY`) show it, with the reason, like a newer configuration version, and **Apply version N** gives them the settings. So far they kept the old settings without a sign until a new configuration version was saved. Nothing is restarted on its own. A memory limit the host cannot apply (no memory cgroup) is not reported. (#81)
+
 ## 0.10.3 – 2026-11-27
 
 ### Added

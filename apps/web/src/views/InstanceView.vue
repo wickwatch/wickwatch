@@ -85,7 +85,7 @@ const runningVersion = computed(() => {
   return d?.managed ? d.configVersion : undefined;
 });
 
-/** The container runs another configuration than the saved one (applied in the configuration tab). */
+/** The container runs another configuration or other runtime settings than it would get now (applied in the configuration tab). */
 const outdated = computed(() => (isOutdated(managed.value) ? managed.value : undefined));
 
 /** An account wickwatch knows gets a link to its page; one only seen in the labels stays plain text. */
@@ -265,7 +265,7 @@ async function remove() {
       <template v-if="tab === 'overview'">
         <!-- Same message as in the configuration tab; applying stays there, so this only links to it. -->
         <AppBanner v-if="outdated" tone="warning" :title="$t('alert.level.warning')">
-          <span>{{ outdatedText($t, outdated) }}</span>
+          <span>{{ outdatedText($t, locale, outdated) }}</span>
           <template #actions>
             <RouterLink :to="{ name: 'instance-config', params: { ref: instanceRef } }" class="btn">
               {{ $t("deploy.toConfig") }}

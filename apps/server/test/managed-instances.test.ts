@@ -195,6 +195,15 @@ describe("managed instances", () => {
       image: "wickwatch-demo-runtime:1.0.0",
     });
 
+    // Settings the runtime would apply now are passed on.
+    const differences = [{ setting: "memory_limit" as const, wanted: 1024 ** 3 }];
+    const realList = t.adapters.runtime.list.bind(t.adapters.runtime);
+    const spy = vi
+      .spyOn(t.adapters.runtime, "list")
+      .mockImplementation(async () => (await realList()).map((i) => ({ ...i, settingDifferences: differences })));
+    expect((await detail()).deployment).toMatchObject({ configVersion: 1, settingDifferences: differences });
+    spy.mockRestore();
+
     expect((await deploy({ confirm: "x1", start: true })).json()).toEqual({ status: "running", configVersion: 1 });
     await inject("POST", "/managed-instances/x1/configs", config({ parameters: { RiskPercent: 1 } }));
     expect((await detail()).deployment).toMatchObject({ configVersion: 1 });

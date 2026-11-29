@@ -97,6 +97,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
       managed: readLabels(labelPrefix, runtime.labels).managed === "true",
       ...(version !== undefined ? { configVersion: version } : {}),
       ...(runtime.image ? { image: runtime.image } : {}),
+      ...(runtime.settingDifferences ? { settingDifferences: runtime.settingDifferences } : {}),
     };
   }
 

@@ -10,6 +10,18 @@ export const InstanceStatus = Type.Union([
 ]);
 export type InstanceStatus = Type.Static<typeof InstanceStatus>;
 
+/** A runtime setting (not part of the configuration) an instance would get differently if it were created now. */
+export const RuntimeSettingDifference = Type.Union([
+  Type.Object({
+    setting: Type.Literal("memory_limit"),
+    /** Bytes; missing: no limit. */
+    current: Type.Optional(Type.Integer({ minimum: 1 })),
+    wanted: Type.Optional(Type.Integer({ minimum: 1 })),
+  }),
+  Type.Object({ setting: Type.Literal("restart_policy") }),
+]);
+export type RuntimeSettingDifference = Type.Static<typeof RuntimeSettingDifference>;
+
 export const RuntimeInstance = Type.Object({
   /** Runtime id, e.g. a container name. */
   ref: Type.String({ minLength: 1 }),
@@ -21,6 +33,8 @@ export const RuntimeInstance = Type.Object({
   image: Type.Optional(Type.String()),
   /** Exit code of the last run, for an instance that ran and ended; missing while running or before its first start. */
   exitCode: Type.Optional(Type.Integer()),
+  /** Settings `update` would change; missing when there are none, the runtime cannot tell, or wickwatch did not create it. */
+  settingDifferences: Type.Optional(Type.Array(RuntimeSettingDifference, { minItems: 1 })),
 });
 export type RuntimeInstance = Type.Static<typeof RuntimeInstance>;
 

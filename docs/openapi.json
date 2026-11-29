@@ -14717,6 +14717,50 @@
                           },
                           "image": {
                             "type": "string"
+                          },
+                          "settingDifferences": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "setting"
+                                  ],
+                                  "properties": {
+                                    "setting": {
+                                      "type": "string",
+                                      "enum": [
+                                        "memory_limit"
+                                      ]
+                                    },
+                                    "current": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "wanted": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "setting"
+                                  ],
+                                  "properties": {
+                                    "setting": {
+                                      "type": "string",
+                                      "enum": [
+                                        "restart_policy"
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            "minItems": 1
                           }
                         }
                       },
@@ -15023,6 +15067,50 @@
                         },
                         "image": {
                           "type": "string"
+                        },
+                        "settingDifferences": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "setting"
+                                ],
+                                "properties": {
+                                  "setting": {
+                                    "type": "string",
+                                    "enum": [
+                                      "memory_limit"
+                                    ]
+                                  },
+                                  "current": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "wanted": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "setting"
+                                ],
+                                "properties": {
+                                  "setting": {
+                                    "type": "string",
+                                    "enum": [
+                                      "restart_policy"
+                                    ]
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "minItems": 1
                         }
                       }
                     },
@@ -15573,6 +15661,50 @@
                             },
                             "image": {
                               "type": "string"
+                            },
+                            "settingDifferences": {
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "setting"
+                                    ],
+                                    "properties": {
+                                      "setting": {
+                                        "type": "string",
+                                        "enum": [
+                                          "memory_limit"
+                                        ]
+                                      },
+                                      "current": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "wanted": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "setting"
+                                    ],
+                                    "properties": {
+                                      "setting": {
+                                        "type": "string",
+                                        "enum": [
+                                          "restart_policy"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              "minItems": 1
                             }
                           }
                         },
@@ -16303,6 +16435,50 @@
                         },
                         "image": {
                           "type": "string"
+                        },
+                        "settingDifferences": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "setting"
+                                ],
+                                "properties": {
+                                  "setting": {
+                                    "type": "string",
+                                    "enum": [
+                                      "memory_limit"
+                                    ]
+                                  },
+                                  "current": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "wanted": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "setting"
+                                ],
+                                "properties": {
+                                  "setting": {
+                                    "type": "string",
+                                    "enum": [
+                                      "restart_policy"
+                                    ]
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "minItems": 1
                         }
                       }
                     },

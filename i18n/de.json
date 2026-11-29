@@ -783,7 +783,15 @@
     "updateImage": "Auf {version} aktualisieren",
     "confirmUpdateImage": "Rollt die Instanz mit ihrer Konfiguration neu auf Version {version} statt {own} aus.",
     "confirmUpdateImageRunning": "Rollt die Instanz mit ihrer Konfiguration neu auf Version {version} statt {own} aus. Der Bot startet neu.",
-    "imageUpdated": "Jetzt auf Version {version} ({status})."
+    "imageUpdated": "Jetzt auf Version {version} ({status}).",
+    "settings": {
+      "memoryMissing": "Der Container läuft ohne das Speicherlimit von {wanted}.",
+      "memoryRemoved": "Der Container hat noch ein Speicherlimit von {current}; eingestellt ist keines.",
+      "memoryOther": "Der Container läuft mit einem Speicherlimit von {current} statt {wanted}.",
+      "memorySwap": "Der Container hat das Speicherlimit von {wanted}, darf aber zusätzlich Swap nutzen.",
+      "restartPolicy": "Der Container läuft mit einer anderen Neustart-Regel als der eingestellten.",
+      "hint": "Diese Laufzeit-Einstellungen wirken, sobald die Version erneut übernommen wird."
+    }
   },
   "validation": {
     "required": "Pflichtfeld.",
