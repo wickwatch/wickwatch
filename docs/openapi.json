@@ -17074,6 +17074,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "up_to_date"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "failed"
                                 ]
                               }
@@ -17289,6 +17295,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "up_to_date"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "failed"
                                     ]
                                   }
@@ -17357,10 +17369,10 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 100
+                      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
                     },
                     "minItems": 1,
+                    "maxItems": 1000,
                     "description": "The confirmed instances; no other one is deployed"
                   }
                 }
@@ -17443,6 +17455,12 @@
                                 "type": "string",
                                 "enum": [
                                   "positions_unknown"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "up_to_date"
                                 ]
                               },
                               {
@@ -17654,6 +17672,12 @@
                                     "type": "string",
                                     "enum": [
                                       "positions_unknown"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "up_to_date"
                                     ]
                                   },
                                   {
@@ -18228,6 +18252,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "up_to_date"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "failed"
                                     ]
                                   }
@@ -18479,6 +18509,12 @@
                                     "type": "string",
                                     "enum": [
                                       "positions_unknown"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "up_to_date"
                                     ]
                                   },
                                   {

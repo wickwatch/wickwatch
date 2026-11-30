@@ -1199,6 +1199,7 @@
     "skipped": {
       "open_position": "{name} unberührt: offene Position.",
       "positions_unknown": "{name} unberührt: ihre Positionen sind gerade unbekannt.",
+      "up_to_date": "{name} unberührt: nichts mehr anzuwenden.",
       "failed": "{name} fehlgeschlagen: {error}"
     },
     "wickwatch": "wickwatch selbst läuft auf Version {version}.",

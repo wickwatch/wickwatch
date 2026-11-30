@@ -133,3 +133,19 @@ it("shows a result once to those who left before the end", async () => {
   expect((await render()).text()).toContain("Runtime settings applied: a.");
   expect((await render()).text()).not.toContain("Runtime settings applied");
 });
+
+it("reports on a later visit only the rollout it saw, and no restart since", async () => {
+  const running = { running: true, startedAt: "2026-11-29T12:00:00.000Z", pending: ["a"], updated: [], skipped: [] };
+  rollout = running;
+  (await render()).unmount();
+  // Another one ran meanwhile.
+  rollout = { ...running, running: false, startedAt: "2026-11-30T12:00:00.000Z", pending: [], updated: ["b"] };
+  const other = await render();
+  expect(other.text()).not.toContain("Runtime settings applied");
+  other.unmount();
+
+  rollout = running;
+  (await render()).unmount();
+  rollout = undefined;
+  expect((await render()).find("[role=alert]").exists()).toBe(false);
+});

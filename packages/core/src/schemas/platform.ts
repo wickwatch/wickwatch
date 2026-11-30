@@ -42,7 +42,13 @@ export const rolloutProgress = {
   skipped: Type.Array(
     Type.Object({
       name: Type.String(),
-      reason: Type.Union([Type.Literal("open_position"), Type.Literal("positions_unknown"), Type.Literal("failed")]),
+      reason: Type.Union([
+        Type.Literal("open_position"),
+        Type.Literal("positions_unknown"),
+        // Got it meanwhile in another way, e.g. applied on its own page.
+        Type.Literal("up_to_date"),
+        Type.Literal("failed"),
+      ]),
       error: Type.Optional(Type.String()),
     }),
   ),

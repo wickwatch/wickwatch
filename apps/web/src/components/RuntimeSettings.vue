@@ -15,7 +15,7 @@ import ConfirmDialog from "./ConfirmDialog.vue";
  */
 /** How often the card asks again while "apply to all" runs. */
 const POLL_MS = 2000;
-/** Set while this browser still has to show a result, also when the page is left or loaded again before the end. */
+/** The rollout (its start) whose result this browser still has to show, also after the page was left or reloaded. */
 const STORAGE_KEY = "ww-settings-result";
 const { t, locale } = useI18n();
 const { busy, error, notice, run } = useAsyncAction();
@@ -48,17 +48,17 @@ function resultText(r: SettingsRollout): string {
   return parts.join(" ");
 }
 
-function isAwaited(): boolean {
+function awaited(): string | null {
   try {
-    return localStorage.getItem(STORAGE_KEY) !== null;
+    return localStorage.getItem(STORAGE_KEY);
   } catch {
     // Storage not available.
-    return false;
+    return null;
   }
 }
-function setAwaited(awaited: boolean) {
+function setAwaited(startedAt: string | undefined) {
   try {
-    if (awaited) localStorage.setItem(STORAGE_KEY, "1");
+    if (startedAt) localStorage.setItem(STORAGE_KEY, startedAt);
     else localStorage.removeItem(STORAGE_KEY);
   } catch {
     // Storage not available: the result shows only if the page stays open.
@@ -83,12 +83,11 @@ async function update() {
   await load();
   if (left) return;
   error.value = undefined;
-  if (applying.value) setAwaited(true);
-  else if (wasApplying || isAwaited()) {
-    if (rollout.value) notice.value = resultText(rollout.value);
-    else error.value = "runtimeSettings.resultLost";
-    setAwaited(false);
-  }
+  const r = rollout.value;
+  if (r && (wasApplying || r.startedAt === awaited()) && !r.running) notice.value = resultText(r);
+  // Only on the open page: on a later visit the restart may be long past, and the rollout somebody else's.
+  else if (!r && wasApplying) error.value = "runtimeSettings.resultLost";
+  setAwaited(r?.running ? r.startedAt : undefined);
 }
 /** Asks again while it runs. */
 function poll() {
@@ -114,7 +113,7 @@ function applyAll() {
   const confirmed = affected.value.map((i) => i.name);
   void run(async () => {
     rollout.value = await api.applySettings(confirmed);
-    setAwaited(true);
+    setAwaited(rollout.value.startedAt);
   }).then(poll);
 }
 </script>

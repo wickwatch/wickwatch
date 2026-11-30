@@ -243,9 +243,10 @@ describe("platform image", () => {
     // x6 is down without the user having stopped it; x7 differs but is not among the confirmed ones.
     await createInstance("x6", "US30");
     await createInstance("x7", "GER40");
+    await createInstance("x8", "GER40");
     await t.db.updateTable("instances").set({ should_run: 1, stopped_by_user: 0 }).where("name", "=", "x6").execute();
     // What the runtime would report: a difference until the instance is updated.
-    const outdated = new Set(["x1", "x2", "x3", "x4", "x6", "x7"]);
+    const outdated = new Set(["x1", "x2", "x3", "x4", "x6", "x7", "x8"]);
     const { runtime } = t.adapters;
     const list = runtime.list.bind(runtime);
     vi.spyOn(runtime, "list").mockImplementation(async () =>
@@ -272,17 +273,22 @@ describe("platform image", () => {
 
     const url = "/managed-instances/apply-settings";
     const viewer = await loginAs(t, "viewer");
-    const instances = ["x1", "x2", "x4", "x5", "x6"];
+    const instances = ["x1", "x2", "x3", "x4", "x5", "x6", "x8", "gone"];
     expect((await inject("POST", url, { confirm: "all", instances }, viewer)).statusCode).toBe(403);
     expect((await inject("POST", url, { confirm: "x", instances })).json()).toEqual({ error: "confirmation_required" });
     expect((await inject("POST", url, { confirm: "all" })).statusCode).toBe(400);
+    for (const bad of [["No instance name"], Array.from({ length: 1001 }, (_, i) => `x${String(i)}`)]) {
+      expect((await inject("POST", url, { confirm: "all", instances: bad })).statusCode).toBe(400);
+    }
     const started = await inject("POST", url, { confirm: "all", instances });
     expect(started.statusCode).toBe(202);
-    expect(started.json()).toMatchObject({ running: true, pending: ["x1", "x2", "x4", "x6"] });
+    expect(started.json()).toMatchObject({ running: true, pending: ["x1", "x2", "x4", "x6", "x8"] });
     for (const other of [url, "/managed-instances/update-images"]) {
       expect((await inject("POST", other, { confirm: "all", instances })).json()).toEqual({ error: "update_running" });
     }
     await save("x4");
+    // Applied on its own page meanwhile.
+    outdated.delete("x8");
     release();
     const progress = async () => (await inject("GET", url)).json<{ rollout?: { running: boolean } }>().rollout;
     await vi.waitFor(async () => {
@@ -291,10 +297,13 @@ describe("platform image", () => {
     expect(await progress()).toMatchObject({
       updated: ["x2", "x6"],
       skipped: [
-        // Nothing to apply any more.
-        { name: "x5", reason: "failed", error: "instance_changed" },
+        // x3 was saved, x5 has nothing to apply, "gone" is no instance.
+        { name: "x3", reason: "failed", error: "instance_changed" },
+        { name: "x5", reason: "up_to_date" },
+        { name: "gone", reason: "failed", error: "not_found" },
         { name: "x1", reason: "open_position" },
         { name: "x4", reason: "failed", error: "instance_changed" },
+        { name: "x8", reason: "up_to_date" },
       ],
     });
     expect(updates.mock.calls.map((c) => c[0])).toEqual(["x2", "x6"]);
@@ -311,7 +320,10 @@ describe("platform image", () => {
       .where("action", "=", "instance.apply_settings")
       .execute();
     expect(log.map((l) => JSON.parse(l.details ?? "{}") as unknown)).toEqual([
-      { updated: ["x2", "x6"], skipped: ["x5: failed", "x1: open_position", "x4: failed"] },
+      {
+        updated: ["x2", "x6"],
+        skipped: ["x3: failed", "x5: up_to_date", "gone: failed", "x1: open_position", "x4: failed", "x8: up_to_date"],
+      },
     ]);
   });
 

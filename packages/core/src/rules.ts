@@ -146,3 +146,9 @@ export const onlySettingsDiffer = (instance: {
   instance.deployment?.managed === true &&
   instance.deployment.configVersion === instance.config.version &&
   (instance.deployment.settingDifferences?.length ?? 0) > 0;
+
+/** wickwatch's container runs the saved configuration version with the settings it would get now: nothing to apply. */
+export const isUpToDate = (instance: Parameters<typeof onlySettingsDiffer>[0]): boolean =>
+  instance.deployment?.managed === true &&
+  instance.deployment.configVersion === instance.config.version &&
+  !instance.deployment.settingDifferences?.length;

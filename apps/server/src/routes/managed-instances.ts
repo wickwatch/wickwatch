@@ -26,7 +26,7 @@ import {
   type RuntimeInstance,
 } from "@wickwatch/core";
 import { groupBy } from "@wickwatch/core/group-by";
-import { INSTANCE_NAME, isUp, onlySettingsDiffer } from "@wickwatch/core/rules";
+import { INSTANCE_NAME, isUp, isUpToDate, onlySettingsDiffer } from "@wickwatch/core/rules";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import Type from "typebox";
 import { findAccountById, type AccountDirectory, type AccountEntry } from "../accounts";
@@ -481,7 +481,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
     if (!instance || !entry) return { ok: false, code: 404, error: "not_found" };
     // Saved or applied since the rollout was confirmed: what would be deployed now is not what the admin agreed to.
     if (options.onlySettings && !onlySettingsDiffer(instance))
-      return { ok: false, code: 409, error: "instance_changed" };
+      return { ok: false, code: 409, error: isUpToDate(instance) ? "up_to_date" : "instance_changed" };
     const launch = adapters.broker.launch?.bind(adapters.broker);
     if (!launch) return { ok: false, code: 501, error: "launch_unsupported" };
     if (instance.deployment && !instance.deployment.managed) return { ok: false, code: 409, error: "instance_exists" };
@@ -643,6 +643,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
               who,
             );
             if (result.ok) state.updated.push(name);
+            else if (result.error === "up_to_date") skip(name, "up_to_date");
             else skip(name, "failed", result.error);
           } catch (error) {
             skip(name, "failed", error instanceof AdapterError ? error.code : "internal");
@@ -733,8 +734,10 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
           "Starts deploying every managed instance whose container runs the saved configuration version with other runtime settings (`settingDifferences`) again, in the background, one after the other; running ones restart, stopped ones stay stopped. Instances with an open position, or whose positions are unknown, are left alone, as are those changed meanwhile and those not named in `instances`. Answers at once; `GET` shows the progress.",
         body: Type.Object({
           confirm: Type.String({ description: "`all`" }),
-          instances: Type.Array(Type.String({ minLength: 1, maxLength: 100 }), {
+          instances: Type.Array(Type.String({ pattern: INSTANCE_NAME.source }), {
             minItems: 1,
+            // Far above what a host runs: only keeps the progress and the audit entry from growing without limit.
+            maxItems: 1000,
             description: "The confirmed instances; no other one is deployed",
           }),
         }),
@@ -745,18 +748,24 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
       if (rolling()) return reply.code(409).send({ error: "update_running" });
       claimed = true;
       try {
-        const differing = new Set(
-          (await load(undefined, { strict: true })).filter(onlySettingsDiffer).map((i) => i.name),
-        );
+        const known = new Map((await load(undefined, { strict: true })).map((i) => [i.name, i]));
+        const differs = (name: string) => {
+          const instance = known.get(name);
+          return instance !== undefined && onlySettingsDiffer(instance);
+        };
+        const skipped = (name: string): SettingsRollout["skipped"][number] => {
+          const instance = known.get(name);
+          if (!instance) return { name, reason: "failed", error: "not_found" };
+          if (isUpToDate(instance)) return { name, reason: "up_to_date" };
+          return { name, reason: "failed", error: "instance_changed" };
+        };
         const confirmed = [...new Set(request.body.instances)];
         const state: SettingsRollout = {
           running: true,
           startedAt: new Date().toISOString(),
-          pending: confirmed.filter((name) => differing.has(name)),
+          pending: confirmed.filter(differs),
           updated: [],
-          skipped: confirmed
-            .filter((name) => !differing.has(name))
-            .map((name) => ({ name, reason: "failed", error: "instance_changed" })),
+          skipped: confirmed.filter((name) => !differs(name)).map(skipped),
         };
         settingsRollout = state;
         void runRollout(state, actor(request), {
