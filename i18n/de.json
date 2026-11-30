@@ -1217,6 +1217,7 @@
     "applying": "Wird angewendet: {done} von {total} erledigt, gerade {name}.",
     "applyingStart": "Wird auf eine Instanz angewendet … | Wird auf {total} Instanzen angewendet …",
     "applied": "Laufzeit-Einstellungen angewendet: {names}.",
-    "nothingApplied": "Keine Instanz geändert."
+    "nothingApplied": "Keine Instanz geändert.",
+    "resultLost": "wickwatch wurde während des Anwendens neu gestartet, das Ergebnis ist daher unbekannt. Hier noch gelistete Instanzen wurden nicht geändert."
   }
 }

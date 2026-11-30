@@ -17337,7 +17337,7 @@
         "tags": [
           "instances"
         ],
-        "description": "Starts deploying every managed instance whose container runs the saved configuration version with other runtime settings (`settingDifferences`) again, in the background, one after the other; running ones restart, stopped ones stay stopped. Instances with an open position, or whose positions are unknown, are left alone, as are those changed meanwhile. Answers at once; `GET` shows the progress.",
+        "description": "Starts deploying every managed instance whose container runs the saved configuration version with other runtime settings (`settingDifferences`) again, in the background, one after the other; running ones restart, stopped ones stay stopped. Instances with an open position, or whose positions are unknown, are left alone, as are those changed meanwhile and those not named in `instances`. Answers at once; `GET` shows the progress.",
         "requestBody": {
           "required": true,
           "content": {
@@ -17345,12 +17345,24 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "confirm"
+                  "confirm",
+                  "instances"
                 ],
                 "properties": {
                   "confirm": {
                     "type": "string",
                     "description": "`all`"
+                  },
+                  "instances": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "description": "The confirmed instances; no other one is deployed"
                   }
                 }
               }

@@ -3,7 +3,7 @@ import type { ManagedInstance, SettingsRollout } from "@wickwatch/core";
 import { onlySettingsDiffer } from "@wickwatch/core/rules";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { api, codeKey } from "../api";
+import { api, codeKey, errorKey } from "../api";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import { settingsText } from "../instance-state";
 import { isAdmin } from "../session";
@@ -63,21 +63,28 @@ function poll() {
   clearTimeout(timer);
   if (!applying.value || left) return;
   timer = setTimeout(() => {
-    void load()
-      // Tried again with the next round.
-      .catch(() => undefined)
-      .then(() => {
-        if (rollout.value && !rollout.value.running) notice.value = resultText(rollout.value);
-        poll();
-      });
+    void (async () => {
+      try {
+        await load();
+        error.value = undefined;
+        if (!rollout.value) error.value = "runtimeSettings.resultLost";
+        else if (!rollout.value.running) notice.value = resultText(rollout.value);
+      } catch (e) {
+        // Shown until the next round, which tries again, succeeds.
+        error.value = errorKey(e);
+      }
+      poll();
+    })();
   }, POLL_MS);
 }
 onMounted(() => void run(load).then(poll));
 
 function applyAll() {
   confirming.value = false;
+  // The ones the dialog named.
+  const confirmed = affected.value.map((i) => i.name);
   void run(async () => {
-    rollout.value = await api.applySettings();
+    rollout.value = await api.applySettings(confirmed);
   }).then(poll);
 }
 </script>

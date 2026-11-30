@@ -1217,6 +1217,7 @@
     "applying": "Applying: {done} of {total} done, now {name}.",
     "applyingStart": "Applying to one instance … | Applying to {total} instances …",
     "applied": "Runtime settings applied: {names}.",
-    "nothingApplied": "No instance changed."
+    "nothingApplied": "No instance changed.",
+    "resultLost": "wickwatch restarted while the settings were being applied, so the result is unknown. Instances still listed here were not changed."
   }
 }

@@ -475,7 +475,8 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
     who: Actor,
   ): Promise<DeployResult> {
     if (!cipher) return { ok: false, code: 503, error: "master_key_missing" };
-    const [instance] = await load(name);
+    // Strict for `onlySettings`: an unreachable runtime must not look like a changed instance.
+    const [instance] = await load(name, { strict: options.onlySettings === true });
     const entry = instance && (await findAccountById(accounts, instance.account.id));
     if (!instance || !entry) return { ok: false, code: 404, error: "not_found" };
     // Saved or applied since the rollout was confirmed: what would be deployed now is not what the admin agreed to.
@@ -548,7 +549,8 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
           runtime = (await adapters.runtime.list()).find((i) => i.ref === name) ?? runtime;
         }
         // A new version for an instance its schedule holds stopped keeps the pause: it starts when the pause ends.
-        if (started || !paused) {
+        // Settings alone change nothing about whether it is meant to run: a crashed one was not stopped by the user.
+        if (!options.onlySettings && (started || !paused)) {
           await endPause(db, name);
           await setShouldRun(db, name, isUp(runtime.status), true);
         }
@@ -728,8 +730,15 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         tags: ["instances"],
         summary: "Apply changed runtime settings to all instances that differ only in them",
         description:
-          "Starts deploying every managed instance whose container runs the saved configuration version with other runtime settings (`settingDifferences`) again, in the background, one after the other; running ones restart, stopped ones stay stopped. Instances with an open position, or whose positions are unknown, are left alone, as are those changed meanwhile. Answers at once; `GET` shows the progress.",
-        body: Type.Object({ confirm: Type.String({ description: "`all`" }) }),
+          "Starts deploying every managed instance whose container runs the saved configuration version with other runtime settings (`settingDifferences`) again, in the background, one after the other; running ones restart, stopped ones stay stopped. Instances with an open position, or whose positions are unknown, are left alone, as are those changed meanwhile and those not named in `instances`. Answers at once; `GET` shows the progress.",
+        body: Type.Object({
+          confirm: Type.String({ description: "`all`" }),
+          instances: Type.Array(Type.String({ minLength: 1, maxLength: 100 }), {
+            minItems: 1,
+            maxItems: 200,
+            description: "The confirmed instances; no other one is deployed",
+          }),
+        }),
         response: { 202: SettingsRollout, 400: ErrorBody, 403: ErrorBody, 409: ErrorBody, 502: ErrorBody },
       },
     },
@@ -737,12 +746,18 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
       if (rolling()) return reply.code(409).send({ error: "update_running" });
       claimed = true;
       try {
+        const differing = new Set(
+          (await load(undefined, { strict: true })).filter(onlySettingsDiffer).map((i) => i.name),
+        );
+        const confirmed = [...new Set(request.body.instances)];
         const state: SettingsRollout = {
           running: true,
           startedAt: new Date().toISOString(),
-          pending: (await load(undefined, { strict: true })).filter(onlySettingsDiffer).map((i) => i.name),
+          pending: confirmed.filter((name) => differing.has(name)),
           updated: [],
-          skipped: [],
+          skipped: confirmed
+            .filter((name) => !differing.has(name))
+            .map((name) => ({ name, reason: "failed", error: "instance_changed" })),
         };
         settingsRollout = state;
         void runRollout(state, actor(request), {

@@ -19,6 +19,7 @@ const instance = (name: string, configVersion: number, differs = true) =>
 let instances: ManagedInstance[];
 let rollout: SettingsRollout | undefined;
 let posted: unknown[];
+let failing: boolean;
 
 beforeEach(() => {
   setLocale("en", false);
@@ -26,6 +27,7 @@ beforeEach(() => {
   instances = [instance("a", 2), instance("b", 1), instance("c", 2, false)];
   rollout = undefined;
   posted = [];
+  failing = false;
   vi.stubGlobal("fetch", (input: URL, init?: RequestInit) => {
     if (!input.pathname.endsWith("/apply-settings")) return Promise.resolve(Response.json(instances));
     if (init?.method === "POST") {
@@ -33,6 +35,7 @@ beforeEach(() => {
       rollout = { running: true, startedAt: "2026-11-29T12:00:00.000Z", pending: ["a"], updated: [], skipped: [] };
       return Promise.resolve(Response.json(rollout, { status: 202 }));
     }
+    if (failing) return Promise.resolve(Response.json({ error: "unavailable" }, { status: 503 }));
     return Promise.resolve(Response.json(rollout ? { rollout } : {}));
   });
 });
@@ -70,7 +73,7 @@ it("applies to the instances that differ only in settings, after confirmation, a
   expect(posted).toEqual([]);
   dialog.vm.$emit("confirm");
   await flushPromises();
-  expect(posted).toEqual([{ confirm: "all" }]);
+  expect(posted).toEqual([{ confirm: "all", instances: ["a"] }]);
   expect(wrapper.text()).toContain("Applying to one instance");
 
   rollout = { ...rollout!, running: false, pending: [], skipped: [{ name: "a", reason: "open_position" }] };
@@ -86,4 +89,26 @@ it("offers viewers no button, and stays away while nothing differs", async () =>
   expect(viewer.findAll("button")).toHaveLength(0);
   instances = [instance("c", 2, false)];
   expect((await render()).find("section").exists()).toBe(false);
+});
+
+it("says when it cannot ask how far it is, and when the result is lost", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  rollout = { running: true, startedAt: "2026-11-29T12:00:00.000Z", pending: ["a"], updated: [], skipped: [] };
+  const wrapper = await render();
+  const next = async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+  };
+  failing = true;
+  await next();
+  expect(wrapper.find("[role=alert]").exists()).toBe(true);
+  expect(wrapper.text()).toContain("Applying to one instance");
+  // Asked again, with success: the message goes.
+  failing = false;
+  await next();
+  expect(wrapper.find("[role=alert]").exists()).toBe(false);
+  // The server restarted: it no longer knows the rollout.
+  rollout = undefined;
+  await next();
+  expect(wrapper.find("[role=alert]").text()).toContain("the result is unknown");
 });
