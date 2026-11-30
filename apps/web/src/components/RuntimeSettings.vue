@@ -15,6 +15,8 @@ import ConfirmDialog from "./ConfirmDialog.vue";
  */
 /** How often the card asks again while "apply to all" runs. */
 const POLL_MS = 2000;
+/** Set while this browser still has to show a result, also when the page is left or loaded again before the end. */
+const STORAGE_KEY = "ww-settings-result";
 const { t, locale } = useI18n();
 const { busy, error, notice, run } = useAsyncAction();
 const instances = ref<ManagedInstance[]>([]);
@@ -46,6 +48,23 @@ function resultText(r: SettingsRollout): string {
   return parts.join(" ");
 }
 
+function isAwaited(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    // Storage not available.
+    return false;
+  }
+}
+function setAwaited(awaited: boolean) {
+  try {
+    if (awaited) localStorage.setItem(STORAGE_KEY, "1");
+    else localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage not available: the result shows only if the page stays open.
+  }
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 let left = false;
 onUnmounted(() => {
@@ -58,17 +77,27 @@ async function load() {
   instances.value = list;
   rollout.value = progressed.rollout;
 }
-/** Asks again while it runs; says what it did once it is done. */
+/** Loads, and says what the rollout did once it is done: once, and only while somebody looks. */
+async function update() {
+  const wasApplying = applying.value;
+  await load();
+  if (left) return;
+  error.value = undefined;
+  if (applying.value) setAwaited(true);
+  else if (wasApplying || isAwaited()) {
+    if (rollout.value) notice.value = resultText(rollout.value);
+    else error.value = "runtimeSettings.resultLost";
+    setAwaited(false);
+  }
+}
+/** Asks again while it runs. */
 function poll() {
   clearTimeout(timer);
   if (!applying.value || left) return;
   timer = setTimeout(() => {
     void (async () => {
       try {
-        await load();
-        error.value = undefined;
-        if (!rollout.value) error.value = "runtimeSettings.resultLost";
-        else if (!rollout.value.running) notice.value = resultText(rollout.value);
+        await update();
       } catch (e) {
         // Shown until the next round, which tries again, succeeds.
         error.value = errorKey(e);
@@ -77,7 +106,7 @@ function poll() {
     })();
   }, POLL_MS);
 }
-onMounted(() => void run(load).then(poll));
+onMounted(() => void run(update).then(poll));
 
 function applyAll() {
   confirming.value = false;
@@ -85,6 +114,7 @@ function applyAll() {
   const confirmed = affected.value.map((i) => i.name);
   void run(async () => {
     rollout.value = await api.applySettings(confirmed);
+    setAwaited(true);
   }).then(poll);
 }
 </script>

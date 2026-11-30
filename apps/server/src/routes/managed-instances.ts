@@ -735,7 +735,6 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
           confirm: Type.String({ description: "`all`" }),
           instances: Type.Array(Type.String({ minLength: 1, maxLength: 100 }), {
             minItems: 1,
-            maxItems: 200,
             description: "The confirmed instances; no other one is deployed",
           }),
         }),

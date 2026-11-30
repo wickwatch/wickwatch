@@ -28,6 +28,7 @@ beforeEach(() => {
   rollout = undefined;
   posted = [];
   failing = false;
+  localStorage.clear();
   vi.stubGlobal("fetch", (input: URL, init?: RequestInit) => {
     if (!input.pathname.endsWith("/apply-settings")) return Promise.resolve(Response.json(instances));
     if (init?.method === "POST") {
@@ -111,4 +112,24 @@ it("says when it cannot ask how far it is, and when the result is lost", async (
   rollout = undefined;
   await next();
   expect(wrapper.find("[role=alert]").text()).toContain("the result is unknown");
+});
+
+it("shows a result once to those who left before the end", async () => {
+  // Finished before this browser ever saw it run: nothing to report.
+  const done = { running: false, startedAt: "2026-11-29T12:00:00.000Z", pending: [], updated: ["a"], skipped: [] };
+  rollout = done;
+  const before = await render();
+  expect(before.text()).not.toContain("Runtime settings applied");
+  before.unmount();
+
+  rollout = { ...done, running: true, pending: ["a"], updated: [] };
+  (await render()).unmount();
+  // Answered only after the page was left: that does not count as shown.
+  rollout = done;
+  const leaving = mount(RuntimeSettings, { global: { plugins: [i18n], stubs: { RouterLink: RouterLinkStub } } });
+  leaving.unmount();
+  await flushPromises();
+
+  expect((await render()).text()).toContain("Runtime settings applied: a.");
+  expect((await render()).text()).not.toContain("Runtime settings applied");
 });

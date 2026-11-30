@@ -343,7 +343,8 @@ describe("platform image", () => {
 
   it("does not report an unreachable runtime as nothing to apply", async () => {
     vi.spyOn(t.adapters.runtime, "list").mockRejectedValue(new AdapterError("unavailable", "down"));
-    const body = { confirm: "all", instances: ["x1"] };
+    // As many as there are: the card sends all of them.
+    const body = { confirm: "all", instances: Array.from({ length: 201 }, (_, i) => `x${String(i)}`) };
     const res = await inject("POST", "/managed-instances/apply-settings", body);
     expect(res.statusCode).toBeGreaterThanOrEqual(500);
     // The slot is free again.
