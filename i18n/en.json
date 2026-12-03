@@ -282,6 +282,7 @@
       "invalid_order_label": "The order label pattern is missing or not a valid regular expression.",
       "algo_not_found": "This algo version no longer exists.",
       "instance_changed": "The instance was changed meanwhile.",
+      "not_deployed": "The instance has no container managed by wickwatch (any more).",
       "config_unchanged": "Nothing changed compared to the current version.",
       "account_in_use": "Instances are set up on this account; delete them first.",
       "algo_in_use": "An instance uses this algo version; switch it to another version first.",
@@ -1219,7 +1220,7 @@
     "applyingStart": "Applying to one instance … | Applying to {total} instances …",
     "applied": "Runtime settings applied: {names}.",
     "nothingApplied": "No instance changed.",
-    "resultLost": "wickwatch restarted before the result was shown here, so the result is unknown. Instances still listed here were not changed.",
+    "resultLost": "wickwatch restarted before the result was shown here, so the result is unknown. Check the instances still listed here.",
     "resultReplaced": "Somebody applied the settings again before the result was shown here, so the result is unknown."
   }
 }

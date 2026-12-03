@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import { api, codeKey, errorKey } from "../api";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import { settingsText } from "../instance-state";
-import { isAdmin } from "../session";
+import { currentUser, isAdmin } from "../session";
 import ConfirmDialog from "./ConfirmDialog.vue";
 
 /**
@@ -15,8 +15,11 @@ import ConfirmDialog from "./ConfirmDialog.vue";
  */
 /** How often the card asks again while "apply to all" runs. */
 const POLL_MS = 2000;
-/** The rollout (its start) whose result this browser still has to show, also after the page was left or reloaded. */
-const STORAGE_KEY = "ww-settings-result";
+/**
+ * The rollout (its start) whose result this browser still has to show, also after the page was left or reloaded; per
+ * user, so on a shared browser nobody gets the result of someone else's.
+ */
+const storageKey = () => `ww-settings-result:${currentUser.value?.username ?? ""}`;
 const { t, locale } = useI18n();
 const { busy, error, notice, run } = useAsyncAction();
 const instances = ref<ManagedInstance[]>([]);
@@ -50,7 +53,7 @@ function resultText(r: SettingsRollout): string {
 
 function awaited(): string | null {
   try {
-    return localStorage.getItem(STORAGE_KEY);
+    return localStorage.getItem(storageKey());
   } catch {
     // Storage not available.
     return null;
@@ -58,8 +61,8 @@ function awaited(): string | null {
 }
 function setAwaited(startedAt: string | undefined) {
   try {
-    if (startedAt) localStorage.setItem(STORAGE_KEY, startedAt);
-    else localStorage.removeItem(STORAGE_KEY);
+    if (startedAt) localStorage.setItem(storageKey(), startedAt);
+    else localStorage.removeItem(storageKey());
   } catch {
     // Storage not available: the result shows only if the page stays open.
   }

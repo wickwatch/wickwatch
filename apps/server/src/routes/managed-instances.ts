@@ -461,6 +461,10 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
     },
   );
 
+  /** Why runtime settings are not applied to an instance that no longer differs only in them. */
+  const settingsSkipError = (instance: ManagedInstance) =>
+    isUpToDate(instance) ? "up_to_date" : instance.deployment?.managed ? "instance_changed" : "not_deployed";
+
   type DeployResult =
     | { ok: true; status: InstanceStatus; configVersion: number }
     | { ok: false; code: 400 | 404 | 409 | 501 | 503; error: string };
@@ -481,7 +485,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
     if (!instance || !entry) return { ok: false, code: 404, error: "not_found" };
     // Saved or applied since the rollout was confirmed: what would be deployed now is not what the admin agreed to.
     if (options.onlySettings && !onlySettingsDiffer(instance))
-      return { ok: false, code: 409, error: isUpToDate(instance) ? "up_to_date" : "instance_changed" };
+      return { ok: false, code: 409, error: settingsSkipError(instance) };
     const launch = adapters.broker.launch?.bind(adapters.broker);
     if (!launch) return { ok: false, code: 501, error: "launch_unsupported" };
     if (instance.deployment && !instance.deployment.managed) return { ok: false, code: 409, error: "instance_exists" };
@@ -759,7 +763,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
           const instance = known.get(name);
           if (!instance) return { name, reason: "failed", error: "not_found" };
           if (isUpToDate(instance)) return { name, reason: "up_to_date" };
-          return { name, reason: "failed", error: "instance_changed" };
+          return { name, reason: "failed", error: settingsSkipError(instance) };
         };
         const confirmed = [...new Set(request.body.instances)];
         const state: SettingsRollout = {

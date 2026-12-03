@@ -282,6 +282,7 @@
       "invalid_order_label": "Das Order-Label-Muster fehlt oder ist kein gültiger regulärer Ausdruck.",
       "algo_not_found": "Diese Algo-Version gibt es nicht mehr.",
       "instance_changed": "Die Instanz wurde inzwischen geändert.",
+      "not_deployed": "Die Instanz hat keinen von wickwatch verwalteten Container (mehr).",
       "config_unchanged": "Gegenüber der aktuellen Version hat sich nichts geändert.",
       "account_in_use": "Auf diesem Konto sind Instanzen eingerichtet; zuerst diese löschen.",
       "algo_in_use": "Eine Instanz nutzt diese Algo-Version; zuerst auf eine andere Version umstellen.",
@@ -1219,7 +1220,7 @@
     "applyingStart": "Wird auf eine Instanz angewendet … | Wird auf {total} Instanzen angewendet …",
     "applied": "Laufzeit-Einstellungen angewendet: {names}.",
     "nothingApplied": "Keine Instanz geändert.",
-    "resultLost": "wickwatch wurde neu gestartet, bevor das Ergebnis hier angezeigt wurde; es ist daher unbekannt. Hier noch gelistete Instanzen wurden nicht geändert.",
+    "resultLost": "wickwatch wurde neu gestartet, bevor das Ergebnis hier angezeigt wurde; es ist daher unbekannt. Prüfe die hier noch gelisteten Instanzen.",
     "resultReplaced": "Jemand hat die Einstellungen erneut angewendet, bevor das Ergebnis hier angezeigt wurde; es ist daher unbekannt."
   }
 }

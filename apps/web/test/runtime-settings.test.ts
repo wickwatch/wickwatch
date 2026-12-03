@@ -45,11 +45,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function signIn(role: "admin" | "viewer") {
+function signIn(role: "admin" | "viewer", username = "a") {
   session.value = {
     setupRequired: false,
     masterKeyConfigured: true,
-    user: { username: "a", role, totpEnabled: false, apiTokens: 0 },
+    user: { username, role, totpEnabled: false, apiTokens: 0 },
   };
 }
 const render = async () => {
@@ -171,5 +171,16 @@ it("never shows another admin's rollout as its own", async () => {
   rollout = { ...other, running: false, pending: [], updated: ["b"] };
   await next();
   expect(wrapper.text()).not.toContain("Runtime settings applied");
-  expect(localStorage.getItem("ww-settings-result")).toBeNull();
+  expect(localStorage.length).toBe(0);
+});
+
+it("keeps a result owed to one user from the next one on the same browser", async () => {
+  const running = { running: true, startedAt: "2026-11-29T12:00:00.000Z", pending: ["a"], updated: [], skipped: [] };
+  rollout = running;
+  (await render()).unmount();
+  rollout = { ...running, running: false, pending: [], updated: ["a"] };
+  signIn("admin", "b");
+  expect((await render()).text()).not.toContain("Runtime settings applied");
+  signIn("admin", "a");
+  expect((await render()).text()).toContain("Runtime settings applied: a.");
 });

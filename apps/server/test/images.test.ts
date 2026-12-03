@@ -244,15 +244,18 @@ describe("platform image", () => {
     await createInstance("x6", "US30");
     await createInstance("x7", "GER40");
     await createInstance("x8", "GER40");
+    // x9 has lost its container.
+    await createInstance("x9", "GER40");
+    const removed = new Set(["x9"]);
     await t.db.updateTable("instances").set({ should_run: 1, stopped_by_user: 0 }).where("name", "=", "x6").execute();
     // What the runtime would report: a difference until the instance is updated.
-    const outdated = new Set(["x1", "x2", "x3", "x4", "x6", "x7", "x8"]);
+    const outdated = new Set(["x1", "x2", "x3", "x4", "x6", "x7", "x8", "x9"]);
     const { runtime } = t.adapters;
     const list = runtime.list.bind(runtime);
     vi.spyOn(runtime, "list").mockImplementation(async () =>
-      (await list()).map((i) =>
-        outdated.has(i.ref) ? { ...i, settingDifferences: [{ setting: "restart_policy" as const }] } : i,
-      ),
+      (await list())
+        .filter((i) => !removed.has(i.ref))
+        .map((i) => (outdated.has(i.ref) ? { ...i, settingDifferences: [{ setting: "restart_policy" as const }] } : i)),
     );
     const update = runtime.update.bind(runtime);
     const updates = vi.spyOn(runtime, "update").mockImplementation(async (ref, spec, opts) => {
@@ -274,7 +277,7 @@ describe("platform image", () => {
 
     const url = "/managed-instances/apply-settings";
     const viewer = await loginAs(t, "viewer");
-    const instances = ["x1", "x2", "x3", "x4", "x5", "x6", "x8", "gone"];
+    const instances = ["x1", "x2", "x3", "x4", "x5", "x6", "x8", "x9", "gone"];
     expect((await inject("POST", url, { confirm: "all", instances }, viewer)).statusCode).toBe(403);
     expect((await inject("POST", url, { confirm: "x", instances })).json()).toEqual({ error: "confirmation_required" });
     expect((await inject("POST", url, { confirm: "all" })).statusCode).toBe(400);
@@ -301,6 +304,8 @@ describe("platform image", () => {
         // x3 was saved, x5 has nothing to apply, "gone" is no instance.
         { name: "x3", reason: "failed", error: "instance_changed" },
         { name: "x5", reason: "up_to_date" },
+        // x9 has no container: nothing was changed on it.
+        { name: "x9", reason: "failed", error: "not_deployed" },
         { name: "gone", reason: "failed", error: "not_found" },
         { name: "x1", reason: "open_position" },
         { name: "x4", reason: "failed", error: "instance_changed" },
@@ -323,7 +328,15 @@ describe("platform image", () => {
     expect(log.map((l) => JSON.parse(l.details ?? "{}") as unknown)).toEqual([
       {
         updated: ["x2", "x6"],
-        skipped: ["x3: failed", "x5: up_to_date", "gone: failed", "x1: open_position", "x4: failed", "x8: up_to_date"],
+        skipped: [
+          "x3: failed",
+          "x5: up_to_date",
+          "x9: failed",
+          "gone: failed",
+          "x1: open_position",
+          "x4: failed",
+          "x8: up_to_date",
+        ],
       },
     ]);
   });
