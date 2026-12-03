@@ -267,7 +267,8 @@ describe("platform image", () => {
       const loaded = await real(...args);
       return {
         ...loaded,
-        instances: loaded.instances.map((i) => ({ ...i, openPositions: i.name === "x1" ? 1 : 0 })),
+        // x8 holds one too, but is applied meanwhile: nothing is left to apply.
+        instances: loaded.instances.map((i) => ({ ...i, openPositions: ["x1", "x8"].includes(i.name) ? 1 : 0 })),
       };
     });
 
