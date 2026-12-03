@@ -10,6 +10,13 @@ export interface ContainerDetails {
   Name: string;
   RestartCount: number;
   Config: { Image: string; Tty: boolean; Labels: Record<string, string> | null };
+  HostConfig?: {
+    /** Bytes; 0: no limit. */
+    Memory?: number;
+    /** Memory plus swap in bytes; 0: unset, -1: unlimited, also when the daemon cannot apply the requested limit. */
+    MemorySwap?: number;
+    RestartPolicy?: { Name: string };
+  };
   State: {
     Status: string;
     ExitCode: number;

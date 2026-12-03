@@ -475,6 +475,36 @@ describe("InstanceView configuration tab", () => {
     expect(posted()[0]?.body).toEqual({ confirm: "alpha-ger40", start: false });
   });
 
+  it("offers to apply the saved version again when only runtime settings differ", async () => {
+    const deployment = {
+      status: "running",
+      managed: true,
+      configVersion: 2,
+      settingDifferences: [{ setting: "memory_limit", wanted: 1024 ** 3 }, { setting: "restart_policy" }],
+    };
+    response = (url) =>
+      url.pathname.endsWith("/managed-instances/alpha-ger40") ? Response.json({ ...detail, deployment }) : undefined;
+    const wrapper = await open(InstanceView, "/instances/alpha-ger40/config");
+    const banner = wrapper.find(".banner").text();
+    expect(banner).toContain("The container runs without the memory limit of 1,024 MB.");
+    expect(banner).toContain("another restart policy");
+    expect(banner).not.toContain("is saved");
+    expect(banner).not.toContain("A saved version takes effect");
+    await wrapper
+      .findAll("button")
+      .find((b) => b.text() === "Apply version 2 (restart)")
+      ?.trigger("click");
+    const dialog = wrapper.findAllComponents({ name: "ConfirmDialog" })[0];
+    expect(dialog?.props("message")).toContain("Restart the running bot");
+    expect(posted()).toEqual([]);
+    await dialog?.vm.$emit("confirm");
+    await flushPromises();
+    expect(posted()[0]?.body).toEqual({ confirm: "alpha-ger40", start: false });
+
+    const overview = await open(InstanceView, "/instances/alpha-ger40");
+    expect(overview.find(".banner").text()).toContain("without the memory limit of 1,024 MB");
+  });
+
   it("offers to update an instance on another platform version, keeping its configuration", async () => {
     const platformImage = "registry.example/platform:2.0.0";
     response = (url) => {

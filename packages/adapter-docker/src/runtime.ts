@@ -16,6 +16,7 @@ import {
   type LogOptions,
   type RuntimeAdapter,
   type RuntimeInstance,
+  type RuntimeSettingDifference,
   type ToolProcess,
   type ToolSpec,
   type UpdateOptions,
@@ -106,7 +107,7 @@ export class DockerRuntimeAdapter implements RuntimeAdapter {
     );
     return details
       .filter((d): d is ContainerDetails => d !== undefined)
-      .map((d) => toRuntimeInstance(d))
+      .map((d) => this.toInstance(d))
       .sort((a, b) => a.ref.localeCompare(b.ref));
   }
 
@@ -114,7 +115,7 @@ export class DockerRuntimeAdapter implements RuntimeAdapter {
     this.check(spec);
     await this.ensureImage(spec.image);
     await this.build(spec, spec.name);
-    return toRuntimeInstance(await call(() => this.client.container(spec.name).inspect()));
+    return this.toInstance(await call(() => this.client.container(spec.name).inspect()));
   }
 
   /**
@@ -144,7 +145,7 @@ export class DockerRuntimeAdapter implements RuntimeAdapter {
     await call(() => replacement.rename(ref));
     const created = this.client.container(ref);
     if (wasRunning) await callIdempotent(() => created.start());
-    return toRuntimeInstance(await call(() => created.inspect()));
+    return this.toInstance(await call(() => created.inspect()));
   }
 
   async remove(ref: string): Promise<void> {
@@ -424,6 +425,37 @@ export class DockerRuntimeAdapter implements RuntimeAdapter {
       await handle.remove().catch(() => undefined);
       throw mapError(error);
     }
+  }
+
+  private toInstance(d: ContainerDetails): RuntimeInstance {
+    const instance = toRuntimeInstance(d);
+    const settingDifferences = this.settingDifferences(d);
+    return settingDifferences.length ? { ...instance, settingDifferences } : instance;
+  }
+
+  /** What `update` would change besides the spec; only for containers it may replace. */
+  private settingDifferences(d: ContainerDetails): RuntimeSettingDifference[] {
+    const host = d.HostConfig;
+    if (!host || d.Config.Labels?.[this.managedLabel] !== "true") return [];
+    const differences: RuntimeSettingDifference[] = [];
+    const memory = host.Memory ?? 0;
+    const swap = host.MemorySwap ?? 0;
+    const wanted = this.memoryLimit ?? 0;
+    // A host without memory cgroups (or without swap accounting) drops the limit (or its swap part) and leaves
+    // MemorySwap at -1: creating it again would change nothing, so that is no difference.
+    const dropped = memory === 0 && swap === -1;
+    const swapDiffers = wanted > 0 && swap !== -1 && swap !== wanted;
+    if (!dropped && (memory !== wanted || swapDiffers)) {
+      differences.push({
+        setting: "memory_limit",
+        ...(memory ? { current: memory } : {}),
+        ...(wanted ? { wanted } : {}),
+      });
+    }
+    if (host.RestartPolicy && (host.RestartPolicy.Name || "no") !== this.restartPolicy) {
+      differences.push({ setting: "restart_policy" });
+    }
+    return differences;
   }
 
   /** Only containers wickwatch created may be replaced or removed. */

@@ -27,6 +27,7 @@ import type {
   EmergencyStopReport,
   HostStatus,
   ImageRollout,
+  SettingsRollout,
   InstanceDetail,
   InstanceStatus,
   LogFilter,
@@ -305,6 +306,10 @@ export const api = {
   /** Starts "update all" in the background; imageRollout() shows how far it is. */
   updateAllImages: () => post<ImageRollout>("managed-instances/update-images", { confirm: "all" }),
   imageRollout: () => request<{ rollout?: ImageRollout }>("managed-instances/update-images"),
+  /** Starts "apply to all" in the background; settingsRollout() shows how far it is. */
+  applySettings: (instances: string[]) =>
+    post<SettingsRollout>("managed-instances/apply-settings", { confirm: "all", instances }),
+  settingsRollout: () => request<{ rollout?: SettingsRollout }>("managed-instances/apply-settings"),
   /** The instances on another version of the algo, and what moving them to this one changes (admins). */
   algoUpdatePreview: (algoId: number) =>
     request<AlgoUpdatePreview>(`managed-instances/algo-update?algoId=${String(algoId)}`),

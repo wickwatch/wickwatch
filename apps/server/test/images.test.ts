@@ -1,6 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AdapterError } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listTags, registryOf } from "../src/services/registry";
 import { loginAs, startApp, type TestApp } from "./helpers";
@@ -71,7 +72,12 @@ describe("platform image", () => {
     await t.app.close();
   });
 
-  const inject = (method: "GET" | "PUT" | "POST", url: string, payload?: Record<string, unknown>, cookie = admin) =>
+  const inject = (
+    method: "GET" | "PUT" | "POST" | "DELETE",
+    url: string,
+    payload?: Record<string, unknown>,
+    cookie = admin,
+  ) =>
     t.app.inject({ method, url: `/api/v1${url}`, headers: { cookie }, ...(payload === undefined ? {} : { payload }) });
   const platform = async () => (await inject("GET", "/platform")).json<{ platform?: { image: string } }>().platform;
 
@@ -221,6 +227,164 @@ describe("platform image", () => {
     await vi.waitFor(async () => {
       expect((await progress())?.running).toBe(false);
     });
+  });
+
+  it("applies runtime settings to all that differ only in them, except open positions and changed ones", async () => {
+    // x1 holds a position, x3 has a newer version, x4 gets one during the rollout, x5 has nothing to apply.
+    const symbols = { x1: "GER40", x2: "US30", x3: "GER40", x4: "US30", x5: "GER40" };
+    for (const [name, symbol] of Object.entries(symbols)) await createInstance(name, symbol);
+    const save = async (name: "x3" | "x4") => {
+      const res = await inject("POST", `/managed-instances/${name}/configs`, {
+        algoId,
+        symbol: symbols[name],
+        period: "m5",
+        parameters: { RiskPercent: 1, EntryMode: "Pullback" },
+        attribution: { mode: "auto" },
+      });
+      expect(res.statusCode).toBe(201);
+    };
+    await save("x3");
+    await inject("POST", "/instances/x2/start", { confirm: "x2" });
+    // x6 is down without the user having stopped it; x7 differs but is not among the confirmed ones.
+    await createInstance("x6", "US30");
+    await createInstance("x7", "GER40");
+    await createInstance("x8", "GER40");
+    // x9 has lost its container; x10 is deleted during the rollout.
+    await createInstance("x9", "GER40");
+    await createInstance("x10", "GER40");
+    const removed = new Set(["x9"]);
+    await t.db.updateTable("instances").set({ should_run: 1, stopped_by_user: 0 }).where("name", "=", "x6").execute();
+    // What the runtime would report: a difference until the instance is updated.
+    const outdated = new Set(["x1", "x2", "x3", "x4", "x6", "x7", "x8", "x9", "x10"]);
+    const { runtime } = t.adapters;
+    const list = runtime.list.bind(runtime);
+    vi.spyOn(runtime, "list").mockImplementation(async () =>
+      (await list())
+        .filter((i) => !removed.has(i.ref))
+        .map((i) => (outdated.has(i.ref) ? { ...i, settingDifferences: [{ setting: "restart_policy" as const }] } : i)),
+    );
+    const update = runtime.update.bind(runtime);
+    const updates = vi.spyOn(runtime, "update").mockImplementation(async (ref, spec, opts) => {
+      outdated.delete(ref);
+      return update(ref, spec, opts);
+    });
+    const real = t.app.overview.overview.bind(t.app.overview);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.spyOn(t.app.overview, "overview").mockImplementation(async (...args) => {
+      await held;
+      const loaded = await real(...args);
+      return {
+        ...loaded,
+        // x8 holds one too, but is applied meanwhile: nothing is left to apply.
+        instances: loaded.instances.map((i) => ({ ...i, openPositions: ["x1", "x8"].includes(i.name) ? 1 : 0 })),
+      };
+    });
+
+    const url = "/managed-instances/apply-settings";
+    const viewer = await loginAs(t, "viewer");
+    const instances = ["x1", "x2", "x3", "x4", "x5", "x6", "x8", "x9", "x10", "gone"];
+    expect((await inject("POST", url, { confirm: "all", instances }, viewer)).statusCode).toBe(403);
+    expect((await inject("POST", url, { confirm: "x", instances })).json()).toEqual({ error: "confirmation_required" });
+    expect((await inject("POST", url, { confirm: "all" })).statusCode).toBe(400);
+    for (const bad of [["No instance name"], Array.from({ length: 1001 }, (_, i) => `x${String(i)}`)]) {
+      expect((await inject("POST", url, { confirm: "all", instances: bad })).statusCode).toBe(400);
+    }
+    const started = await inject("POST", url, { confirm: "all", instances });
+    expect(started.statusCode).toBe(202);
+    expect(started.json()).toMatchObject({ running: true, pending: ["x1", "x2", "x4", "x6", "x8", "x10"] });
+    for (const other of [url, "/managed-instances/update-images"]) {
+      expect((await inject("POST", other, { confirm: "all", instances })).json()).toEqual({ error: "update_running" });
+    }
+    await save("x4");
+    // Applied on its own page meanwhile.
+    outdated.delete("x8");
+    expect((await inject("DELETE", "/managed-instances/x10", { confirm: "x10" })).statusCode).toBe(204);
+    release();
+    const progress = async () => (await inject("GET", url)).json<{ rollout?: { running: boolean } }>().rollout;
+    await vi.waitFor(async () => {
+      expect((await progress())?.running).toBe(false);
+    });
+    expect(await progress()).toMatchObject({
+      updated: ["x2", "x6"],
+      skipped: [
+        // x3 was saved, x5 has nothing to apply, "gone" is no instance.
+        { name: "x3", reason: "failed", error: "instance_changed" },
+        { name: "x5", reason: "up_to_date" },
+        // x9 has no container: nothing was changed on it.
+        { name: "x9", reason: "failed", error: "not_deployed" },
+        { name: "gone", reason: "failed", error: "not_found" },
+        { name: "x1", reason: "open_position" },
+        { name: "x4", reason: "failed", error: "instance_changed" },
+        { name: "x8", reason: "up_to_date" },
+        { name: "x10", reason: "failed", error: "not_found" },
+      ],
+    });
+    expect(updates.mock.calls.map((c) => c[0])).toEqual(["x2", "x6"]);
+    const x6 = await t.db
+      .selectFrom("instances")
+      .select(["should_run", "stopped_by_user"])
+      .where("name", "=", "x6")
+      .executeTakeFirstOrThrow();
+    expect(x6).toEqual({ should_run: 1, stopped_by_user: 0 });
+    expect((await list()).find((i) => i.ref === "x2")?.status).toBe("running");
+    const log = await t.db
+      .selectFrom("audit_log")
+      .select("details")
+      .where("action", "=", "instance.apply_settings")
+      .execute();
+    expect(log.map((l) => JSON.parse(l.details ?? "{}") as unknown)).toEqual([
+      {
+        updated: ["x2", "x6"],
+        skipped: [
+          "x3: failed",
+          "x5: up_to_date",
+          "x9: failed",
+          "gone: failed",
+          "x1: open_position",
+          "x4: failed",
+          "x8: up_to_date",
+          "x10: failed",
+        ],
+      },
+    ]);
+  });
+
+  it("reports a runtime that becomes unreachable while settings are applied as such", async () => {
+    await createInstance("x1", "GER40");
+    const { runtime } = t.adapters;
+    const list = runtime.list.bind(runtime);
+    let down = false;
+    vi.spyOn(runtime, "list").mockImplementation(async () => {
+      if (down) throw new AdapterError("unavailable", "down");
+      return (await list()).map((i) => ({ ...i, settingDifferences: [{ setting: "restart_policy" as const }] }));
+    });
+    const real = t.app.overview.overview.bind(t.app.overview);
+    vi.spyOn(t.app.overview, "overview").mockImplementation(async (...args) => {
+      const loaded = await real(...args);
+      down = true;
+      return { ...loaded, instances: loaded.instances.map((i) => ({ ...i, openPositions: 0 })) };
+    });
+    const url = "/managed-instances/apply-settings";
+    expect((await inject("POST", url, { confirm: "all", instances: ["x1"] })).statusCode).toBe(202);
+    await vi.waitFor(async () => {
+      const { rollout } = (await inject("GET", url)).json<{ rollout: { running: boolean; skipped: unknown } }>();
+      expect(rollout).toMatchObject({
+        running: false,
+        skipped: [{ name: "x1", reason: "failed", error: "unavailable" }],
+      });
+    });
+  });
+
+  it("does not report an unreachable runtime as nothing to apply", async () => {
+    vi.spyOn(t.adapters.runtime, "list").mockRejectedValue(new AdapterError("unavailable", "down"));
+    // As many as there are: the card sends all of them.
+    const body = { confirm: "all", instances: Array.from({ length: 201 }, (_, i) => `x${String(i)}`) };
+    const res = await inject("POST", "/managed-instances/apply-settings", body);
+    expect(res.statusCode).toBeGreaterThanOrEqual(500);
+    // The slot is free again.
+    vi.restoreAllMocks();
+    expect((await inject("POST", "/managed-instances/apply-settings", body)).statusCode).toBe(202);
   });
 
   it("fetches a chosen image ahead and shows the download", async () => {

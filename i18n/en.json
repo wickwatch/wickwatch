@@ -281,6 +281,8 @@
       "invalid_parameters": "Some parameters are invalid; see the marked fields.",
       "invalid_order_label": "The order label pattern is missing or not a valid regular expression.",
       "algo_not_found": "This algo version no longer exists.",
+      "instance_changed": "The instance was changed meanwhile.",
+      "not_deployed": "The instance has no container managed by wickwatch (any more).",
       "config_unchanged": "Nothing changed compared to the current version.",
       "account_in_use": "Instances are set up on this account; delete them first.",
       "algo_in_use": "An instance uses this algo version; switch it to another version first.",
@@ -783,7 +785,15 @@
     "updateImage": "Update to {version}",
     "confirmUpdateImage": "Deploys the instance again on version {version} instead of {own}, with the configuration it has.",
     "confirmUpdateImageRunning": "Deploys the instance again on version {version} instead of {own}, with the configuration it has. The bot restarts.",
-    "imageUpdated": "Now on version {version} ({status})."
+    "imageUpdated": "Now on version {version} ({status}).",
+    "settings": {
+      "memoryMissing": "The container runs without the memory limit of {wanted}.",
+      "memoryRemoved": "The container still has a memory limit of {current}; the setting has none.",
+      "memoryOther": "The container runs with a memory limit of {current} instead of {wanted}.",
+      "memorySwap": "The container has the memory limit of {wanted}, but may use swap on top.",
+      "restartPolicy": "The container runs with another restart policy than the one set.",
+      "hint": "These runtime settings take effect once the version is applied again."
+    }
   },
   "validation": {
     "required": "Required.",
@@ -1020,6 +1030,7 @@
       "instance_schedule_pause": "Paused by its schedule",
       "instance_schedule_resume": "Started again after its pause",
       "platform_image": "Platform version chosen",
+      "instance_apply_settings": "Runtime settings applied to all instances",
       "instance_update_images": "All instances updated to the platform version",
       "instance_update_algo": "Instances moved to an algo version and deployed",
       "algo_update": "Algo version filed under another name or version"
@@ -1189,6 +1200,7 @@
     "skipped": {
       "open_position": "{name} left alone: open position.",
       "positions_unknown": "{name} left alone: its positions are unknown right now.",
+      "up_to_date": "{name} left alone: nothing left to apply.",
       "failed": "{name} failed: {error}"
     },
     "wickwatch": "wickwatch itself runs version {version}.",
@@ -1198,5 +1210,17 @@
     "downloadFailed": "Version {version} could not be downloaded; see the server log.",
     "updating": "Updating to {version}: {done} of {total} done, now {name}.",
     "updatingStart": "Updating to {version}: waiting for the download …"
+  },
+  "runtimeSettings": {
+    "title": "Runtime settings",
+    "intro": "These instances run their saved configuration, but with other runtime settings than they would get now:",
+    "applyAll": "Apply to all",
+    "confirm": "Deploys {names} again with the current runtime settings, one after the other. Each running bot restarts; stopped ones stay stopped. Instances with an open position are left alone.",
+    "applying": "Applying: {done} of {total} done, now {name}.",
+    "applyingStart": "Applying to one instance … | Applying to {total} instances …",
+    "applied": "Runtime settings applied: {names}.",
+    "nothingApplied": "No instance changed.",
+    "resultLost": "wickwatch restarted before the result was shown here, so the result is unknown. Check the instances still listed here.",
+    "resultReplaced": "Somebody applied the settings again before the result was shown here, so the result is unknown."
   }
 }

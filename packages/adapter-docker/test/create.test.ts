@@ -59,6 +59,61 @@ describe("creating instances", () => {
     expect(docker.containers.get("bot-new")?.created).toMatchObject({ command: ["run", "v2"], memoryBytes: 1024 ** 3 });
   });
 
+  describe("runtime settings of existing containers", () => {
+    const GIB = 1024 ** 3;
+    type Host = NonNullable<ReturnType<FakeDocker["containers"]["get"]>>["details"]["HostConfig"];
+    /** The differences of a container created with the defaults, seen by an adapter with `options`. */
+    async function differences(
+      options: Partial<ConstructorParameters<typeof DockerRuntimeAdapter>[0]>,
+      host: Host = {},
+      managed = "true",
+    ) {
+      const { docker, adapter } = setup();
+      await adapter.create(spec());
+      const details = docker.containers.get("bot-new")!.details;
+      details.HostConfig = { ...details.HostConfig, ...host };
+      details.Config.Labels = { ...details.Config.Labels, "wickwatch.managed": managed };
+      const now = new DockerRuntimeAdapter({ client: docker, diskPath: "/", ...options });
+      const find = async () => (await now.list()).find((i) => i.ref === "bot-new")?.settingDifferences;
+      return { now, find, found: await find() };
+    }
+
+    it("reports a missing, changed or removed memory limit", async () => {
+      const limited = { Memory: GIB, MemorySwap: GIB };
+      expect((await differences({})).found).toBeUndefined();
+      expect((await differences({ memoryLimitBytes: GIB }, limited)).found).toBeUndefined();
+      expect((await differences({ memoryLimitBytes: GIB })).found).toEqual([{ setting: "memory_limit", wanted: GIB }]);
+      expect((await differences({ memoryLimitBytes: 2 * GIB }, limited)).found).toEqual([
+        { setting: "memory_limit", current: GIB, wanted: 2 * GIB },
+      ]);
+      expect((await differences({}, limited)).found).toEqual([{ setting: "memory_limit", current: GIB }]);
+      expect((await differences({ memoryLimitBytes: GIB }, { Memory: GIB, MemorySwap: 2 * GIB })).found).toHaveLength(
+        1,
+      );
+    });
+
+    it("stays quiet about a limit the host cannot apply, which a new container would not get either", async () => {
+      expect((await differences({ memoryLimitBytes: GIB }, { Memory: 0, MemorySwap: -1 })).found).toBeUndefined();
+      expect((await differences({ memoryLimitBytes: GIB }, { Memory: GIB, MemorySwap: -1 })).found).toBeUndefined();
+    });
+
+    it("reports another restart policy; an empty name means no", async () => {
+      expect((await differences({ restartPolicy: "unless-stopped" })).found).toEqual([{ setting: "restart_policy" }]);
+      expect((await differences({ restartPolicy: "no" }, { RestartPolicy: { Name: "" } })).found).toBeUndefined();
+    });
+
+    it("leaves containers alone that wickwatch did not create", async () => {
+      expect((await differences({ memoryLimitBytes: GIB }, {}, "false")).found).toBeUndefined();
+    });
+
+    it("has no differences left after an update", async () => {
+      const { now, find, found } = await differences({ memoryLimitBytes: GIB, restartPolicy: "no" });
+      expect(found).toHaveLength(2);
+      expect((await now.update("bot-new", spec())).settingDifferences).toBeUndefined();
+      expect(await find()).toBeUndefined();
+    });
+  });
+
   it("rejects unpinned images and bad names, and cleans up when copying fails", async () => {
     const { docker, adapter } = setup();
     await expect(adapter.create(spec({ image: "example/bot" }))).rejects.toMatchObject({ code: "invalid_input" });

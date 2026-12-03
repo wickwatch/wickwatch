@@ -3,7 +3,7 @@ import { ATTRIBUTION_MODES } from "../attribution";
 import { AccountSize, LossLimits } from "./account";
 import { LogRule } from "./algo";
 import { ParameterValues } from "./config";
-import { InstanceStatus } from "./runtime";
+import { InstanceStatus, RuntimeSettingDifference } from "./runtime";
 
 // Instances the dashboard creates and deploys, with their versioned configurations.
 
@@ -51,6 +51,8 @@ export const Deployment = Type.Object({
   configVersion: Type.Optional(Type.Integer()),
   /** Image it runs on; an update to another one is a deploy with `image`. */
   image: Type.Optional(Type.String()),
+  /** Runtime settings (e.g. the memory limit) it runs without; a deploy applies them. */
+  settingDifferences: Type.Optional(Type.Array(RuntimeSettingDifference, { minItems: 1 })),
 });
 export type Deployment = Type.Static<typeof Deployment>;
 

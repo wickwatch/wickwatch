@@ -9,7 +9,7 @@ import { api, errorKey, type ManagedInstanceDetail } from "../api";
 import { useAccountSizeWarning } from "../composables/useAccountSizeWarning";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import { formatDateTime } from "../format";
-import { isOutdated, outdatedText } from "../instance-state";
+import { isOtherVersion, isOutdated, outdatedText } from "../instance-state";
 import { parameterTitle } from "../parameter-label";
 import { isAdmin } from "../session";
 import { system } from "../system";
@@ -150,7 +150,7 @@ async function updateImage() {
   emit("changed");
 }
 const version = computed(() => props.managed?.config.version ?? 0);
-/** The container runs another configuration than the saved one. */
+/** The container runs another configuration or other runtime settings than it would get now. */
 const outdated = computed(() => isOutdated(props.managed));
 const running = computed(() => isUp(deployment.value?.status));
 
@@ -292,8 +292,10 @@ function changes(index: number): string[] {
         <span>{{ $t("deploy.foreign") }}</span>
       </AppBanner>
       <AppBanner v-else-if="outdated" tone="warning" :title="$t('alert.level.warning')">
-        <span>{{ outdatedText($t, managed) }}</span>
-        <span class="muted">{{ $t("instanceConfig.notDeployed") }}</span>
+        <span>{{ outdatedText($t, locale, managed) }}</span>
+        <span class="muted">{{
+          $t(isOtherVersion(managed) ? "instanceConfig.notDeployed" : "deploy.settings.hint")
+        }}</span>
         <template v-if="isAdmin" #actions>
           <button
             type="button"

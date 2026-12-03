@@ -93,6 +93,11 @@ export class FakeDocker implements DockerClient {
         lines: [],
       };
       c.details.Config.Image = request.image;
+      c.details.HostConfig = {
+        Memory: request.memoryBytes ?? 0,
+        MemorySwap: request.memoryBytes ?? 0,
+        RestartPolicy: { Name: request.restartPolicy },
+      };
       this.containers.set(request.name, c);
       return `id-${request.name}`;
     });

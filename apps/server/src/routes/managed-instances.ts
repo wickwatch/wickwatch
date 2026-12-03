@@ -1,3 +1,4 @@
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -9,6 +10,7 @@ import {
   changeAlgoVersion,
   InstanceConfigInput,
   ImageRollout,
+  SettingsRollout,
   InstanceStatus,
   ManagedInstance,
   deployedConfigVersion,
@@ -24,7 +26,7 @@ import {
   type RuntimeInstance,
 } from "@wickwatch/core";
 import { groupBy } from "@wickwatch/core/group-by";
-import { INSTANCE_NAME, isUp } from "@wickwatch/core/rules";
+import { INSTANCE_NAME, isUp, isUpToDate, onlySettingsDiffer } from "@wickwatch/core/rules";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import Type from "typebox";
 import { findAccountById, type AccountDirectory, type AccountEntry } from "../accounts";
@@ -59,6 +61,13 @@ const ConfigErrorBody = Type.Object({
   unknown: Type.Optional(Type.Array(Type.String())),
 });
 type ConfigErrorBody = Type.Static<typeof ConfigErrorBody>;
+
+/** For actions on all instances: the body confirms them with `confirm: "all"`. */
+const requireConfirmAll = async (request: FastifyRequest, reply: FastifyReply) => {
+  if ((request.body as { confirm?: unknown } | undefined)?.confirm !== "all") {
+    await reply.code(400).send({ error: "confirmation_required" });
+  }
+};
 
 const NameParams = Type.Object({ name: Type.String({ pattern: INSTANCE_NAME.source }) });
 
@@ -97,6 +106,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
       managed: readLabels(labelPrefix, runtime.labels).managed === "true",
       ...(version !== undefined ? { configVersion: version } : {}),
       ...(runtime.image ? { image: runtime.image } : {}),
+      ...(runtime.settingDifferences ? { settingDifferences: runtime.settingDifferences } : {}),
     };
   }
 
@@ -451,6 +461,10 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
     },
   );
 
+  /** Why runtime settings are not applied to an instance that no longer differs only in them. */
+  const settingsSkipError = (instance: ManagedInstance) =>
+    isUpToDate(instance) ? "up_to_date" : instance.deployment?.managed ? "instance_changed" : "not_deployed";
+
   type DeployResult =
     | { ok: true; status: InstanceStatus; configVersion: number }
     | { ok: false; code: 400 | 404 | 409 | 501 | 503; error: string };
@@ -461,13 +475,17 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
    */
   async function deploy(
     name: string,
-    options: { start: boolean; image?: string | undefined },
+    options: { start: boolean; image?: string | undefined; onlySettings?: boolean | undefined },
     who: Actor,
   ): Promise<DeployResult> {
     if (!cipher) return { ok: false, code: 503, error: "master_key_missing" };
-    const [instance] = await load(name);
+    // Strict for `onlySettings`: an unreachable runtime must not look like a changed instance.
+    const [instance] = await load(name, { strict: options.onlySettings === true });
     const entry = instance && (await findAccountById(accounts, instance.account.id));
     if (!instance || !entry) return { ok: false, code: 404, error: "not_found" };
+    // Saved or applied since the rollout was confirmed: what would be deployed now is not what the admin agreed to.
+    if (options.onlySettings && !onlySettingsDiffer(instance))
+      return { ok: false, code: 409, error: settingsSkipError(instance) };
     const launch = adapters.broker.launch?.bind(adapters.broker);
     if (!launch) return { ok: false, code: 501, error: "launch_unsupported" };
     if (instance.deployment && !instance.deployment.managed) return { ok: false, code: 409, error: "instance_exists" };
@@ -535,7 +553,8 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
           runtime = (await adapters.runtime.list()).find((i) => i.ref === name) ?? runtime;
         }
         // A new version for an instance its schedule holds stopped keeps the pause: it starts when the pause ends.
-        if (started || !paused) {
+        // Settings alone change nothing about whether it is meant to run: a crashed one was not stopped by the user.
+        if (!options.onlySettings && (started || !paused)) {
           await endPause(db, name);
           await setShouldRun(db, name, isUp(runtime.status), true);
         }
@@ -587,13 +606,15 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
   /** The last "update all" to an image or an algo version: running in the background, or done (kept until the next one, for the page to show). */
   let rollout: ImageRollout | undefined;
   let algoRollout: AlgoRollout | undefined;
+  let settingsRollout: SettingsRollout | undefined;
   /**
    * One rollout at a time: two would deploy the same instance twice. A route claims the slot right after its check,
    * before anything it awaits, so no other request gets past the check in between.
    */
   /** Taken by a route from its check until its rollout runs (or it found nothing to roll out). */
   let claimed = false;
-  const rolling = () => rollout?.running === true || algoRollout?.running === true || claimed;
+  const rolling = () =>
+    rollout?.running === true || algoRollout?.running === true || settingsRollout?.running === true || claimed;
 
   /**
    * Deploys the pending instances again, one after the other, on `image` if given (else on the image each runs on),
@@ -603,7 +624,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
   async function runRollout(
     state: Omit<ImageRollout, "image">,
     who: Actor,
-    options: { image?: string; prepare?: () => Promise<void>; action: string; target: string },
+    options: { image?: string; onlySettings?: boolean; prepare?: () => Promise<void>; action: string; target: string },
   ): Promise<void> {
     const skip = (name: string, reason: ImageRollout["skipped"][number]["reason"], error?: string) =>
       state.skipped.push({ name, reason, ...(error ? { error } : {}) });
@@ -616,12 +637,21 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         const [instance] = await load(name);
         const summary = instances.find((i) => i.name === name);
         const account = summaries.find((a) => a.number === instance?.account.number);
-        if (!instance || !summary || !account || account.error) skip(name, "positions_unknown");
+        // Deleted meanwhile: as the route reports a name it does not know.
+        if (!instance) skip(name, "failed", "not_found");
+        // Applied meanwhile: nothing left to do, whatever the positions are.
+        else if (options.onlySettings && isUpToDate(instance)) skip(name, "up_to_date");
+        else if (!summary || !account || account.error) skip(name, "positions_unknown");
         else if (summary.openPositions > 0) skip(name, "open_position");
         else {
           try {
-            const result = await deploy(name, { start: false, image: options.image }, who);
+            const result = await deploy(
+              name,
+              { start: false, image: options.image, onlySettings: options.onlySettings },
+              who,
+            );
             if (result.ok) state.updated.push(name);
+            else if (result.error === "up_to_date") skip(name, "up_to_date");
             else skip(name, "failed", result.error);
           } catch (error) {
             skip(name, "failed", error instanceof AdapterError ? error.code : "internal");
@@ -650,14 +680,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
   app.post(
     "/managed-instances/update-images",
     {
-      preHandler: [
-        requireAdmin,
-        async (request, reply) => {
-          if ((request.body as { confirm?: unknown } | undefined)?.confirm !== "all") {
-            await reply.code(400).send({ error: "confirmation_required" });
-          }
-        },
-      ],
+      preHandler: [requireAdmin, requireConfirmAll],
       schema: {
         tags: ["instances"],
         summary: "Update all instances to the platform image",
@@ -706,6 +729,75 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
       },
     },
     async () => (rollout ? { rollout } : {}),
+  );
+
+  app.post(
+    "/managed-instances/apply-settings",
+    {
+      preHandler: [requireAdmin, requireConfirmAll],
+      schema: {
+        tags: ["instances"],
+        summary: "Apply changed runtime settings to all instances that differ only in them",
+        description:
+          "Starts deploying every managed instance whose container runs the saved configuration version with other runtime settings (`settingDifferences`) again, in the background, one after the other; running ones restart, stopped ones stay stopped. Instances with an open position, or whose positions are unknown, are left alone, as are those changed meanwhile and those not named in `instances`. Answers at once; `GET` shows the progress.",
+        body: Type.Object({
+          confirm: Type.String({ description: "`all`" }),
+          instances: Type.Array(Type.String({ pattern: INSTANCE_NAME.source }), {
+            minItems: 1,
+            // Far above what a host runs: only keeps the progress and the audit entry from growing without limit.
+            maxItems: 1000,
+            description: "The confirmed instances; no other one is deployed",
+          }),
+        }),
+        response: { 202: SettingsRollout, 400: ErrorBody, 403: ErrorBody, 409: ErrorBody, 502: ErrorBody },
+      },
+    },
+    async (request, reply) => {
+      if (rolling()) return reply.code(409).send({ error: "update_running" });
+      claimed = true;
+      try {
+        const known = new Map((await load(undefined, { strict: true })).map((i) => [i.name, i]));
+        const differs = (name: string) => {
+          const instance = known.get(name);
+          return instance !== undefined && onlySettingsDiffer(instance);
+        };
+        const skipped = (name: string): SettingsRollout["skipped"][number] => {
+          const instance = known.get(name);
+          if (!instance) return { name, reason: "failed", error: "not_found" };
+          if (isUpToDate(instance)) return { name, reason: "up_to_date" };
+          return { name, reason: "failed", error: settingsSkipError(instance) };
+        };
+        const confirmed = [...new Set(request.body.instances)];
+        const state: SettingsRollout = {
+          running: true,
+          startedAt: new Date().toISOString(),
+          pending: confirmed.filter(differs),
+          updated: [],
+          skipped: confirmed.filter((name) => !differs(name)).map(skipped),
+        };
+        settingsRollout = state;
+        void runRollout(state, actor(request), {
+          onlySettings: true,
+          action: "instance.apply_settings",
+          target: "all",
+        });
+        return await reply.code(202).send(state);
+      } finally {
+        claimed = false;
+      }
+    },
+  );
+
+  app.get(
+    "/managed-instances/apply-settings",
+    {
+      schema: {
+        tags: ["instances"],
+        summary: "Progress of the last application of runtime settings to all instances",
+        response: { 200: Type.Object({ rollout: Type.Optional(SettingsRollout) }) },
+      },
+    },
+    async () => (settingsRollout ? { rollout: settingsRollout } : {}),
   );
 
   /**

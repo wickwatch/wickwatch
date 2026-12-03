@@ -23,6 +23,7 @@ import { isAdmin } from "../session";
 import { system } from "../system";
 import { checks, normalizers, useValidation, vNormalize } from "../validation";
 import AppSpinner from "../components/AppSpinner.vue";
+import RuntimeSettings from "../components/RuntimeSettings.vue";
 import PlatformVersion from "../components/PlatformVersion.vue";
 
 const { t, locale } = useI18n();
@@ -179,6 +180,7 @@ const confirmRemove = () => {
     <template v-else>
       <!-- The platform the algos run on, before the algos themselves. -->
       <PlatformVersion />
+      <RuntimeSettings />
       <section v-if="!algos.length" class="panel card">
         <p class="muted">{{ $t("algos.none") }}</p>
       </section>

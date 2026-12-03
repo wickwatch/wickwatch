@@ -281,6 +281,8 @@
       "invalid_parameters": "Einige Parameter sind ungültig; siehe die markierten Felder.",
       "invalid_order_label": "Das Order-Label-Muster fehlt oder ist kein gültiger regulärer Ausdruck.",
       "algo_not_found": "Diese Algo-Version gibt es nicht mehr.",
+      "instance_changed": "Die Instanz wurde inzwischen geändert.",
+      "not_deployed": "Die Instanz hat keinen von wickwatch verwalteten Container (mehr).",
       "config_unchanged": "Gegenüber der aktuellen Version hat sich nichts geändert.",
       "account_in_use": "Auf diesem Konto sind Instanzen eingerichtet; zuerst diese löschen.",
       "algo_in_use": "Eine Instanz nutzt diese Algo-Version; zuerst auf eine andere Version umstellen.",
@@ -783,7 +785,15 @@
     "updateImage": "Auf {version} aktualisieren",
     "confirmUpdateImage": "Rollt die Instanz mit ihrer Konfiguration neu auf Version {version} statt {own} aus.",
     "confirmUpdateImageRunning": "Rollt die Instanz mit ihrer Konfiguration neu auf Version {version} statt {own} aus. Der Bot startet neu.",
-    "imageUpdated": "Jetzt auf Version {version} ({status})."
+    "imageUpdated": "Jetzt auf Version {version} ({status}).",
+    "settings": {
+      "memoryMissing": "Der Container läuft ohne das Speicherlimit von {wanted}.",
+      "memoryRemoved": "Der Container hat noch ein Speicherlimit von {current}; eingestellt ist keines.",
+      "memoryOther": "Der Container läuft mit einem Speicherlimit von {current} statt {wanted}.",
+      "memorySwap": "Der Container hat das Speicherlimit von {wanted}, darf aber zusätzlich Swap nutzen.",
+      "restartPolicy": "Der Container läuft mit einer anderen Neustart-Regel als der eingestellten.",
+      "hint": "Diese Laufzeit-Einstellungen wirken, sobald die Version erneut übernommen wird."
+    }
   },
   "validation": {
     "required": "Pflichtfeld.",
@@ -1020,6 +1030,7 @@
       "instance_schedule_pause": "Vom Zeitplan pausiert",
       "instance_schedule_resume": "Nach der Pause wieder gestartet",
       "platform_image": "Plattform-Version gewählt",
+      "instance_apply_settings": "Laufzeit-Einstellungen auf alle Instanzen angewendet",
       "instance_update_images": "Alle Instanzen auf die Plattform-Version aktualisiert",
       "instance_update_algo": "Instanzen auf eine Algo-Version umgestellt und ausgerollt",
       "algo_update": "Algo-Version anders zugeordnet"
@@ -1189,6 +1200,7 @@
     "skipped": {
       "open_position": "{name} unberührt: offene Position.",
       "positions_unknown": "{name} unberührt: ihre Positionen sind gerade unbekannt.",
+      "up_to_date": "{name} unberührt: nichts mehr anzuwenden.",
       "failed": "{name} fehlgeschlagen: {error}"
     },
     "wickwatch": "wickwatch selbst läuft auf Version {version}.",
@@ -1198,5 +1210,17 @@
     "downloadFailed": "Version {version} konnte nicht heruntergeladen werden; siehe Server-Log.",
     "updating": "Aktualisierung auf {version}: {done} von {total} erledigt, gerade {name}.",
     "updatingStart": "Aktualisierung auf {version}: warte auf den Download …"
+  },
+  "runtimeSettings": {
+    "title": "Laufzeit-Einstellungen",
+    "intro": "Diese Instanzen nutzen ihre gespeicherte Konfiguration, aber andere Laufzeit-Einstellungen, als sie jetzt bekämen:",
+    "applyAll": "Auf alle anwenden",
+    "confirm": "Rollt {names} nacheinander mit den aktuellen Laufzeit-Einstellungen neu aus. Jeder laufende Bot startet neu, gestoppte bleiben gestoppt. Instanzen mit offener Position bleiben unberührt.",
+    "applying": "Wird angewendet: {done} von {total} erledigt, gerade {name}.",
+    "applyingStart": "Wird auf eine Instanz angewendet … | Wird auf {total} Instanzen angewendet …",
+    "applied": "Laufzeit-Einstellungen angewendet: {names}.",
+    "nothingApplied": "Keine Instanz geändert.",
+    "resultLost": "wickwatch wurde neu gestartet, bevor das Ergebnis hier angezeigt wurde; es ist daher unbekannt. Prüfe die hier noch gelisteten Instanzen.",
+    "resultReplaced": "Jemand hat die Einstellungen erneut angewendet, bevor das Ergebnis hier angezeigt wurde; es ist daher unbekannt."
   }
 }

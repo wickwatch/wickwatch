@@ -42,7 +42,13 @@ export const rolloutProgress = {
   skipped: Type.Array(
     Type.Object({
       name: Type.String(),
-      reason: Type.Union([Type.Literal("open_position"), Type.Literal("positions_unknown"), Type.Literal("failed")]),
+      reason: Type.Union([
+        Type.Literal("open_position"),
+        Type.Literal("positions_unknown"),
+        // Got it meanwhile in another way, e.g. applied on its own page.
+        Type.Literal("up_to_date"),
+        Type.Literal("failed"),
+      ]),
       error: Type.Optional(Type.String()),
     }),
   ),
@@ -51,3 +57,7 @@ export const rolloutProgress = {
 /** An update of all instances to the platform image ("update all"), running in the background or done. */
 export const ImageRollout = Type.Object({ image: Type.String(), ...rolloutProgress });
 export type ImageRollout = Type.Static<typeof ImageRollout>;
+
+/** Applying changed runtime settings (e.g. the memory limit) to all instances that differ only in them. */
+export const SettingsRollout = Type.Object(rolloutProgress);
+export type SettingsRollout = Type.Static<typeof SettingsRollout>;
