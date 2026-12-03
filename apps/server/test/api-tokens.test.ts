@@ -267,17 +267,19 @@ describe("API tokens", () => {
     expect(JSON.parse(failed.details ?? "{}")).toEqual({ ok: false, error: "invalid_password" });
 
     const secret = await createUser(t, "anna", "admin");
+    // One code for login and replay: a fresh currentCode() may already be the next step's.
+    const code = currentCode(secret);
     const login = await t.app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
-      payload: { username: "anna", password: PASSWORD, code: currentCode(secret) },
+      payload: { username: "anna", password: PASSWORD, code },
     });
     const anna = sessionCookie(login);
     const noCode = await create({ name: "x", role: "viewer" }, anna);
     expect(noCode.statusCode).toBe(401);
     expect(noCode.json()).toEqual({ error: "totp_required" });
     // The code that just logged in was used: it does not count again.
-    const replay = await create({ name: "x", role: "viewer", code: currentCode(secret) }, anna);
+    const replay = await create({ name: "x", role: "viewer", code }, anna);
     expect(replay.json()).toEqual({ error: "invalid_credentials" });
     expect(await t.db.selectFrom("api_tokens").select("id").execute()).toEqual([]);
   });
