@@ -184,3 +184,22 @@ it("keeps a result owed to one user from the next one on the same browser", asyn
   signIn("admin", "a");
   expect((await render()).text()).toContain("Runtime settings applied: a.");
 });
+
+it("watches the running rollout on a later visit, also with an older one still stored", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  rollout = { running: true, startedAt: "2026-11-29T12:00:00.000Z", pending: ["a"], updated: [], skipped: [] };
+  (await render()).unmount();
+  // That one is gone (e.g. a restart); somebody else's runs now.
+  const other = { running: true, startedAt: "2026-11-30T12:00:00.000Z", pending: ["b"], updated: [], skipped: [] };
+  rollout = other;
+  const wrapper = await render();
+  const next = async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+  };
+  await next();
+  expect(wrapper.find("[role=alert]").exists()).toBe(false);
+  rollout = { ...other, running: false, pending: [], updated: ["b"] };
+  await next();
+  expect(wrapper.text()).toContain("Runtime settings applied: b.");
+});

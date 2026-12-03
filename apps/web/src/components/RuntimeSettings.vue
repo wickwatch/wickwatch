@@ -100,9 +100,10 @@ async function update() {
   else if (!r && wasApplying) error.value = "runtimeSettings.resultLost";
   // Another rollout followed the watched one between two polls: its result is not this one's.
   else if (r && wasApplying && r.startedAt !== mine) error.value = "runtimeSettings.resultReplaced";
-  // Keeps the watched rollout while another one runs, so that one's result is never shown as its own.
+  // Keeps the watched rollout while another one runs, so that one's result is never shown as its own. On opening the
+  // page, a stored one that no longer runs is over: the running one is watched from here on.
   if (!r?.running) watch(undefined);
-  else if (!mine) watch(r.startedAt);
+  else if (!mine || (!watched && !wasApplying)) watch(r.startedAt);
 }
 /** Asks again while it runs. */
 function poll() {
