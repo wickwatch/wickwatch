@@ -72,7 +72,12 @@ describe("platform image", () => {
     await t.app.close();
   });
 
-  const inject = (method: "GET" | "PUT" | "POST", url: string, payload?: Record<string, unknown>, cookie = admin) =>
+  const inject = (
+    method: "GET" | "PUT" | "POST" | "DELETE",
+    url: string,
+    payload?: Record<string, unknown>,
+    cookie = admin,
+  ) =>
     t.app.inject({ method, url: `/api/v1${url}`, headers: { cookie }, ...(payload === undefined ? {} : { payload }) });
   const platform = async () => (await inject("GET", "/platform")).json<{ platform?: { image: string } }>().platform;
 
@@ -244,12 +249,13 @@ describe("platform image", () => {
     await createInstance("x6", "US30");
     await createInstance("x7", "GER40");
     await createInstance("x8", "GER40");
-    // x9 has lost its container.
+    // x9 has lost its container; x10 is deleted during the rollout.
     await createInstance("x9", "GER40");
+    await createInstance("x10", "GER40");
     const removed = new Set(["x9"]);
     await t.db.updateTable("instances").set({ should_run: 1, stopped_by_user: 0 }).where("name", "=", "x6").execute();
     // What the runtime would report: a difference until the instance is updated.
-    const outdated = new Set(["x1", "x2", "x3", "x4", "x6", "x7", "x8", "x9"]);
+    const outdated = new Set(["x1", "x2", "x3", "x4", "x6", "x7", "x8", "x9", "x10"]);
     const { runtime } = t.adapters;
     const list = runtime.list.bind(runtime);
     vi.spyOn(runtime, "list").mockImplementation(async () =>
@@ -277,7 +283,7 @@ describe("platform image", () => {
 
     const url = "/managed-instances/apply-settings";
     const viewer = await loginAs(t, "viewer");
-    const instances = ["x1", "x2", "x3", "x4", "x5", "x6", "x8", "x9", "gone"];
+    const instances = ["x1", "x2", "x3", "x4", "x5", "x6", "x8", "x9", "x10", "gone"];
     expect((await inject("POST", url, { confirm: "all", instances }, viewer)).statusCode).toBe(403);
     expect((await inject("POST", url, { confirm: "x", instances })).json()).toEqual({ error: "confirmation_required" });
     expect((await inject("POST", url, { confirm: "all" })).statusCode).toBe(400);
@@ -286,13 +292,14 @@ describe("platform image", () => {
     }
     const started = await inject("POST", url, { confirm: "all", instances });
     expect(started.statusCode).toBe(202);
-    expect(started.json()).toMatchObject({ running: true, pending: ["x1", "x2", "x4", "x6", "x8"] });
+    expect(started.json()).toMatchObject({ running: true, pending: ["x1", "x2", "x4", "x6", "x8", "x10"] });
     for (const other of [url, "/managed-instances/update-images"]) {
       expect((await inject("POST", other, { confirm: "all", instances })).json()).toEqual({ error: "update_running" });
     }
     await save("x4");
     // Applied on its own page meanwhile.
     outdated.delete("x8");
+    expect((await inject("DELETE", "/managed-instances/x10", { confirm: "x10" })).statusCode).toBe(204);
     release();
     const progress = async () => (await inject("GET", url)).json<{ rollout?: { running: boolean } }>().rollout;
     await vi.waitFor(async () => {
@@ -310,6 +317,7 @@ describe("platform image", () => {
         { name: "x1", reason: "open_position" },
         { name: "x4", reason: "failed", error: "instance_changed" },
         { name: "x8", reason: "up_to_date" },
+        { name: "x10", reason: "failed", error: "not_found" },
       ],
     });
     expect(updates.mock.calls.map((c) => c[0])).toEqual(["x2", "x6"]);
@@ -336,6 +344,7 @@ describe("platform image", () => {
           "x1: open_position",
           "x4: failed",
           "x8: up_to_date",
+          "x10: failed",
         ],
       },
     ]);

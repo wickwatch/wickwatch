@@ -637,9 +637,11 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         const [instance] = await load(name);
         const summary = instances.find((i) => i.name === name);
         const account = summaries.find((a) => a.number === instance?.account.number);
+        // Deleted meanwhile: as the route reports a name it does not know.
+        if (!instance) skip(name, "failed", "not_found");
         // Applied meanwhile: nothing left to do, whatever the positions are.
-        if (options.onlySettings && instance && isUpToDate(instance)) skip(name, "up_to_date");
-        else if (!instance || !summary || !account || account.error) skip(name, "positions_unknown");
+        else if (options.onlySettings && isUpToDate(instance)) skip(name, "up_to_date");
+        else if (!summary || !account || account.error) skip(name, "positions_unknown");
         else if (summary.openPositions > 0) skip(name, "open_position");
         else {
           try {
