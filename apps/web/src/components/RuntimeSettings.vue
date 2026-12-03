@@ -65,6 +65,13 @@ function setAwaited(startedAt: string | undefined) {
   }
 }
 
+/** The rollout (its start) this page watches; the stored one may be unavailable. */
+let watched: string | undefined;
+function watch(startedAt: string | undefined) {
+  watched = startedAt;
+  setAwaited(startedAt);
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 let left = false;
 onUnmounted(() => {
@@ -84,10 +91,15 @@ async function update() {
   if (left) return;
   error.value = undefined;
   const r = rollout.value;
-  if (r && (wasApplying || r.startedAt === awaited()) && !r.running) notice.value = resultText(r);
+  const mine = watched ?? awaited() ?? undefined;
+  if (r && !r.running && r.startedAt === mine) notice.value = resultText(r);
   // Only on the open page: on a later visit the restart may be long past, and the rollout somebody else's.
   else if (!r && wasApplying) error.value = "runtimeSettings.resultLost";
-  setAwaited(r?.running ? r.startedAt : undefined);
+  // Another rollout followed the watched one between two polls: its result is not this one's.
+  else if (r && wasApplying && r.startedAt !== mine) error.value = "runtimeSettings.resultReplaced";
+  // Keeps the watched rollout while another one runs, so that one's result is never shown as its own.
+  if (!r?.running) watch(undefined);
+  else if (!mine) watch(r.startedAt);
 }
 /** Asks again while it runs. */
 function poll() {
@@ -113,7 +125,7 @@ function applyAll() {
   const confirmed = affected.value.map((i) => i.name);
   void run(async () => {
     rollout.value = await api.applySettings(confirmed);
-    setAwaited(rollout.value.startedAt);
+    watch(rollout.value.startedAt);
   }).then(poll);
 }
 </script>

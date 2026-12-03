@@ -149,3 +149,27 @@ it("reports on a later visit only the rollout it saw, and no restart since", asy
   rollout = undefined;
   expect((await render()).find("[role=alert]").exists()).toBe(false);
 });
+
+it("never shows another admin's rollout as its own", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const wrapper = await render();
+  await wrapper
+    .findAll("button")
+    .find((b) => b.text() === "Apply to all")
+    ?.trigger("click");
+  wrapper.findComponent({ name: "ConfirmDialog" }).vm.$emit("confirm");
+  await flushPromises();
+  const next = async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+  };
+  // This one ended, and another admin started the next before the card asked again.
+  const other = { running: true, startedAt: "2026-11-29T12:00:05.000Z", pending: ["b"], updated: [], skipped: [] };
+  rollout = other;
+  await next();
+  expect(wrapper.find("[role=alert]").text()).toContain("Somebody applied the settings again");
+  rollout = { ...other, running: false, pending: [], updated: ["b"] };
+  await next();
+  expect(wrapper.text()).not.toContain("Runtime settings applied");
+  expect(localStorage.getItem("ww-settings-result")).toBeNull();
+});
