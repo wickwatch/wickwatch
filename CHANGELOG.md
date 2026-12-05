@@ -4,6 +4,8 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.12.0 – 2026-12-05
+
 ### Added
 - **Pause everything** on the overview (admins): stops every bot that runs and stops asking the broker, e.g. during the broker's maintenance, when the bots and wickwatch's own sessions otherwise logged in again and again and the broker sent a mail for each login. It also stops bots wickwatch only finds by their labels, and names bots it could not stop. Optionally it ends by itself at a set time; **Resume** starts exactly the bots it stopped (through the scheduler, so a schedule's pause still holds), except those started or stopped by hand or whose account was emergency-stopped meanwhile, and names bots it could not start. The emergency stop still works; positions are not listed meanwhile. The pause survives a restart and is audit-logged (API: `POST`/`GET`/`DELETE /pause`; new error code `paused`).
 
