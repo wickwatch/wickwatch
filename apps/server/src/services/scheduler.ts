@@ -29,6 +29,8 @@ export class Scheduler {
       log: FastifyBaseLogger;
       intervalMs?: number;
       now?: () => Date;
+      /** While the global pause holds, the scheduler rests; resuming runs a check. */
+      paused?: () => boolean;
     },
   ) {
     this.now = options.now ?? (() => new Date());
@@ -44,7 +46,7 @@ export class Scheduler {
   }
 
   async check(): Promise<void> {
-    if (this.running) return;
+    if (this.running || this.options.paused?.()) return;
     this.running = true;
     try {
       await this.checkOnce();

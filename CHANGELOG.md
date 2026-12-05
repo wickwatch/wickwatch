@@ -4,6 +4,12 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+### Added
+- **Pause everything** on the overview (admins): stops every bot that runs or is meant to run and stops asking the broker, e.g. during the broker's maintenance, when the bots and wickwatch's own sessions otherwise logged in again and again and the broker sent a mail for each login. Optionally it ends by itself at a set time; **Resume** starts exactly the bots it stopped (through the scheduler, so a schedule's pause still holds). Trading actions such as the emergency stop still work. The pause survives a restart and is audit-logged (API: `POST`/`GET`/`DELETE /pause`; new error code `paused`).
+
+### Changed
+- An account whose instances are all paused (by a schedule or by the global pause) is no longer asked at the broker: a weekend pause no longer brings a login, and a login mail, each time the idle session had closed. The account shows as paused, without an alert; positions left open meanwhile are not watched, also not by the loss guard.
+
 ## 0.11.0 – 2026-12-03
 
 ### Added

@@ -17,7 +17,7 @@ State-changing requests with an \`Origin\` header from another site are rejected
 it takes an API token only.
 
 **Errors** are JSON \`{ "error": "<code>" }\`. Codes of the broker/runtime adapters: \`auth_failed\`,
-\`not_found\`, \`unsupported\`, \`invalid_input\`, \`timeout\`, \`unavailable\`. Others: \`unauthenticated\`,
+\`not_found\`, \`unsupported\`, \`invalid_input\`, \`timeout\`, \`unavailable\`, \`paused\`. Others: \`unauthenticated\`,
 \`forbidden\`, \`forbidden_origin\`, \`rate_limited\`, \`internal\` and endpoint-specific codes.
 
 **Time** values are ISO 8601 in UTC; money is in the account currency.`;

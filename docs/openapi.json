@@ -3,7 +3,7 @@
   "info": {
     "title": "wickwatch API",
     "version": "0.11.0",
-    "description": "REST API of wickwatch.\n\n**Authentication:** log in with `POST /api/v1/auth/login` (password and TOTP code); the server sets the\n`ww_session` cookie (HttpOnly, SameSite=Strict). All other endpoints except `/healthz` and\n`/api/v1/auth/*` need it, or an API token as `Authorization: Bearer <token>` (admins create tokens in the web\napp under *API tokens*). A token acts as the user who created it, with at most the token's role; it does not reach\n`/api/v1/auth/*` or the token endpoints. Viewers may call GET endpoints only; state changes need the `admin` role.\nState-changing requests with an `Origin` header from another site are rejected.\n\n**MCP:** `POST /mcp` is a read-only Model Context Protocol endpoint (Streamable HTTP, stateless) for AI clients;\nit takes an API token only.\n\n**Errors** are JSON `{ \"error\": \"<code>\" }`. Codes of the broker/runtime adapters: `auth_failed`,\n`not_found`, `unsupported`, `invalid_input`, `timeout`, `unavailable`. Others: `unauthenticated`,\n`forbidden`, `forbidden_origin`, `rate_limited`, `internal` and endpoint-specific codes.\n\n**Time** values are ISO 8601 in UTC; money is in the account currency.",
+    "description": "REST API of wickwatch.\n\n**Authentication:** log in with `POST /api/v1/auth/login` (password and TOTP code); the server sets the\n`ww_session` cookie (HttpOnly, SameSite=Strict). All other endpoints except `/healthz` and\n`/api/v1/auth/*` need it, or an API token as `Authorization: Bearer <token>` (admins create tokens in the web\napp under *API tokens*). A token acts as the user who created it, with at most the token's role; it does not reach\n`/api/v1/auth/*` or the token endpoints. Viewers may call GET endpoints only; state changes need the `admin` role.\nState-changing requests with an `Origin` header from another site are rejected.\n\n**MCP:** `POST /mcp` is a read-only Model Context Protocol endpoint (Streamable HTTP, stateless) for AI clients;\nit takes an API token only.\n\n**Errors** are JSON `{ \"error\": \"<code>\" }`. Codes of the broker/runtime adapters: `auth_failed`,\n`not_found`, `unsupported`, `invalid_input`, `timeout`, `unavailable`, `paused`. Others: `unauthenticated`,\n`forbidden`, `forbidden_origin`, `rate_limited`, `internal` and endpoint-specific codes.\n\n**Time** values are ISO 8601 in UTC; money is in the account currency.",
     "license": {
       "name": "AGPL-3.0-only",
       "url": "https://www.gnu.org/licenses/agpl-3.0.html"
@@ -1879,6 +1879,308 @@
         }
       }
     },
+    "/api/v1/pause": {
+      "get": {
+        "summary": "The global pause, if wickwatch is paused",
+        "tags": [
+          "system"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pause": {
+                      "type": "object",
+                      "required": [
+                        "since",
+                        "instances"
+                      ],
+                      "properties": {
+                        "since": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "Z$"
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "Z$"
+                        },
+                        "by": {
+                          "type": "string"
+                        },
+                        "instances": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Pause wickwatch: stop all bots and stop asking the broker",
+        "tags": [
+          "system"
+        ],
+        "description": "Destructive: stops every instance that runs or is meant to run; positions stay open. `confirm` must be \"pause\". Trading actions (emergency stop, closing a position) still work. With `until` it ends by itself.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "confirm"
+                ],
+                "properties": {
+                  "confirm": {
+                    "type": "string",
+                    "enum": [
+                      "pause"
+                    ]
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "Z$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "since",
+                    "instances"
+                  ],
+                  "properties": {
+                    "since": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "Z$"
+                    },
+                    "until": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "Z$"
+                    },
+                    "by": {
+                      "type": "string"
+                    },
+                    "instances": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Resume wickwatch: start the bots the pause stopped",
+        "tags": [
+          "system"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/overview": {
       "get": {
         "summary": "Accounts, instances and alerts for the overview screen",
@@ -1911,6 +2213,34 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "Z$"
+                    },
+                    "pause": {
+                      "type": "object",
+                      "required": [
+                        "since",
+                        "instances"
+                      ],
+                      "properties": {
+                        "since": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "Z$"
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "Z$"
+                        },
+                        "by": {
+                          "type": "string"
+                        },
+                        "instances": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     },
                     "accounts": {
                       "type": "array",
@@ -2009,6 +2339,12 @@
                                 "type": "string",
                                 "enum": [
                                   "unavailable"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "paused"
                                 ]
                               }
                             ]
@@ -2842,6 +3178,12 @@
                               "type": "string",
                               "enum": [
                                 "unavailable"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "paused"
                               ]
                             }
                           ]
@@ -4220,6 +4562,12 @@
                           "type": "string",
                           "enum": [
                             "unavailable"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "paused"
                           ]
                         }
                       ]

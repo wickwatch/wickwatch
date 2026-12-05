@@ -38,11 +38,15 @@ export async function setShouldRun(
 }
 
 /**
- * Ends a schedule's hold on instances: what the user does (start, stop, deploy) and the emergency stop win over a
+ * Ends a schedule's or the global pause's hold on instances: what the user does (start, stop, deploy) and the emergency stop win over a
  * pause, so the scheduler does not start them when it ends.
  */
 export async function endPause(db: Db, name: string): Promise<void> {
-  await db.updateTable("instances").set({ paused_until: null, pause_reasons: null }).where("name", "=", name).execute();
+  await db
+    .updateTable("instances")
+    .set({ paused_until: null, pause_reasons: null, held_by_pause: 0 })
+    .where("name", "=", name)
+    .execute();
 }
 
 /**
@@ -57,7 +61,7 @@ export async function stopAccount(
 ): Promise<EmergencyStopReport> {
   await db
     .updateTable("instances")
-    .set({ should_run: 0, stopped_by_user: 1, paused_until: null, pause_reasons: null })
+    .set({ should_run: 0, stopped_by_user: 1, paused_until: null, pause_reasons: null, held_by_pause: 0 })
     .where("account_id", "=", entry.id)
     .execute();
   return emergencyStopAccount({ ...options, account: entry.number, credentials: await entry.credentials() });
@@ -94,6 +98,8 @@ export class InstanceKeeper {
       log: FastifyBaseLogger;
       intervalMs?: number;
       now?: () => number;
+      /** While the global pause holds, nothing is started. */
+      paused?: () => boolean;
     },
   ) {}
 
@@ -107,7 +113,7 @@ export class InstanceKeeper {
   }
 
   async check(): Promise<void> {
-    if (this.running) return;
+    if (this.running || this.opts.paused?.()) return;
     this.running = true;
     try {
       await this.checkOnce();

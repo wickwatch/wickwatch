@@ -244,7 +244,8 @@
       "unsupported": "Von diesem Adapter nicht unterstützt.",
       "invalid_input": "Ungültige Eingabe.",
       "timeout": "Keine Antwort in der Zeit – erneut versuchen.",
-      "unavailable": "Dienst nicht erreichbar – später erneut versuchen."
+      "unavailable": "Dienst nicht erreichbar – später erneut versuchen.",
+      "paused": "Pausiert – wickwatch fragt den Broker nicht ab, solange die Bots pausiert sind."
     },
     "api": {
       "internal": "Unerwarteter Serverfehler.",
@@ -303,7 +304,8 @@
       "invalid_image": "Wähle eine Version des eigenen Images der Plattform.",
       "image_unsupported": "Diese Plattform läuft nicht auf einem Image.",
       "update_running": "Eine Aktualisierung aller Instanzen läuft bereits.",
-      "not_found": "Nicht gefunden."
+      "not_found": "Nicht gefunden.",
+      "already_paused": "wickwatch ist bereits pausiert."
     }
   },
   "parameterIssue": {
@@ -421,6 +423,25 @@
     "done": "Notstopp {account}: {instances} Instanzen gestoppt, {closed} Positionen geschlossen, {cancelled} Orders gelöscht.",
     "partial": "Nicht gestoppt: {names}. Die Positionen wurden trotzdem geschlossen.",
     "failed": "Notstopp {account} fehlgeschlagen: {reason}"
+  },
+  "pause": {
+    "action": "Alles pausieren",
+    "actionHint": "Stoppt alle Bots und fragt den Broker nicht mehr ab, z. B. während einer Wartung beim Broker. Handelsaktionen wie der Not-Stopp funktionieren weiter.",
+    "title": "wickwatch pausieren",
+    "message": "Alle laufenden Bots werden gestoppt, und wickwatch fragt den Broker nicht mehr ab. So entstehen keine weiteren Anmeldungen. Offene Positionen bleiben offen und werden nicht überwacht, auch nicht vom Loss Guard. Beim Fortsetzen starten genau die Bots wieder, die diese Pause gestoppt hat.",
+    "until": "Automatisch beenden (optional)",
+    "untilHint": "Deine Ortszeit. Leer: pausiert, bis du fortsetzt.",
+    "confirmAction": "Alles pausieren",
+    "done": "wickwatch pausiert; kein Bot gestoppt. | wickwatch pausiert; {count} Bot gestoppt. | wickwatch pausiert; {count} Bots gestoppt.",
+    "bannerTitle": "Pausiert",
+    "banner": "wickwatch ist seit {since} pausiert.",
+    "bannerBy": "wickwatch ist seit {since} pausiert, von {by}.",
+    "bannerInstances": "Es wurde kein Bot gestoppt. | 1 Bot wurde gestoppt und startet beim Fortsetzen wieder. | {count} Bots wurden gestoppt und starten beim Fortsetzen wieder.",
+    "bannerUntil": "Geht am {until} automatisch weiter.",
+    "bannerOpen": "Die Pause dauert, bis sie fortgesetzt wird.",
+    "resume": "Fortsetzen",
+    "resumed": "wickwatch läuft wieder; die gestoppten Bots starten.",
+    "resumeFailed": "Fortsetzen fehlgeschlagen: {reason}"
   },
   "notice": {
     "actionFailed": "{action} {name} fehlgeschlagen: {reason}"
@@ -1033,7 +1054,9 @@
       "instance_apply_settings": "Laufzeit-Einstellungen auf alle Instanzen angewendet",
       "instance_update_images": "Alle Instanzen auf die Plattform-Version aktualisiert",
       "instance_update_algo": "Instanzen auf eine Algo-Version umgestellt und ausgerollt",
-      "algo_update": "Algo-Version anders zugeordnet"
+      "algo_update": "Algo-Version anders zugeordnet",
+      "system_pause": "wickwatch pausiert",
+      "system_resume": "wickwatch fortgesetzt"
     },
     "groups": {
       "account": "Konten",

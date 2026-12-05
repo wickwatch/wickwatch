@@ -121,8 +121,24 @@ export const Alert = Type.Object({
 });
 export type Alert = Type.Static<typeof Alert>;
 
+/**
+ * wickwatch is paused as a whole: the bots it stopped stay stopped and it asks no broker (trading actions such as the
+ * emergency stop still go through). `until` ends it by itself; without it, it lasts until it is resumed.
+ */
+export const GlobalPause = Type.Object({
+  since: IsoTime,
+  until: Type.Optional(IsoTime),
+  /** Who paused it: a user name or an API token's name. */
+  by: Type.Optional(Type.String()),
+  /** The instances it stopped, started again when it ends. */
+  instances: Type.Array(Type.String()),
+});
+export type GlobalPause = Type.Static<typeof GlobalPause>;
+
 export const Overview = Type.Object({
   time: IsoTime,
+  /** Set while wickwatch is paused. */
+  pause: Type.Optional(GlobalPause),
   accounts: Type.Array(AccountSummary),
   instances: Type.Array(InstanceSummary),
   alerts: Type.Array(Alert),

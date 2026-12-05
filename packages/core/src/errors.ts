@@ -7,6 +7,8 @@ export const AdapterErrorCode = Type.Union([
   Type.Literal("invalid_input"),
   Type.Literal("timeout"),
   Type.Literal("unavailable"),
+  /** wickwatch is paused (global pause): it does not ask the broker until the pause ends. */
+  Type.Literal("paused"),
 ]);
 export type AdapterErrorCode = Type.Static<typeof AdapterErrorCode>;
 

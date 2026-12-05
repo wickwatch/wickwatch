@@ -64,6 +64,8 @@ try {
   await deleteExpiredSessions(db);
   // After the migrations: the platform version chosen in the dashboard, for the broker's tools and new instances.
   await app.images.load();
+  // Before anything asks the broker: a pause stored before a restart still holds.
+  await app.pause.load();
   // The app's loader, so loads of the notifier, the daily summary and the routes at the same time query the broker once.
   const { overview } = app;
 
@@ -143,9 +145,13 @@ try {
     log: app.log,
   });
   // Starts managed instances again that a host or Docker restart ended (see the class for the rules).
-  const keeper = new InstanceKeeper({ db, runtime: app.adapters.runtime, log: app.log });
-  const scheduler = new Scheduler({ db, runtime: app.adapters.runtime, news: app.newsCalendar, log: app.log });
+  const paused = () => app.pause.active();
+  const keeper = new InstanceKeeper({ db, runtime: app.adapters.runtime, log: app.log, paused });
+  const scheduler = new Scheduler({ db, runtime: app.adapters.runtime, news: app.newsCalendar, log: app.log, paused });
+  // Resuming hands the held instances to the scheduler, which starts them unless their schedule pauses them now.
+  app.pause.onResume(() => scheduler.check());
   app.addHook("onClose", () => {
+    app.pause.stop();
     keeper.stop();
     scheduler.stop();
     clock?.stop();
@@ -183,6 +189,7 @@ try {
   logRules.start();
   keeper.start();
   scheduler.start();
+  app.pause.start();
   clock?.start();
   app.images.start();
   summary?.start();

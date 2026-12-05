@@ -13,6 +13,7 @@ import {
   type AdapterErrorCode,
   type ChallengeProfile,
   type Deal,
+  type GlobalPause,
   type InstanceSummary,
   type Updates,
   type Overview,
@@ -108,6 +109,8 @@ export interface OverviewLoaderOptions {
   answerWaitMs?: number;
   /** Newer versions than those in use, for the info alerts. */
   updates?: () => Updates;
+  /** The global pause, while it holds. */
+  pause?: () => GlobalPause | undefined;
 }
 
 /** What runtime and broker answered in one load, as of `time`. */
@@ -176,7 +179,8 @@ export class OverviewLoader {
   async overview(now = new Date()): Promise<Overview> {
     const { input, entries } = await this.input(now);
     const overview = buildOverview(input);
-    return { ...overview, instances: this.withHours(overview.instances, entries) };
+    const pause = this.options.pause?.();
+    return { ...overview, ...(pause ? { pause } : {}), instances: this.withHours(overview.instances, entries) };
   }
 
   /**

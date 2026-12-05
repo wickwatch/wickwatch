@@ -1,0 +1,68 @@
+import { GlobalPause, IsoTime } from "@wickwatch/core";
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import Type from "typebox";
+import { actor, requireAdmin } from "../plugins/auth";
+import { ErrorBody } from "../plugins/errors";
+import type { GlobalPauseService } from "../services/global-pause";
+
+/** The longest a pause may be set to end by itself; longer ones are left open and resumed by hand. */
+const MAX_UNTIL_MS = 90 * 24 * 60 * 60 * 1000;
+
+export const pauseRoutes: FastifyPluginAsyncTypebox<{ pause: GlobalPauseService }> = async (app, { pause }) => {
+  app.get(
+    "/pause",
+    {
+      schema: {
+        tags: ["system"],
+        summary: "The global pause, if wickwatch is paused",
+        response: { 200: Type.Object({ pause: Type.Optional(GlobalPause) }) },
+      },
+    },
+    async () => {
+      const current = pause.current();
+      return current ? { pause: current } : {};
+    },
+  );
+
+  app.post(
+    "/pause",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        tags: ["system"],
+        summary: "Pause wickwatch: stop all bots and stop asking the broker",
+        description:
+          "Destructive: stops every instance that runs or is meant to run; positions stay open. `confirm` must be " +
+          '"pause". Trading actions (emergency stop, closing a position) still work. With `until` it ends by itself.',
+        body: Type.Object({ confirm: Type.Literal("pause"), until: Type.Optional(IsoTime) }),
+        response: { 200: GlobalPause, 400: ErrorBody, 403: ErrorBody, 409: ErrorBody },
+      },
+    },
+    async (request, reply) => {
+      const { until } = request.body;
+      if (until !== undefined) {
+        const ms = Date.parse(until) - Date.now();
+        if (!(ms > 0 && ms <= MAX_UNTIL_MS)) return reply.code(400).send({ error: "invalid_input" });
+      }
+      if (pause.active()) return reply.code(409).send({ error: "already_paused" });
+      const by = request.apiToken?.name ?? request.user?.username;
+      return pause.pause({ until, by }, actor(request));
+    },
+  );
+
+  app.delete(
+    "/pause",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        tags: ["system"],
+        summary: "Resume wickwatch: start the bots the pause stopped",
+        response: { 204: Type.Null(), 403: ErrorBody },
+      },
+    },
+    async (request, reply) => {
+      await pause.resume(actor(request));
+      return reply.code(204).send(null);
+    },
+  );
+};

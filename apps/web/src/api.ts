@@ -25,6 +25,7 @@ import type {
   ChallengeTemplate,
   CreatedApiToken,
   EmergencyStopReport,
+  GlobalPause,
   HostStatus,
   ImageRollout,
   SettingsRollout,
@@ -351,9 +352,11 @@ export const api = {
     ),
   emergencyStop: (account: string) =>
     post<EmergencyStopReport>(`accounts/${encodeURIComponent(account)}/emergency-stop`, { confirm: account }),
+  pause: (until?: string) => post<GlobalPause>("pause", { confirm: "pause", ...(until ? { until } : {}) }),
+  resume: () => send<undefined>("DELETE", "pause"),
 };
 
-const ADAPTER_CODES = ["auth_failed", "not_found", "unsupported", "invalid_input", "timeout", "unavailable"];
+const ADAPTER_CODES = ["auth_failed", "not_found", "unsupported", "invalid_input", "timeout", "unavailable", "paused"];
 
 /** i18n key for an error: adapter codes under error.adapter.*, everything else under error.api.* */
 /** The i18n key of an error code from the server, e.g. one reported per instance of a bulk action. */

@@ -250,7 +250,8 @@ function attributed<T extends object>(
 }
 
 function accountState(account: AccountSnapshot, total: number, running: number): AccountSummary["state"] {
-  if (account.error) return "error";
+  // A global pause asks no broker on purpose: no error, the instances tell the state.
+  if (account.error && account.error !== "paused") return "error";
   if (total === 0) return "idle";
   if (running === total) return "running";
   return running === 0 ? "stopped" : "attention";
@@ -282,7 +283,7 @@ function alerts(
     result.push({ level: "warning", code, subject: problem.account, params });
   }
   for (const account of accounts) {
-    if (account.error) {
+    if (account.error && account.error !== "paused") {
       result.push({
         level: "error",
         code: "account_error",
