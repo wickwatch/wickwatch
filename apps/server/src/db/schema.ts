@@ -164,6 +164,8 @@ export interface InstancesTable {
   log_rules_off: Generated<number>;
   /** Image it was last deployed on; null before (it then keeps the one it runs on, else the platform's). */
   image: string | null;
+  /** 1 while the global pause holds it stopped; resuming starts exactly these again. */
+  held_by_pause: Generated<number>;
 }
 
 /** Settings changed in the dashboard, by key, e.g. `platform_image`. */

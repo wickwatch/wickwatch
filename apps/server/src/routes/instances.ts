@@ -224,6 +224,10 @@ export const instanceRoutes: FastifyPluginAsyncTypebox<InstanceRouteOptions> = a
         await endPause(db, ref);
         if (action === "stop") await setShouldRun(db, ref, false, true);
         await adapters.runtime[action](ref);
+        // A bot without a managed row the global pause stopped: resume leaves it as the user left it. Only once the
+        // action went through: one that failed leaves it to resume, which names it if it cannot start it either. A
+        // pause that read the runtime after the action was done keeps it.
+        app.pause.release({ ref, run: action !== "stop" });
         if (action !== "stop") await setShouldRun(db, ref, true);
       });
       return reply.code(204).send(null);

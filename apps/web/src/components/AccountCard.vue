@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AccountSummary } from "@wickwatch/core";
+import { accountFailed } from "@wickwatch/core/rules";
 import { useI18n } from "vue-i18n";
 import { hasSomethingToStop } from "../composables/useEmergencyStop";
 import { formatDateTime, formatNumber } from "../format";
@@ -30,7 +31,9 @@ const { locale } = useI18n();
       <StatusBadge :account="account.state" />
     </div>
 
-    <p v-if="account.error" class="tone-negative card__error">{{ $t(`error.adapter.${account.error}`) }}</p>
+    <p v-if="account.error" :class="accountFailed(account) ? 'tone-negative' : 'muted'" class="card__error">
+      {{ $t(`error.adapter.${account.error}`) }}
+    </p>
     <p v-if="account.asOf" class="muted card__note">
       {{ $t("account.asOf", { time: formatDateTime(locale, account.asOf, "time") }) }}
     </p>
@@ -53,7 +56,7 @@ const { locale } = useI18n();
       </div>
       <div>
         <dt>{{ $t("account.openPositions") }}</dt>
-        <dd class="mono">{{ account.openPositions }}</dd>
+        <dd class="mono">{{ account.openPositions ?? $t("format.none") }}</dd>
       </div>
       <div v-if="account.pendingOrders !== undefined">
         <dt>{{ $t("account.pendingOrders") }}</dt>

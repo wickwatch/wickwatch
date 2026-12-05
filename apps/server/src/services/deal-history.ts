@@ -1,4 +1,4 @@
-import type { BrokerAdapter, Deal } from "@wickwatch/core";
+import { isAdapterError, type BrokerAdapter, type Deal } from "@wickwatch/core";
 import type { FastifyBaseLogger } from "fastify";
 import type { AccountEntry } from "../accounts";
 
@@ -61,7 +61,8 @@ export function createDealHistory(broker: BrokerAdapter, log: FastifyBaseLogger,
         failed.delete(entry.number);
       },
       (error: unknown) => {
-        log.warn({ err: error, account: entry.number }, "Deal history unavailable");
+        if (!isAdapterError(error, "paused"))
+          log.warn({ err: error, account: entry.number }, "Deal history unavailable");
         if (cache.get(entry.number) === state) cache.delete(entry.number);
         failed.set(entry.number, now());
       },

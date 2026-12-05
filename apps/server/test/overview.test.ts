@@ -82,6 +82,8 @@ describe("OverviewLoader", () => {
 
   it("drops the shared load after an action on bots or positions, and the broker answers after one on positions", async () => {
     const stats = vi.spyOn(t.adapters.broker, "stats");
+    // Not counted: the global pause's check of what runs after an action.
+    vi.spyOn(t.app.pause, "refresh").mockResolvedValue();
     const list = vi.spyOn(t.adapters.runtime, "list");
     const cookie = await loginAs(t, "admin");
     const post = (url: string, payload?: object) =>

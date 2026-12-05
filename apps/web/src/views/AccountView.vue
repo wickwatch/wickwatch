@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AccountDeals } from "@wickwatch/core";
+import { accountFailed } from "@wickwatch/core/rules";
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -165,7 +166,10 @@ const meta = computed(() => {
         {{ notice?.text }}
       </p>
       <AlertList :alerts="data.alerts" />
-      <p v-if="account.error" class="tone-negative" role="alert">{{ $t(`error.adapter.${account.error}`) }}</p>
+      <p v-if="account.error && accountFailed(account)" class="tone-negative" role="alert">
+        {{ $t(`error.adapter.${account.error}`) }}
+      </p>
+      <p v-else-if="account.error" class="muted">{{ $t(`error.adapter.${account.error}`) }}</p>
       <p v-if="account.asOf" class="muted">
         {{ $t("account.asOf", { time: formatDateTime(locale, account.asOf, "time") }) }}
       </p>
@@ -186,7 +190,7 @@ const meta = computed(() => {
           </div>
           <div>
             <dt>{{ $t("account.openPositions") }}</dt>
-            <dd class="mono">{{ account.openPositions }}</dd>
+            <dd class="mono">{{ account.openPositions ?? $t("format.none") }}</dd>
           </div>
           <div v-if="account.pendingOrders !== undefined">
             <dt>{{ $t("account.pendingOrders") }}</dt>

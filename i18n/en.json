@@ -244,7 +244,8 @@
       "unsupported": "Not supported by this adapter.",
       "invalid_input": "Invalid input.",
       "timeout": "No response in time – try again.",
-      "unavailable": "Service not reachable – try again later."
+      "unavailable": "Service not reachable – try again later.",
+      "paused": "Paused – wickwatch does not ask the broker while its bots are paused."
     },
     "api": {
       "internal": "Unexpected server error.",
@@ -303,7 +304,8 @@
       "invalid_image": "Choose a version of the platform's own image.",
       "image_unsupported": "This platform does not run on an image.",
       "update_running": "An update of all instances is already running.",
-      "not_found": "Not found."
+      "not_found": "Not found.",
+      "already_paused": "wickwatch is already paused."
     }
   },
   "parameterIssue": {
@@ -421,6 +423,28 @@
     "done": "Emergency stop {account}: {instances} instances stopped, {closed} positions closed, {cancelled} orders cancelled.",
     "partial": "Could not stop: {names}. Positions were closed anyway.",
     "failed": "Emergency stop {account} failed: {reason}"
+  },
+  "pause": {
+    "action": "Pause everything",
+    "actionHint": "Stops all bots and stops asking the broker, e.g. during the broker's maintenance. Trading actions such as the emergency stop still work.",
+    "title": "Pause wickwatch",
+    "message": "All running bots are stopped and wickwatch stops asking the broker, so no further logins happen. Open positions stay open and are not watched, also not by the loss guard. Resuming starts exactly the bots this pause stopped.",
+    "until": "End automatically (optional)",
+    "untilHint": "Your local time. Empty: paused until you resume.",
+    "confirmAction": "Pause everything",
+    "done": "wickwatch paused; no bot stopped. | wickwatch paused; {count} bot stopped. | wickwatch paused; {count} bots stopped.",
+    "notStopped": "Could not stop, still running: {names}.",
+    "bannerTitle": "Paused",
+    "banner": "wickwatch is paused since {since}.",
+    "bannerBy": "wickwatch is paused since {since} by {by}.",
+    "bannerUntil": "Resumes automatically at {until}.",
+    "bannerOpen": "It lasts until it is resumed.",
+    "resume": "Resume",
+    "resumed": "wickwatch resumed; the stopped bots are starting.",
+    "notStarted": "Could not start, still stopped: {names}.",
+    "notStoppedAgain": "Their account was emergency-stopped meanwhile, but they could not be stopped again and still run: {names}.",
+    "leftStopped": "Not started again, as they were not running properly when paused: {names}.",
+    "resumeFailed": "Resuming failed: {reason}"
   },
   "notice": {
     "actionFailed": "{action} {name} failed: {reason}"
@@ -1033,7 +1057,9 @@
       "instance_apply_settings": "Runtime settings applied to all instances",
       "instance_update_images": "All instances updated to the platform version",
       "instance_update_algo": "Instances moved to an algo version and deployed",
-      "algo_update": "Algo version filed under another name or version"
+      "algo_update": "Algo version filed under another name or version",
+      "system_pause": "wickwatch paused",
+      "system_resume": "wickwatch resumed"
     },
     "groups": {
       "account": "Accounts",

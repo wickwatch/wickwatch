@@ -41,9 +41,10 @@ export const InstanceSummary = Type.Object({
   status: InstanceStatus,
   startedAt: Type.Optional(IsoTime),
   restartCount: Type.Integer({ minimum: 0 }),
-  openPositions: Type.Integer({ minimum: 0 }),
-  /** Realised P&L since the start of the day plus open P&L, in the account currency. */
-  dayPnl: Type.Number(),
+  /** Missing while the broker could not be asked about its account (error, pause). */
+  openPositions: Type.Optional(Type.Integer({ minimum: 0 })),
+  /** Realised P&L since the start of the day plus open P&L, in the account currency; missing like `openPositions`. */
+  dayPnl: Type.Optional(Type.Number()),
   lastLog: Type.Optional(LogLine),
   /** The instance runs but logged that its broker connection is lost, at this time. */
   connectionLostSince: Type.Optional(IsoTime),
@@ -75,7 +76,7 @@ export const AccountSummary = Type.Object({
   balance: Type.Optional(Type.Number()),
   equity: Type.Optional(Type.Number()),
   dayPnl: Type.Optional(Type.Number()),
-  openPositions: Type.Integer({ minimum: 0 }),
+  openPositions: Type.Optional(Type.Integer({ minimum: 0 })),
   /** Present when the broker supports pending orders and could be queried. */
   pendingOrders: Type.Optional(Type.Integer({ minimum: 0 })),
   instances: Type.Object({ total: Type.Integer({ minimum: 0 }), running: Type.Integer({ minimum: 0 }) }),
@@ -121,8 +122,22 @@ export const Alert = Type.Object({
 });
 export type Alert = Type.Static<typeof Alert>;
 
+/**
+ * wickwatch is paused as a whole: the bots it stopped stay stopped and it asks no broker (trading actions such as the
+ * emergency stop still go through). `until` ends it by itself; without it, it lasts until it is resumed.
+ */
+export const GlobalPause = Type.Object({
+  since: IsoTime,
+  until: Type.Optional(IsoTime),
+  /** Who paused it: a user name or an API token's name. */
+  by: Type.Optional(Type.String()),
+});
+export type GlobalPause = Type.Static<typeof GlobalPause>;
+
 export const Overview = Type.Object({
   time: IsoTime,
+  /** Set while wickwatch is paused. */
+  pause: Type.Optional(GlobalPause),
   accounts: Type.Array(AccountSummary),
   instances: Type.Array(InstanceSummary),
   alerts: Type.Array(Alert),

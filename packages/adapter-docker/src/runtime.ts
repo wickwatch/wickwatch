@@ -499,7 +499,8 @@ function toRuntimeInstance(d: ContainerDetails): RuntimeInstance {
     ...(status === "running" && Date.parse(d.State.StartedAt) > 0
       ? { startedAt: new Date(d.State.StartedAt).toISOString() }
       : {}),
-    ...(d.State.Status === "exited" ? { exitCode: d.State.ExitCode } : {}),
+    // A dead container ended too (it did not exit cleanly): it has an exit code, so it does not count as running.
+    ...(d.State.Status === "exited" || d.State.Status === "dead" ? { exitCode: d.State.ExitCode } : {}),
   };
 }
 

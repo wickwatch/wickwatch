@@ -5,9 +5,15 @@ import type { LogRule } from "./schemas/algo";
 import type { RuleId } from "./schemas/challenge";
 import type { InstanceStatus, LogFilter, LogLine } from "./schemas/runtime";
 import type { InstancePause } from "./schemas/schedule";
+import type { AdapterErrorCode } from "./errors";
 
 export { ATTRIBUTION_MODES } from "./attribution";
 export { DEFAULT_LABEL_PREFIX } from "./labels";
+
+/** The broker failed for the account; `paused` means it was not asked on purpose (a pause), which is no failure. */
+export const accountFailed = <T extends { error?: AdapterErrorCode | undefined }>(
+  account: T,
+): account is T & { error: AdapterErrorCode } => account.error !== undefined && account.error !== "paused";
 
 /** Shortest password accepted for a login. */
 export const MIN_PASSWORD_LENGTH = 12;

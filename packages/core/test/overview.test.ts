@@ -84,6 +84,13 @@ describe("buildOverview", () => {
     expect(overview.accounts[0]).toMatchObject({ balance: 1000, equity: 1050, instances: { total: 2, running: 1 } });
   });
 
+  it("leaves positions and day P&L out where the broker gave no answer: unknown, not none", () => {
+    expect(overview.accounts.map((a) => a.openPositions)).toEqual([1, undefined, undefined]);
+    const gamma = overview.instances.find((i) => i.name === "gamma");
+    expect(gamma).not.toHaveProperty("openPositions");
+    expect(gamma).not.toHaveProperty("dayPnl");
+  });
+
   it("raises alerts for unreachable accounts, errors and stopped instances", () => {
     expect(overview.alerts).toEqual([
       { level: "error", code: "account_error", subject: "222", params: { reason: "auth_failed" } },

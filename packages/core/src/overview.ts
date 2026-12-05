@@ -20,7 +20,7 @@ import type {
   Position,
   RuntimeInstance,
 } from "./schemas";
-import { isAlertOnlyRule, shownPause } from "./rules";
+import { accountFailed, isAlertOnlyRule, shownPause } from "./rules";
 import { toIsoTime } from "./schemas";
 import { dealResult, round2 } from "./stats";
 
@@ -116,8 +116,10 @@ export function summarizeInstance(
     name,
     status: instance.status,
     restartCount: instance.restartCount,
-    openPositions: positions.length,
-    dayPnl: sum([...deals.map(dealResult), ...positions.map((p) => p.pnl)]),
+    // Unknown without the broker's answer, not none.
+    ...(broker
+      ? { openPositions: positions.length, dayPnl: sum([...deals.map(dealResult), ...positions.map((p) => p.pnl)]) }
+      : {}),
     ...(labels.account ? { account: labels.account } : {}),
     ...(labels.symbol ? { symbol: labels.symbol } : {}),
     ...(labels.period ? { period: labels.period } : {}),
@@ -170,7 +172,7 @@ function overviewWith(input: OverviewInput, attributor: Attributor): Overview {
       number: account.number,
       displayName: account.displayName,
       state: accountState(account, own.length, running),
-      openPositions: data?.positions.length ?? 0,
+      ...(data ? { openPositions: data.positions.length } : {}),
       ...(data?.pendingOrders ? { pendingOrders: data.pendingOrders.length } : {}),
       instances: { total: own.length, running },
       ...(account.credentialLabel ? { credentialLabel: account.credentialLabel } : {}),
@@ -250,7 +252,7 @@ function attributed<T extends object>(
 }
 
 function accountState(account: AccountSnapshot, total: number, running: number): AccountSummary["state"] {
-  if (account.error) return "error";
+  if (accountFailed(account)) return "error";
   if (total === 0) return "idle";
   if (running === total) return "running";
   return running === 0 ? "stopped" : "attention";
@@ -282,7 +284,7 @@ function alerts(
     result.push({ level: "warning", code, subject: problem.account, params });
   }
   for (const account of accounts) {
-    if (account.error) {
+    if (accountFailed(account)) {
       result.push({
         level: "error",
         code: "account_error",

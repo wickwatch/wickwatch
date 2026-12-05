@@ -1,4 +1,5 @@
 import {
+  isAdapterError,
   profileDay,
   tradingDayKey,
   tradingDays,
@@ -132,7 +133,9 @@ export class AccountPoller {
             )
             .execute();
         } catch (error) {
-          log.warn({ err: error, account: entry.number }, "Polling account stats failed");
+          // Held back on purpose by a pause: nothing to report.
+          if (!isAdapterError(error, "paused"))
+            log.warn({ err: error, account: entry.number }, "Polling account stats failed");
         }
       }),
     );
@@ -234,7 +237,8 @@ export class AccountPoller {
       }
       this.synced.set(entry.id, { scope, at: now });
     } catch (error) {
-      log.warn({ err: error, account: entry.number }, "Polling account deals failed");
+      if (!isAdapterError(error, "paused"))
+        log.warn({ err: error, account: entry.number }, "Polling account deals failed");
     }
   }
 }

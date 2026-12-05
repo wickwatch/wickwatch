@@ -204,7 +204,11 @@ describe("managed instances", () => {
     expect((await detail()).deployment).toMatchObject({ configVersion: 1, settingDifferences: differences });
     spy.mockRestore();
 
+    const release = vi.spyOn(t.app.pause, "release");
     expect((await deploy({ confirm: "x1", start: true })).json()).toEqual({ status: "running", configVersion: 1 });
+    // Started by hand: no longer one the global pause stopped.
+    expect(release).toHaveBeenCalledWith({ ref: "x1", run: true });
+    release.mockClear();
     await inject("POST", "/managed-instances/x1/configs", config({ parameters: { RiskPercent: 1 } }));
     expect((await detail()).deployment).toMatchObject({ configVersion: 1 });
     // Replacing keeps it running, now with version 2.
@@ -221,13 +225,33 @@ describe("managed instances", () => {
       { ok: true, version: 2, replaced: true, started: false, image: "wickwatch-demo-runtime:1.0.0" },
     ]);
 
-    // Removing stops the running instance.
+    // Removing stops the running instance. Not counted: the global pause's checks of what runs after it.
+    vi.spyOn(t.app.pause, "refresh").mockResolvedValue();
     const list = vi.spyOn(t.adapters.runtime, "list");
     expect((await inject("DELETE", "/managed-instances/x1", { confirm: "x1" })).statusCode).toBe(204);
     expect(list).toHaveBeenCalledTimes(1);
     const after = (await inject("GET", "/overview")).json<{ instances: { ref: string }[] }>();
     expect(after.instances.some((i) => i.ref === "x1")).toBe(false);
     expect(await auditDetails("instance.delete")).toEqual([{ ok: true, versions: 2, containerRemoved: true }]);
+    expect(release).toHaveBeenCalledWith({ ref: "x1", run: false });
+  });
+
+  it("ends the account's quiet time when a deploy starts the instance its schedule held", async () => {
+    // Only x1 on the runtime: the demo's other bots would keep the account busy.
+    const { runtime } = t.adapters;
+    const list = runtime.list.bind(runtime);
+    vi.spyOn(runtime, "list").mockImplementation(async () => (await list()).filter((i) => i.ref === "x1"));
+    await create("x1");
+    await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1" });
+    await t.db
+      .updateTable("instances")
+      .set({ paused_until: "2099-01-01T00:00:00.000Z" })
+      .where("account_id", "=", accountId)
+      .execute();
+    await t.app.pause.refresh();
+    expect(t.app.pause.holds("1111111")).toBe(true);
+    await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1", start: true });
+    expect(t.app.pause.holds("1111111")).toBe(false);
   });
 
   it("audit-logs a failed deploy", async () => {

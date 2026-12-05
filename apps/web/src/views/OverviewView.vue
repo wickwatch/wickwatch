@@ -7,6 +7,8 @@ import { api, errorKey } from "../api";
 import AccountCard from "../components/AccountCard.vue";
 import AlertList from "../components/AlertList.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
+import GlobalPauseBanner from "../components/GlobalPauseBanner.vue";
+import GlobalPauseDialog from "../components/GlobalPauseDialog.vue";
 import IconButton from "../components/IconButton.vue";
 import InstanceTable from "../components/InstanceTable.vue";
 import type { Notice } from "../composables/notice";
@@ -51,6 +53,12 @@ onMounted(() => {
 const notRunning = computed(() =>
   managed.value.filter((m) => !(data.value?.instances ?? []).some((i) => i.ref === m.name || i.name === m.name)),
 );
+const pausing = ref(false);
+function onPauseChange(change: Notice) {
+  pausing.value = false;
+  notice.value = change;
+  void refresh();
+}
 const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LABEL_PREFIX}.instance`);
 </script>
 
@@ -69,6 +77,7 @@ const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LAB
     <AppSpinner v-if="!data && !error" />
 
     <template v-if="data">
+      <GlobalPauseBanner v-if="data.pause" :pause="data.pause" :can-act="isAdmin" @notice="onPauseChange" />
       <AlertList :alerts="data.alerts" />
 
       <section class="section" aria-labelledby="accounts-title">
@@ -83,6 +92,15 @@ const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LAB
             }}
             · {{ $t("overview.polling", { seconds: POLL_MS / 1000 }) }}
           </span>
+          <IconButton
+            v-if="isAdmin && !data.pause"
+            icon="stop"
+            :label="$t('pause.action')"
+            :tooltip="$t('pause.actionHint')"
+            show-label
+            variant="ghost"
+            @click="pausing = true"
+          />
         </div>
         <p v-if="!data.accounts.length" class="muted">{{ $t("overview.noAccounts") }}</p>
         <div class="accounts">
@@ -164,6 +182,7 @@ const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LAB
       </section>
     </template>
 
+    <GlobalPauseDialog :open="pausing" @close="pausing = false" @paused="onPauseChange" />
     <ConfirmDialog
       :open="confirming !== undefined"
       :title="$t('emergencyStop.title')"

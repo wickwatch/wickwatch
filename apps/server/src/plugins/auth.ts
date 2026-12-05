@@ -151,3 +151,12 @@ export const requireConfirmation =
       await reply.code(400).send({ error: "confirmation_required" });
     }
   };
+
+/** Like `requireConfirmation`, for a destructive route without a parameter to repeat: `confirm` must be `word`. */
+export const requireConfirmationWord =
+  (word: string) =>
+  async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    if ((request.body as { confirm?: unknown } | undefined)?.confirm !== word) {
+      await reply.code(400).send({ error: "confirmation_required" });
+    }
+  };

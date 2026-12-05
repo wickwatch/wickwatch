@@ -12,6 +12,7 @@ const STATUS: Record<AdapterErrorCode, number> = {
   // The broker rejected the stored credentials; not the caller's authentication.
   auth_failed: 502,
   unavailable: 503,
+  paused: 503,
   timeout: 504,
 };
 

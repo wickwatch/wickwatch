@@ -3,6 +3,7 @@ import { newerVersion, splitImage, stableVersions } from "@wickwatch/core/rules"
 import type { FastifyBaseLogger } from "fastify";
 import type { Db } from "../db";
 import { listTags } from "./registry";
+import { readSetting, writeSetting } from "./settings";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The first check waits a little, so the start of the server is not held up by a registry. */
@@ -70,26 +71,17 @@ export class Images {
   async load(): Promise<void> {
     const { db, broker, log } = this.options;
     if (!this.repository || !broker.useImage) return;
-    const row = await db
-      .selectFrom("settings")
-      .select("value")
-      .where("key", "=", PLATFORM_IMAGE_KEY)
-      .executeTakeFirst();
-    if (!row) return;
-    if (isAllowedImage(row.value, this.repository)) broker.useImage(row.value);
-    else log.warn({ image: row.value, repository: this.repository }, "Stored platform image ignored: other repository");
+    const stored = await readSetting(db, PLATFORM_IMAGE_KEY);
+    if (stored === undefined) return;
+    if (isAllowedImage(stored, this.repository)) broker.useImage(stored);
+    else log.warn({ image: stored, repository: this.repository }, "Stored platform image ignored: other repository");
   }
 
   /** Stores and uses `image`; false when it is no pinned tag of the platform's repository. */
   async setImage(image: string): Promise<boolean> {
     const { db, broker } = this.options;
     if (!this.repository || !broker.useImage || !isAllowedImage(image, this.repository)) return false;
-    const updated_at = this.now().toISOString();
-    await db
-      .insertInto("settings")
-      .values({ key: PLATFORM_IMAGE_KEY, value: image, updated_at })
-      .onConflict((oc) => oc.column("key").doUpdateSet({ value: image, updated_at }))
-      .execute();
+    await writeSetting(db, PLATFORM_IMAGE_KEY, image, this.now());
     broker.useImage(image);
     void this.prepare(image).catch(() => undefined);
     return true;

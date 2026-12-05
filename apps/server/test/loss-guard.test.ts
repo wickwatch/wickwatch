@@ -41,7 +41,7 @@ async function withProfile(guard: ChallengeProfile["guard"]) {
     .execute();
 }
 
-const guardService = () =>
+const guardService = (pause?: { halt: <T>(account: string, stop: () => Promise<T>) => Promise<T> }) =>
   new LossGuardService({
     db: t.db,
     adapters,
@@ -49,6 +49,7 @@ const guardService = () =>
     labelPrefix: "wickwatch",
     log,
     now: () => NOW,
+    ...(pause ? { pause } : {}),
   });
 
 const running = async () =>
@@ -76,8 +77,16 @@ describe("loss guard", () => {
   it("runs the emergency stop once the limit is used up to the guard's share, once per trading day", async () => {
     await withProfile({ usagePct: 80 });
     expect((await running()).length).toBeGreaterThan(0);
-    const guard = guardService();
+    const halted: string[] = [];
+    const guard = guardService({
+      halt: (account, stop) => {
+        halted.push(account);
+        return stop();
+      },
+    });
     await guard.check();
+    // Run through the global pause, so neither a pause nor a resume meanwhile starts the account's bots again.
+    expect(halted).toEqual(["1111111"]);
 
     expect(await running()).toEqual([]);
     expect(await adapters.broker.positions({ login: "demo", secret: "demo" }, "1111111")).toEqual([]);

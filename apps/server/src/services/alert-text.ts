@@ -103,7 +103,8 @@ export function summaryText(overview: Overview, locale: Locale, day: string): st
       fill(t("summary.balances"), { balance: amount(a.balance), equity: amount(a.equity ?? a.balance) }),
       fill(t(a.instances.total ? "summary.activity" : "summary.noInstances"), {
         pnl: amount(a.dayPnl ?? 0, true),
-        positions: a.openPositions,
+        // Known with the balance.
+        positions: a.openPositions ?? 0,
         running: a.instances.running,
         total: a.instances.total,
       }),

@@ -22,6 +22,7 @@ import { healthRoutes } from "./routes/health";
 import { instanceRoutes } from "./routes/instances";
 import { managedInstanceRoutes } from "./routes/managed-instances";
 import { platformRoutes } from "./routes/platform";
+import { pauseRoutes } from "./routes/pause";
 import { mcpRoutes } from "./routes/mcp";
 import { overviewRoutes } from "./routes/overview";
 import { parameterTemplateRoutes } from "./routes/parameter-templates";
@@ -33,6 +34,7 @@ import { LogArchive, logReader, withLogArchive } from "./services/log-archive";
 import { LogTracker } from "./services/log-tracker";
 import { MarketHoursCache } from "./services/market-hours";
 import { NewsCalendar } from "./services/news-calendar";
+import { GlobalPauseService, withPause } from "./services/global-pause";
 import { IdleAccounts } from "./services/idle-accounts";
 import { OverviewLoader, withChangeNotice } from "./services/overview";
 import { PositionHistory, withPositionHistory } from "./services/position-history";
@@ -55,6 +57,8 @@ declare module "fastify" {
     newsCalendar: NewsCalendar;
     /** The platform image new instances run on, and newer versions of it and of wickwatch. */
     images: Images;
+    /** The global pause and the accounts whose bots are all paused: the broker is not asked about them. */
+    pause: GlobalPauseService;
   }
 }
 
@@ -100,10 +104,23 @@ export async function buildApp({
   const cipher = config.masterKey ? createCipher(config.masterKey) : undefined;
   const accounts = dbAccountDirectory(db, cipher, given.broker.id);
   const positionHistory = new PositionHistory({ db, accounts, log: app.log });
+  const pause = new GlobalPauseService({
+    db,
+    runtime: given.runtime,
+    brokerId: given.broker.id,
+    labelPrefix,
+    log: app.log,
+    onChange: () => {
+      overview.invalidate("broker");
+      idle?.forget();
+    },
+  });
+  // Innermost, so every use of the broker (poller, loss guard, overview, routes) is held back alike.
+  const pausedBroker = withPause(given.broker, pause);
   const idle =
     config.idleAccountPollSeconds > 0
       ? new IdleAccounts({
-          broker: given.broker,
+          broker: pausedBroker,
           runtime: given.runtime,
           labelPrefix,
           refreshMs: config.idleAccountPollSeconds * 1000,
@@ -113,12 +130,17 @@ export async function buildApp({
     withChangeNotice(
       {
         ...given,
-        broker: idle?.broker ?? given.broker,
+        broker: idle?.broker ?? pausedBroker,
         runtime: withLogArchive(given.runtime, logArchive, app.log),
       },
       (change) => {
         overview.invalidate(change);
         idle?.forget();
+        // A bot started or stopped by hand ends or begins an account's quiet time at once, not at the next check. The
+        // runtime is asked again: a bot without a managed row changes no row, only what runs.
+        pause.refresh({ runtime: change === "runtime" }).catch((error: unknown) => {
+          app.log.warn({ err: error }, "Global pause check failed");
+        });
       },
     ),
     positionHistory,
@@ -148,8 +170,11 @@ export async function buildApp({
     logTracker,
     log: app.log,
     marketHours,
+    pause: () => pause.current(),
+    stoppedByPause: () => pause.stoppedByPause(),
   });
   app.decorate("overview", overview);
+  app.decorate("pause", pause);
   app.decorate("adapters", adapters);
   app.decorate("marketHours", marketHours);
   app.decorate("images", images);
@@ -170,6 +195,7 @@ export async function buildApp({
   await app.register(authRoutes, { db, cipher, setup, basePath, prefix: `${api}/auth` });
   await app.register(systemRoutes, { config, adapters, version, prefix: api });
   await app.register(platformRoutes, { db, images, prefix: api });
+  await app.register(pauseRoutes, { pause, prefix: api });
   await app.register(overviewRoutes, { adapters, overview, prefix: api });
   await app.register(instanceRoutes, {
     adapters,
