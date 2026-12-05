@@ -122,7 +122,7 @@ With `DAILY_SUMMARY_TIME`, the same URL gets one summary a day (from that time o
 }
 ```
 
-`text` has one line per account, the challenge rules under it, and the number of open alerts. Today's P&L is the UTC day, as on the dashboard.
+`text` has one line per account, the challenge rules under it, and the number of open alerts. Today's P&L is the UTC day, as on the dashboard. `balance`, `equity`, `dayPnl` and `openPositions` are left out when the broker could not be asked about the account (then `error` says why, e.g. `paused`).
 
 When someone creates an API token, the same URL gets a notice at once, so access nobody meant to give shows up (sent once; the audit log keeps the record). It never holds the token itself:
 

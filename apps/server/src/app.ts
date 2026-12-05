@@ -170,6 +170,7 @@ export async function buildApp({
     log: app.log,
     marketHours,
     pause: () => pause.current(),
+    stoppedByPause: () => pause.stoppedUnmanaged(),
   });
   app.decorate("overview", overview);
   app.decorate("pause", pause);

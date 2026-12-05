@@ -9,6 +9,7 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ### Changed
 - An account whose instances are all paused (by a schedule or by the global pause) is no longer asked at the broker: a weekend pause no longer brings a login, and a login mail, each time the idle session had closed. The account shows as paused, without an alert; positions left open meanwhile are not watched, also not by the loss guard.
+- Open positions and today's P&L of an account or instance the broker could not be asked about (error, pause) show as unknown (–) instead of 0, in the API and the daily summary's webhook they are left out. The emergency stop stays offered while they are unknown.
 
 ## 0.11.0 – 2026-12-03
 

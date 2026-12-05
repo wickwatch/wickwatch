@@ -190,7 +190,7 @@ const meta = computed(() => {
           </div>
           <div>
             <dt>{{ $t("account.openPositions") }}</dt>
-            <dd class="mono">{{ account.openPositions }}</dd>
+            <dd class="mono">{{ account.openPositions ?? $t("format.none") }}</dd>
           </div>
           <div v-if="account.pendingOrders !== undefined">
             <dt>{{ $t("account.pendingOrders") }}</dt>

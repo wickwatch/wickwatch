@@ -7,10 +7,14 @@ import type { Notice } from "./notice";
 
 /**
  * Only offered when there is something to stop: a running instance, an open position or a pending order. It also
- * closes positions and cancels orders, so it stays useful after the bots are stopped.
+ * closes positions and cancels orders, so it stays useful after the bots are stopped. Positions that are unknown (the
+ * broker was not asked, e.g. during a pause) may be open, so it is offered then too.
  */
 export const hasSomethingToStop = (account: AccountSummary) =>
-  account.instances.running > 0 || account.openPositions > 0 || (account.pendingOrders ?? 0) > 0;
+  account.instances.running > 0 ||
+  account.openPositions === undefined ||
+  account.openPositions > 0 ||
+  (account.pendingOrders ?? 0) > 0;
 
 /** Emergency stop of an account after confirmation, the same on the overview and the account page. */
 export function useEmergencyStop(notice: Ref<Notice | undefined>, refresh: () => Promise<unknown>) {

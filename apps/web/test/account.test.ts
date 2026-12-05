@@ -160,6 +160,14 @@ describe("AccountView", () => {
     const empty = await open();
     expect(empty.find(".head .btn--danger").exists()).toBe(false);
     empty.unmount();
+
+    // Not asked (e.g. paused): positions may be open, so the stop is offered and the count shows as unknown.
+    const { openPositions: _, pendingOrders: __, ...unknown } = detail({ error: "paused" }).account;
+    body = { ...detail(), account: unknown, positions: [], pendingOrders: [] };
+    const paused = await open();
+    expect(paused.find(".head .btn--danger").exists()).toBe(true);
+    expect(paused.text()).toContain("Open positions–");
+    paused.unmount();
   });
 
   it("opens the challenge profile in a modal, also from the old editor address", async () => {

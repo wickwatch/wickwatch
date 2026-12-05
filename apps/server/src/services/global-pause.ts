@@ -104,6 +104,11 @@ export class GlobalPauseService {
     return this.state;
   }
 
+  /** Runtime refs of the running bots without a managed row that this pause stopped; their being stopped is no alert. */
+  stoppedUnmanaged(): readonly string[] {
+    return this.unmanaged;
+  }
+
   active(): boolean {
     return this.state !== undefined;
   }

@@ -111,6 +111,8 @@ export interface OverviewLoaderOptions {
   updates?: () => Updates;
   /** The global pause, while it holds. */
   pause?: () => GlobalPause | undefined;
+  /** Runtime refs of bots without a managed row that the global pause stopped: stopped on purpose, no alert. */
+  stoppedByPause?: () => readonly string[];
 }
 
 /** What runtime and broker answered in one load, as of `time`. */
@@ -224,7 +226,10 @@ export class OverviewLoader {
       overrides,
       remembered,
       logRuleEvents: ruled,
-      stoppedByUser: new Set(stopped.filter((row) => row.stopped_by_user === 1).map((row) => row.name)),
+      stoppedByUser: new Set([
+        ...stopped.filter((row) => row.stopped_by_user === 1).map((row) => row.name),
+        ...(this.options.stoppedByPause?.() ?? []),
+      ]),
       paused: new Map(
         stopped.flatMap((row) => {
           const pause = pauseOf(row);

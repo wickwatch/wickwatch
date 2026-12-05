@@ -116,8 +116,10 @@ export function summarizeInstance(
     name,
     status: instance.status,
     restartCount: instance.restartCount,
-    openPositions: positions.length,
-    dayPnl: sum([...deals.map(dealResult), ...positions.map((p) => p.pnl)]),
+    // Unknown without the broker's answer, not none.
+    ...(broker
+      ? { openPositions: positions.length, dayPnl: sum([...deals.map(dealResult), ...positions.map((p) => p.pnl)]) }
+      : {}),
     ...(labels.account ? { account: labels.account } : {}),
     ...(labels.symbol ? { symbol: labels.symbol } : {}),
     ...(labels.period ? { period: labels.period } : {}),
@@ -170,7 +172,7 @@ function overviewWith(input: OverviewInput, attributor: Attributor): Overview {
       number: account.number,
       displayName: account.displayName,
       state: accountState(account, own.length, running),
-      openPositions: data?.positions.length ?? 0,
+      ...(data ? { openPositions: data.positions.length } : {}),
       ...(data?.pendingOrders ? { pendingOrders: data.pendingOrders.length } : {}),
       instances: { total: own.length, running },
       ...(account.credentialLabel ? { credentialLabel: account.credentialLabel } : {}),

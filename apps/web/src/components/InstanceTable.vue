@@ -94,7 +94,7 @@ const log = useLogStream(() =>
             <span v-else class="muted">{{ $t("format.none") }}</span>
           </td>
           <td class="wide mono muted">{{ uptime(instance, now) }}</td>
-          <td class="wide mono num">{{ instance.openPositions }}</td>
+          <td class="wide mono num">{{ instance.openPositions ?? $t("format.none") }}</td>
           <td class="num"><SignedValue :value="instance.dayPnl" /></td>
           <td class="wide log mono" :class="instance.lastLog?.level ? `log--${instance.lastLog.level}` : ''">
             <span :title="instance.lastLog?.text">{{ instance.lastLog?.text ?? "" }}</span>

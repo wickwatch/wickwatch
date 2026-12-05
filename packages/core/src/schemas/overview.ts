@@ -41,9 +41,10 @@ export const InstanceSummary = Type.Object({
   status: InstanceStatus,
   startedAt: Type.Optional(IsoTime),
   restartCount: Type.Integer({ minimum: 0 }),
-  openPositions: Type.Integer({ minimum: 0 }),
-  /** Realised P&L since the start of the day plus open P&L, in the account currency. */
-  dayPnl: Type.Number(),
+  /** Missing while the broker could not be asked about its account (error, pause). */
+  openPositions: Type.Optional(Type.Integer({ minimum: 0 })),
+  /** Realised P&L since the start of the day plus open P&L, in the account currency; missing like `openPositions`. */
+  dayPnl: Type.Optional(Type.Number()),
   lastLog: Type.Optional(LogLine),
   /** The instance runs but logged that its broker connection is lost, at this time. */
   connectionLostSince: Type.Optional(IsoTime),
@@ -75,7 +76,7 @@ export const AccountSummary = Type.Object({
   balance: Type.Optional(Type.Number()),
   equity: Type.Optional(Type.Number()),
   dayPnl: Type.Optional(Type.Number()),
-  openPositions: Type.Integer({ minimum: 0 }),
+  openPositions: Type.Optional(Type.Integer({ minimum: 0 })),
   /** Present when the broker supports pending orders and could be queried. */
   pendingOrders: Type.Optional(Type.Integer({ minimum: 0 })),
   instances: Type.Object({ total: Type.Integer({ minimum: 0 }), running: Type.Integer({ minimum: 0 }) }),

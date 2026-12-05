@@ -295,7 +295,7 @@ describe("global pause", () => {
 });
 
 describe("pause API", () => {
-  it("needs an admin and the confirmation, and shows the pause in the overview without account alerts", async () => {
+  it("needs an admin and the confirmation, and shows the pause in the overview without account or stop alerts", async () => {
     const viewer = await loginAs(t, "viewer");
     expect((await inject("POST", "/pause", { confirm: "pause" }, viewer)).statusCode).toBe(403);
     expect((await inject("POST", "/pause", {})).statusCode).toBe(400);
@@ -311,12 +311,20 @@ describe("pause API", () => {
 
     const overview = (await inject("GET", "/overview")).json<{
       pause?: object;
-      accounts: { error?: string; state: string }[];
+      accounts: { error?: string; state: string; openPositions?: number }[];
+      instances: { status: string; openPositions?: number }[];
       alerts: { code: string }[];
     }>();
     expect(overview.pause).toBeDefined();
     expect(overview.accounts.every((a) => a.error === "paused" && a.state !== "error")).toBe(true);
-    expect(overview.alerts.some((a) => a.code === "account_error")).toBe(false);
+    // Not asked, so unknown: not "none open".
+    expect(overview.accounts.every((a) => a.openPositions === undefined)).toBe(true);
+    expect(overview.instances.every((i) => i.openPositions === undefined)).toBe(true);
+    // The demo runtime's bots have no managed row: the pause stopped them on purpose, which is no alert.
+    expect(body.stopped.length).toBeGreaterThan(0);
+    expect(overview.instances.some((i) => i.status === "stopped")).toBe(true);
+    expect(overview.alerts.map((a) => a.code)).not.toContain("account_error");
+    expect(overview.alerts.map((a) => a.code)).not.toContain("instance_stopped");
 
     const audit = await t.db
       .selectFrom("audit_log")

@@ -32,7 +32,7 @@ export interface SummaryEvent {
     balance?: number;
     equity?: number;
     dayPnl?: number;
-    openPositions: number;
+    openPositions?: number;
     instances: { total: number; running: number };
     challenge?: { status: string; day: number };
     error?: string;
@@ -119,7 +119,7 @@ export class DailySummary {
         ...(a.balance !== undefined ? { balance: a.balance } : {}),
         ...(a.equity !== undefined ? { equity: a.equity } : {}),
         ...(a.dayPnl !== undefined ? { dayPnl: a.dayPnl } : {}),
-        openPositions: a.openPositions,
+        ...(a.openPositions !== undefined ? { openPositions: a.openPositions } : {}),
         instances: a.instances,
         ...(a.challenge ? { challenge: { status: a.challenge.status, day: a.challenge.day } } : {}),
         ...(a.error ? { error: a.error } : {}),
