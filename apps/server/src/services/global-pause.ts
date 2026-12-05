@@ -36,14 +36,35 @@ type Actor = Pick<AuditEntry, "userId" | "token">;
 const mayTrade = (i: RuntimeInstance): boolean =>
   isUp(i.status) || i.status === "unknown" || (i.status === "error" && i.exitCode === undefined);
 
-/** Whether the shape read back from `settings` is a stored pause; an entry of `unmanaged` may be a bare ref. */
-function readStored(value: unknown): Stored | undefined {
-  const v = value as { pause?: { since?: unknown }; unmanaged?: unknown } | null;
+/**
+ * Whether the shape read back from `settings` is a stored pause; an entry of `unmanaged` may be a bare ref. What it
+ * cannot read is left out and named in `dropped`.
+ */
+function readStored(value: unknown): { stored: Stored; dropped: string[] } | undefined {
+  const v = value as {
+    pause?: { since?: unknown; until?: unknown; by?: unknown };
+    unmanaged?: unknown;
+    alsoStopped?: unknown;
+  } | null;
   if (typeof v?.pause?.since !== "string") return undefined;
-  const unmanaged = (Array.isArray(v.unmanaged) ? (v.unmanaged as unknown[]) : []).flatMap((u): Unmanaged[] => {
+  const { since, until, by } = v.pause;
+  const dropped: string[] = [];
+  // A damaged `until` is left out: the pause then lasts until resumed by hand, the safe side.
+  const time = typeof until === "string" && !Number.isNaN(Date.parse(until));
+  if (until !== undefined && !time) dropped.push("until");
+  if (by !== undefined && typeof by !== "string") dropped.push("by");
+  const pause: GlobalPause = {
+    since,
+    ...(time ? { until } : {}),
+    ...(typeof by === "string" ? { by } : {}),
+  };
+  const unmanaged = (Array.isArray(v.unmanaged) ? (v.unmanaged as unknown[]) : []).flatMap((u, n): Unmanaged[] => {
     if (typeof u === "string") return [{ ref: u }];
     const entry = u as Partial<Unmanaged> | null;
-    if (typeof entry?.ref !== "string") return [];
+    if (typeof entry?.ref !== "string") {
+      dropped.push(`unmanaged[${String(n)}]`);
+      return [];
+    }
     return [
       {
         ref: entry.ref,
@@ -52,7 +73,12 @@ function readStored(value: unknown): Stored | undefined {
       },
     ];
   });
-  return { pause: v.pause as GlobalPause, unmanaged };
+  const alsoStopped = (Array.isArray(v.alsoStopped) ? (v.alsoStopped as unknown[]) : []).flatMap((ref, n) => {
+    if (typeof ref === "string") return [ref];
+    dropped.push(`alsoStopped[${String(n)}]`);
+    return [];
+  });
+  return { stored: { pause, unmanaged, alsoStopped }, dropped };
 }
 
 /** A running bot without a managed row that the pause stopped, with its account (from its labels). */
@@ -67,6 +93,8 @@ interface Unmanaged {
 interface Stored {
   pause: GlobalPause;
   unmanaged: Unmanaged[];
+  /** Managed instances it stopped without holding them (running unhealthy, unknown): stopped, not started on resume. */
+  alsoStopped?: string[];
 }
 
 export interface GlobalPauseOptions {
@@ -105,10 +133,19 @@ export class GlobalPauseService {
   private state: GlobalPause | undefined;
   /** Running bots without a managed row that the pause stopped; started again on resume unless released meanwhile. */
   private unmanaged: Unmanaged[] = [];
+  /** Managed instances this pause stopped without holding them; their being stopped is no alert either. */
+  private alsoStopped: string[] = [];
+  /** Pauses begun so far (one being set up included), and the number of the one that holds. */
+  private begun = 0;
+  private pauseNo = 0;
+  /** A release whose save failed: saved again at the next check, so a restart does not bring the released bots back. */
+  private unsaved = false;
   private quiet = new Set<string>();
-  /** Accounts the runtime ran a bot on at the last full refresh. */
-  private running = new Set<string>();
+  /** Accounts the runtime ran a bot on at the last full refresh; undefined until the runtime answered once. */
+  private running: Set<string> | undefined;
   private queue: Promise<unknown> = Promise.resolve();
+  /** Refreshes run one at a time, so a slower one cannot overwrite a newer result. */
+  private refreshes: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | undefined;
   private readonly now: () => Date;
   /** Runs after a resume: the scheduler's check that starts the held instances. */
@@ -124,7 +161,12 @@ export class GlobalPauseService {
     let parsed: Stored | undefined;
     if (stored !== undefined) {
       try {
-        parsed = readStored(JSON.parse(stored));
+        const read = readStored(JSON.parse(stored));
+        parsed = read?.stored;
+        if (read?.dropped.length) {
+          // Left out, not guessed: a bot dropped here is not started on resume.
+          this.options.log.error({ dropped: read.dropped }, "Global pause: parts of the stored pause cannot be read");
+        }
       } catch {
         parsed = undefined;
       }
@@ -138,6 +180,7 @@ export class GlobalPauseService {
     }
     this.state = parsed?.pause;
     this.unmanaged = parsed?.unmanaged ?? [];
+    this.alsoStopped = parsed?.alsoStopped ?? [];
     try {
       await this.refresh();
     } catch (error) {
@@ -160,28 +203,49 @@ export class GlobalPauseService {
     return this.state;
   }
 
-  /** Runtime refs of the running bots without a managed row that this pause stopped; their being stopped is no alert. */
-  stoppedUnmanaged(): readonly string[] {
-    return this.unmanaged.map((u) => u.ref);
+  /** Runtime refs of what this pause stopped without holding a managed row; their being stopped is no alert. */
+  stoppedByPause(): readonly string[] {
+    return [...this.unmanaged.map((u) => u.ref), ...this.alsoStopped];
+  }
+
+  /** Taken before a user's action on a bot, for `release`: a pause that began after it is left alone. */
+  mark(): number {
+    return this.begun;
   }
 
   /**
-   * Takes bots without a managed row off the list resume starts: one the user started or stopped by hand (`ref`), or
-   * all of an account that was emergency-stopped (`account`). What the user did meanwhile wins over the pause.
+   * Takes bots off the list resume starts and the alerts leave out: one the user started or stopped by hand (`ref`,
+   * with the `mark` taken before the action), or all bots without a managed row of an account that was
+   * emergency-stopped (`account`). What the user did meanwhile wins over the pause.
    */
-  release(match: { ref: string } | { account: string }): void {
-    const kept = this.unmanaged.filter((u) => ("ref" in match ? u.ref !== match.ref : u.account !== match.account));
-    if (!this.state || kept.length === this.unmanaged.length) return;
-    // In memory at once, so a resume that comes next leaves them; saved after what runs, without holding up the
-    // emergency stop or the user's action, which must not fail on this bookkeeping either.
-    this.unmanaged = kept;
-    this.serially(async () => {
-      if (!this.state) return;
-      const stored: Stored = { pause: this.state, unmanaged: this.unmanaged };
-      await writeSetting(this.options.db, KEY, JSON.stringify(stored), this.now());
-    }).catch((error: unknown) => {
-      this.options.log.warn({ err: error }, "Global pause: saving the bots to start on resume failed");
+  release(match: { ref: string; mark: number } | { account: string }): void {
+    // After what runs (a pause being set up, too), before a resume asked for later; without holding up the emergency
+    // stop or the user's action, which must not fail on this bookkeeping either.
+    void this.serially(async () => {
+      if (!this.state || ("ref" in match && this.pauseNo > match.mark)) return;
+      const kept = this.unmanaged.filter((u) => ("ref" in match ? u.ref !== match.ref : u.account !== match.account));
+      const also = "ref" in match ? this.alsoStopped.filter((ref) => ref !== match.ref) : this.alsoStopped;
+      if (kept.length === this.unmanaged.length && also.length === this.alsoStopped.length) return;
+      this.unmanaged = kept;
+      this.alsoStopped = also;
+      await this.save();
     });
+  }
+
+  /** Saves the bots to start on resume; a failure is kept and tried again at the next check. */
+  private async save(): Promise<void> {
+    if (!this.state) {
+      this.unsaved = false;
+      return;
+    }
+    const stored: Stored = { pause: this.state, unmanaged: this.unmanaged, alsoStopped: this.alsoStopped };
+    try {
+      await writeSetting(this.options.db, KEY, JSON.stringify(stored), this.now());
+      this.unsaved = false;
+    } catch (error) {
+      this.unsaved = true;
+      this.options.log.error({ err: error }, "Global pause: saving the bots to start on resume failed; tried again");
+    }
   }
 
   active(): boolean {
@@ -196,6 +260,7 @@ export class GlobalPauseService {
   /** Ends a pause whose time is up and follows the schedules' pauses. */
   async tick(): Promise<void> {
     try {
+      if (this.unsaved) await this.serially(() => this.save());
       const until = this.state?.until;
       if (until && Date.parse(until) <= this.now().getTime()) await this.resume({});
       else await this.refresh();
@@ -229,7 +294,13 @@ export class GlobalPauseService {
    * after an action without asking the runtime (`runtime: false`, the running bots of the last check stand); a
    * change needs no cache drop: the overview asks again within seconds.
    */
-  async refresh({ runtime = true } = {}): Promise<void> {
+  refresh({ runtime = true } = {}): Promise<void> {
+    const run = this.refreshes.then(() => this.refreshNow(runtime));
+    this.refreshes = run.catch(() => undefined);
+    return run;
+  }
+
+  private async refreshNow(runtime: boolean): Promise<void> {
     const { db, brokerId, labelPrefix } = this.options;
     const [rows, instances] = await Promise.all([
       db
@@ -248,6 +319,11 @@ export class GlobalPauseService {
         }),
       );
     }
+    // Without an answer of the runtime yet, a bot may run anywhere: no account is quiet, so the loss guard watches.
+    if (!this.running) {
+      this.quiet = new Set();
+      return;
+    }
     const quiet = new Set(rows.map((r) => r.number));
     for (const row of rows) if (row.paused_until === null) quiet.delete(row.number);
     for (const account of this.running) quiet.delete(account);
@@ -265,6 +341,8 @@ export class GlobalPauseService {
     actor: Actor,
   ): Promise<{ pause: GlobalPause; stopped: string[]; failed: string[] }> {
     const { db, runtime, log, labelPrefix } = this.options;
+    this.begun += 1;
+    const no = this.begun;
     const state: GlobalPause = {
       since: this.now().toISOString(),
       ...(input.until ? { until: input.until } : {}),
@@ -301,7 +379,8 @@ export class GlobalPauseService {
           });
         // First the flags and the stored pause, so neither the keeper nor an alert reacts to the stops.
         await db.transaction().execute(async (trx) => {
-          await writeSetting(trx, KEY, JSON.stringify({ pause: state, unmanaged } satisfies Stored), this.now());
+          const stored: Stored = { pause: state, unmanaged, alsoStopped };
+          await writeSetting(trx, KEY, JSON.stringify(stored), this.now());
           if (held.length) {
             await trx
               .updateTable("instances")
@@ -312,11 +391,19 @@ export class GlobalPauseService {
         });
         this.state = state;
         this.unmanaged = unmanaged;
+        this.alsoStopped = alsoStopped;
+        this.pauseNo = no;
+        this.unsaved = false;
         this.options.onChange?.();
         const toStop = [...held, ...alsoStopped, ...unmanaged.map((u) => u.ref)];
         const stops = await Promise.allSettled(toStop.map((name) => runtime.stop(name)));
         const failed = toStop.filter((_, n) => stops[n]?.status === "rejected");
         for (const name of failed) log.warn({ instance: name }, "Global pause: stopping the instance failed");
+        // One that still runs is no stop on purpose: its state (a crash, too) shows and alerts.
+        if (alsoStopped.some((ref) => failed.includes(ref))) {
+          this.alsoStopped = this.alsoStopped.filter((ref) => !failed.includes(ref));
+          await this.save();
+        }
         const stopped = toStop.filter((name) => !failed.includes(name));
         return { pause: state, stopped, failed };
       },
@@ -347,6 +434,8 @@ export class GlobalPauseService {
         });
         this.state = undefined;
         this.unmanaged = [];
+        this.alsoStopped = [];
+        this.unsaved = false;
         this.options.onChange?.();
         const starts = await Promise.allSettled(unmanaged.map((ref) => runtime.start(ref)));
         const failed = unmanaged.filter((_, n) => starts[n]?.status === "rejected");

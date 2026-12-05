@@ -1,11 +1,13 @@
 import {
   buildLabels,
   isAdapterError,
+  readLabels,
   type BrokerAdapter,
   type RuntimeAdapter,
   type RuntimeInstance,
 } from "@wickwatch/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { sql } from "kysely";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstanceKeeper } from "../src/services/instance-keeper";
 import { GlobalPauseService, withPause } from "../src/services/global-pause";
 import { NewsCalendar } from "../src/services/news-calendar";
@@ -209,7 +211,7 @@ describe("global pause", () => {
     const pause = service();
     await pause.load();
     // Started or stopped by hand, or its account emergency-stopped: the user's decision stands.
-    pause.release({ ref: "loose-other" });
+    pause.release({ ref: "loose-other", mark: pause.mark() });
     pause.release({ account: accountNumber });
     // Saved after what runs in the pause's queue: a second pause request waits for it (and finds it paused).
     expect(await pause.pause({}, { userId: undefined })).toBeUndefined();
@@ -334,12 +336,143 @@ describe("global pause", () => {
     expect(pause.holds(accountNumber)).toBe(false);
   });
 
-  it("starts when the runtime cannot be reached yet, reading the quiet accounts from the database", async () => {
+  it("starts when the runtime cannot be reached yet, and counts no account quiet until it answers", async () => {
     await t.db.updateTable("instances").set({ paused_until: "2026-12-06T22:00:00.000Z" }).execute();
     failList = true;
     const pause = service();
     await pause.load();
+    // A bot may run on it: the loss guard keeps watching.
+    expect(pause.holds(accountNumber)).toBe(false);
+    failList = false;
+    await pause.tick();
     expect(pause.holds(accountNumber)).toBe(true);
+  });
+
+  it("runs refreshes one at a time, so an older answer does not overwrite a newer one", async () => {
+    await t.db.updateTable("instances").set({ paused_until: "2026-12-06T22:00:00.000Z" }).execute();
+    const pause = service();
+    await pause.refresh();
+    expect(pause.holds(accountNumber)).toBe(true);
+    // The first check's answer comes late, from before a bot without a managed row started.
+    const before = await runtime.list();
+    let answer: () => void = () => undefined;
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    const list = vi.spyOn(runtime, "list").mockImplementationOnce(async () => {
+      await late;
+      return before;
+    });
+    const first = pause.refresh();
+    status["loose-bot"] = "running";
+    labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const second = pause.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    answer();
+    await Promise.all([first, second]);
+    list.mockRestore();
+    expect(pause.holds(accountNumber)).toBe(false);
+  });
+
+  it("keeps the managed instances it stopped without holding them out of the alerts, also after a restart", async () => {
+    status["bot-a"] = "error";
+    const pause = service();
+    await pause.pause({}, { userId: undefined });
+    expect(pause.stoppedByPause()).toEqual(["bot-a"]);
+    const restarted = service();
+    await restarted.load();
+    expect(restarted.stoppedByPause()).toEqual(["bot-a"]);
+    calls = [];
+    await restarted.resume({ userId: undefined });
+    expect(restarted.stoppedByPause()).toEqual([]);
+    // Not held: the instance keeper's after the pause, not started by resume.
+    expect(calls).not.toContain("start bot-a");
+  });
+
+  it("leaves a bot to a pause that began while the user's action on it ran", async () => {
+    status["loose-bot"] = "running";
+    labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const pause = service();
+    const mark = pause.mark();
+    await pause.pause({}, { userId: undefined });
+    pause.release({ ref: "loose-bot", mark });
+    calls = [];
+    await pause.resume({ userId: undefined });
+    expect(calls).toContain("start loose-bot");
+  });
+
+  it("alerts for a managed instance it could not stop, and for one started by hand meanwhile", async () => {
+    status["bot-a"] = "error";
+    status["bot-c"] = "error";
+    failStop.add("bot-c");
+    const pause = service();
+    await pause.pause({}, { userId: undefined });
+    expect(pause.stoppedByPause()).toEqual(["bot-a"]);
+    pause.release({ ref: "bot-a", mark: pause.mark() });
+    // Saved in the pause's queue: a second pause request waits for it.
+    await pause.pause({}, { userId: undefined });
+    const restarted = service();
+    await restarted.load();
+    expect(restarted.stoppedByPause()).toEqual([]);
+  });
+
+  it("applies a release asked for while the pause is being set up", async () => {
+    status["loose-bot"] = "running";
+    labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const pause = service();
+    // The pause waits for the runtime's list while the user acts on the bot: the action came after it began.
+    const realList = runtime.list.bind(runtime);
+    let answer: () => void = () => undefined;
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    const list = vi.spyOn(runtime, "list").mockImplementationOnce(async () => {
+      await late;
+      return realList();
+    });
+    const paused = pause.pause({}, { userId: undefined });
+    await vi.waitFor(() => {
+      expect(list).toHaveBeenCalled();
+    });
+    pause.release({ ref: "loose-bot", mark: pause.mark() });
+    answer();
+    await paused;
+    list.mockRestore();
+    calls = [];
+    expect(await pause.resume({ userId: undefined })).toEqual({ failed: [] });
+    expect(calls).not.toContain("start loose-bot");
+  });
+
+  it("saves a release again at the next check when saving it failed, so a restart keeps it", async () => {
+    status["loose-bot"] = "running";
+    labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const pause = service();
+    await pause.pause({}, { userId: undefined });
+    await sql`ALTER TABLE settings RENAME TO settings_away`.execute(t.db);
+    pause.release({ ref: "loose-bot", mark: pause.mark() });
+    // The save runs in the pause's queue: a second pause request waits for it.
+    await pause.pause({}, { userId: undefined });
+    await sql`ALTER TABLE settings_away RENAME TO settings`.execute(t.db);
+    await pause.tick();
+    calls = [];
+    const restarted = service();
+    await restarted.load();
+    await restarted.resume({ userId: undefined });
+    expect(calls).not.toContain("start loose-bot");
+  });
+
+  it("leaves out what it cannot read of a stored pause, and logs it", async () => {
+    const error = vi.spyOn(t.app.log, "error");
+    const stored = {
+      pause: { since: now.toISOString(), until: "garbage", by: 5 },
+      unmanaged: ["loose-a", { account: accountNumber }],
+      alsoStopped: ["bot-a", 7],
+    };
+    await writeSetting(t.db, "global_pause", JSON.stringify(stored), now);
+    const pause = service();
+    await pause.load();
+    expect(pause.current()).toEqual({ since: now.toISOString() });
+    expect(pause.stoppedByPause()).toEqual(["loose-a", "bot-a"]);
+    expect(error).toHaveBeenCalledWith(
+      { dropped: ["until", "by", "unmanaged[1]", "alsoStopped[1]"] },
+      expect.any(String),
+    );
   });
 
   it("reports a resume as done once the pause ended, and audits the bots it could not start", async () => {
@@ -425,6 +558,52 @@ describe("pause API", () => {
     expect(resumed.statusCode).toBe(200);
     expect(resumed.json()).toEqual({ failed: [] });
     expect((await inject("GET", "/pause")).json()).toEqual({});
+  });
+
+  it("asks for the confirmation word as the other destructive actions do", async () => {
+    const wrong = await inject("POST", "/pause", { confirm: "yes" });
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.json()).toEqual({ error: "confirmation_required" });
+    expect(t.app.pause.active()).toBe(false);
+  });
+
+  it("ends an account's quiet time at once when a bot without a managed row is started by hand", async () => {
+    await t.db.updateTable("instances").set({ paused_until: "2026-12-06T22:00:00.000Z" }).execute();
+    const own = (await t.adapters.runtime.list()).filter(
+      (i) => readLabels("wickwatch", i.labels).account === accountNumber,
+    );
+    expect(own.length).toBeGreaterThan(0);
+    for (const i of own) expect((await inject("POST", `/instances/${i.ref}/stop`)).statusCode).toBe(204);
+    // Runs after the refresh the stop's change notice asked for.
+    await t.app.pause.refresh({ runtime: false });
+    expect(t.app.pause.holds(accountNumber)).toBe(true);
+    expect((await inject("POST", `/instances/${own[0]?.ref ?? ""}/start`)).statusCode).toBe(204);
+    await t.app.pause.refresh({ runtime: false });
+    expect(t.app.pause.holds(accountNumber)).toBe(false);
+  });
+
+  it("keeps a bot whose start by hand failed during the pause, and names it when resume cannot start it either", async () => {
+    await inject("POST", "/pause", { confirm: "pause" });
+    const [bot] = t.app.pause.stoppedByPause();
+    expect(bot).toBeDefined();
+    const start = t.adapters.runtime.start.bind(t.adapters.runtime);
+    vi.spyOn(t.adapters.runtime, "start").mockImplementation((ref) =>
+      ref === bot ? Promise.reject(new Error("docker unreachable")) : start(ref),
+    );
+    expect((await inject("POST", `/instances/${bot ?? ""}/start`)).statusCode).toBeGreaterThanOrEqual(500);
+    expect((await inject("DELETE", "/pause")).json()).toEqual({ failed: [bot] });
+  });
+
+  it("alerts for a bot the automatic resume could not start", async () => {
+    await inject("POST", "/pause", { confirm: "pause" });
+    const [bot] = t.app.pause.stoppedByPause();
+    const start = t.adapters.runtime.start.bind(t.adapters.runtime);
+    vi.spyOn(t.adapters.runtime, "start").mockImplementation((ref) =>
+      ref === bot ? Promise.reject(new Error("docker unreachable")) : start(ref),
+    );
+    expect(await t.app.pause.resume({ userId: undefined })).toEqual({ failed: [bot] });
+    const overview = (await inject("GET", "/overview")).json<{ alerts: { code: string; subject: string }[] }>();
+    expect(overview.alerts).toContainEqual(expect.objectContaining({ code: "instance_stopped", subject: bot }));
   });
 
   it("does not start the bots of an account emergency-stopped during the pause when it resumes", async () => {

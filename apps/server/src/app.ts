@@ -136,8 +136,9 @@ export async function buildApp({
       (change) => {
         overview.invalidate(change);
         idle?.forget();
-        // A bot started or stopped by hand ends or begins an account's quiet time at once, not at the next check.
-        pause.refresh({ runtime: false }).catch((error: unknown) => {
+        // A bot started or stopped by hand ends or begins an account's quiet time at once, not at the next check. The
+        // runtime is asked again: a bot without a managed row changes no row, only what runs.
+        pause.refresh({ runtime: change === "runtime" }).catch((error: unknown) => {
           app.log.warn({ err: error }, "Global pause check failed");
         });
       },
@@ -170,7 +171,7 @@ export async function buildApp({
     log: app.log,
     marketHours,
     pause: () => pause.current(),
-    stoppedByPause: () => pause.stoppedUnmanaged(),
+    stoppedByPause: () => pause.stoppedByPause(),
   });
   app.decorate("overview", overview);
   app.decorate("pause", pause);

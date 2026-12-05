@@ -221,7 +221,8 @@ describe("managed instances", () => {
       { ok: true, version: 2, replaced: true, started: false, image: "wickwatch-demo-runtime:1.0.0" },
     ]);
 
-    // Removing stops the running instance.
+    // Removing stops the running instance. Not counted: the global pause's checks of what runs after it.
+    vi.spyOn(t.app.pause, "refresh").mockResolvedValue();
     const list = vi.spyOn(t.adapters.runtime, "list");
     expect((await inject("DELETE", "/managed-instances/x1", { confirm: "x1" })).statusCode).toBe(204);
     expect(list).toHaveBeenCalledTimes(1);

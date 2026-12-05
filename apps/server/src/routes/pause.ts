@@ -1,7 +1,7 @@
 import { GlobalPause, IsoTime } from "@wickwatch/core";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import Type from "typebox";
-import { actor, requireAdmin } from "../plugins/auth";
+import { actor, requireAdmin, requireConfirmationWord } from "../plugins/auth";
 import { ErrorBody } from "../plugins/errors";
 import type { GlobalPauseService } from "../services/global-pause";
 
@@ -27,14 +27,14 @@ export const pauseRoutes: FastifyPluginAsyncTypebox<{ pause: GlobalPauseService 
   app.post(
     "/pause",
     {
-      preHandler: requireAdmin,
+      preHandler: [requireAdmin, requireConfirmationWord("pause")],
       schema: {
         tags: ["system"],
         summary: "Pause wickwatch: stop all bots and stop asking the broker",
         description:
           "Destructive: stops every instance that runs; positions stay open. `confirm` must be " +
           '"pause". The emergency stop still works; positions are not listed meanwhile. With `until` it ends by itself.',
-        body: Type.Object({ confirm: Type.Literal("pause"), until: Type.Optional(IsoTime) }),
+        body: Type.Object({ confirm: Type.String(), until: Type.Optional(IsoTime) }),
         response: {
           200: Type.Object({
             pause: GlobalPause,

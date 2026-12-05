@@ -33,6 +33,12 @@ describe("DockerRuntimeAdapter", () => {
     expect(instances[1]).toMatchObject({ startedAt: "2026-09-25T08:00:00.123Z", image: "example/bot:1.0" });
   });
 
+  it("reports an exit code for a dead container too: it ended and runs no bot", async () => {
+    const docker = new FakeDocker().add(fakeContainer("bot-d", labels("bot-d"), { Status: "dead", ExitCode: 0 }));
+    const [instance] = await new DockerRuntimeAdapter({ client: docker, diskPath: "/" }).list();
+    expect(instance).toMatchObject({ status: "error", exitCode: 0 });
+  });
+
   it("never acts on containers without the instance label", async () => {
     const { adapter, docker } = setup();
     await expect(adapter.stop("socket-proxy")).rejects.toMatchObject({ code: "not_found" });

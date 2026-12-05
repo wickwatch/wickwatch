@@ -1967,10 +1967,7 @@
                 ],
                 "properties": {
                   "confirm": {
-                    "type": "string",
-                    "enum": [
-                      "pause"
-                    ]
+                    "type": "string"
                   },
                   "until": {
                     "type": "string",

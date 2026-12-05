@@ -222,10 +222,13 @@ export const instanceRoutes: FastifyPluginAsyncTypebox<InstanceRouteOptions> = a
         // Before stopping, so the instance keeper does not see it ended while still "meant to run". What the user does
         // ends a schedule's pause: started by hand it runs on, stopped by hand it stays stopped.
         await endPause(db, ref);
-        // A bot without a managed row the global pause stopped: resume leaves it as the user left it.
-        app.pause.release({ ref });
+        const mark = app.pause.mark();
         if (action === "stop") await setShouldRun(db, ref, false, true);
         await adapters.runtime[action](ref);
+        // A bot without a managed row the global pause stopped: resume leaves it as the user left it. Only once the
+        // action went through: one that failed leaves it to resume, which names it if it cannot start it either. A
+        // pause begun during the action keeps it.
+        app.pause.release({ ref, mark });
         if (action !== "stop") await setShouldRun(db, ref, true);
       });
       return reply.code(204).send(null);
