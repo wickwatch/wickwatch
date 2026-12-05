@@ -553,7 +553,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         if (started) {
           await adapters.runtime.start(name);
           // Started by hand: no longer one the global pause stopped, so its state shows and alerts again.
-          app.pause.release({ ref: name });
+          app.pause.release({ ref: name, run: true });
           runtime = (await adapters.runtime.list()).find((i) => i.ref === name) ?? runtime;
         }
         // A new version for an instance its schedule holds stopped keeps the pause: it starts when the pause ends.
@@ -1072,7 +1072,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
           if (containerRemoved) {
             await adapters.runtime.remove(name);
             // Gone: an instance created again under its name is not one the global pause stopped.
-            app.pause.release({ ref: name });
+            app.pause.release({ ref: name, run: false });
           }
           await db.deleteFrom("instances").where("id", "=", instance.id).execute();
           return { versions: instance.config.version, containerRemoved };

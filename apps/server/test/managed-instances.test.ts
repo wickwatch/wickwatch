@@ -207,7 +207,7 @@ describe("managed instances", () => {
     const release = vi.spyOn(t.app.pause, "release");
     expect((await deploy({ confirm: "x1", start: true })).json()).toEqual({ status: "running", configVersion: 1 });
     // Started by hand: no longer one the global pause stopped.
-    expect(release).toHaveBeenCalledWith({ ref: "x1" });
+    expect(release).toHaveBeenCalledWith({ ref: "x1", run: true });
     release.mockClear();
     await inject("POST", "/managed-instances/x1/configs", config({ parameters: { RiskPercent: 1 } }));
     expect((await detail()).deployment).toMatchObject({ configVersion: 1 });
@@ -233,7 +233,7 @@ describe("managed instances", () => {
     const after = (await inject("GET", "/overview")).json<{ instances: { ref: string }[] }>();
     expect(after.instances.some((i) => i.ref === "x1")).toBe(false);
     expect(await auditDetails("instance.delete")).toEqual([{ ok: true, versions: 2, containerRemoved: true }]);
-    expect(release).toHaveBeenCalledWith({ ref: "x1" });
+    expect(release).toHaveBeenCalledWith({ ref: "x1", run: false });
   });
 
   it("ends the account's quiet time when a deploy starts the instance its schedule held", async () => {

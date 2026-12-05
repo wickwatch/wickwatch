@@ -140,8 +140,13 @@ export class GlobalPauseService {
   private pauseNo = 0;
   /** The number of the last pause that read the runtime's list: what it stopped is what ran at that moment. */
   private listed = 0;
-  /** Per resume asked for and not done: the accounts emergency-stopped meanwhile, whose bots it must not leave running. */
+  /**
+   * Per pause or resume asked for and not done: the accounts emergency-stopped meanwhile, whose bots it must neither
+   * hold nor leave running.
+   */
   private halting = new Set<Set<string>>();
+  /** Accounts whose emergency stop runs now (see `halt`), with how many run. */
+  private inflight = new Map<string, number>();
   /** A release whose save failed: saved again at the next check, so a restart does not bring the released bots back. */
   private unsaved = false;
   private quiet = new Set<string>();
@@ -217,19 +222,47 @@ export class GlobalPauseService {
   /**
    * Takes bots off the list resume starts and the alerts leave out: one the user started or stopped by hand (`ref`,
    * called once the action went through), or all bots without a managed row of an account that was emergency-stopped
-   * (`account`, called before the stop). What the user did meanwhile wins over the pause, unless the pause read the
-   * runtime after the action was done: then it saw the action's result, and what it stopped it starts again. An action
-   * still under way when the pause read the runtime wins: the pause may have seen it half done, and leaving a bot
+   * (`account`, called before the stop). What the user did meanwhile wins over the pause, unless the action was done
+   * before the pause asked the runtime: then it saw the action's result, and what it stopped it starts again. An action
+   * still under way when the pause asked the runtime wins: the pause may have seen it half done, and leaving a bot
    * stopped is the safe side.
    */
-  release(match: { ref: string } | { account: string }): void {
+  release(match: { ref: string; run: boolean } | { account: string }): void {
     const seen = this.listed;
-    // A resume asked for may start the account's bots after the emergency stop looked at them: it leaves them stopped.
+    // A pause or resume asked for may see the account's bots before the emergency stop stopped them: it leaves them
+    // to the stop.
     if ("account" in match) for (const halted of this.halting) halted.add(match.account);
     // After what runs (a pause being set up, too), before a resume asked for later; without holding up the emergency
     // stop or the user's action, which must not fail on this bookkeeping either.
     void this.serially(async () => {
       if (!this.state || ("ref" in match && this.pauseNo > seen)) return;
+      // Managed instances the pause holds: what the user did wins for them too, so resume does not start them. Started
+      // by hand (`run`), it is meant to run again, so its being stopped shows and the keeper starts it after the pause:
+      // the pause's own flags may have overwritten what the user's action set.
+      try {
+        const { db, brokerId } = this.options;
+        const run = "ref" in match && match.run;
+        await db
+          .updateTable("instances")
+          .set({ held_by_pause: 0, ...(run ? { should_run: 1, stopped_by_user: 0 } : {}) })
+          .where("held_by_pause", "=", 1)
+          .where((eb) =>
+            "ref" in match
+              ? eb("name", "=", match.ref)
+              : eb(
+                  "account_id",
+                  "in",
+                  eb
+                    .selectFrom("accounts")
+                    .select("id")
+                    .where("number", "=", match.account)
+                    .where("adapter", "=", brokerId),
+                ),
+          )
+          .execute();
+      } catch (error) {
+        this.options.log.error({ err: error }, "Global pause: releasing the held instances failed");
+      }
       const kept = this.unmanaged.filter((u) => ("ref" in match ? u.ref !== match.ref : u.account !== match.account));
       const also = "ref" in match ? this.alsoStopped.filter((ref) => ref !== match.ref) : this.alsoStopped;
       if (kept.length === this.unmanaged.length && also.length === this.alsoStopped.length) return;
@@ -237,6 +270,22 @@ export class GlobalPauseService {
       this.alsoStopped = also;
       await this.save();
     });
+  }
+
+  /**
+   * Runs an account's emergency stop (by hand or by the loss guard): released first, and while it runs a pause that
+   * begins leaves the account's bots to it instead of holding them for resume.
+   */
+  async halt<T>(account: string, stop: () => Promise<T>): Promise<T> {
+    this.release({ account });
+    this.inflight.set(account, (this.inflight.get(account) ?? 0) + 1);
+    try {
+      return await stop();
+    } finally {
+      const left = (this.inflight.get(account) ?? 1) - 1;
+      if (left > 0) this.inflight.set(account, left);
+      else this.inflight.delete(account);
+    }
   }
 
   /** Saves the bots to start on resume; a failure is kept and tried again at the next check. */
@@ -289,10 +338,11 @@ export class GlobalPauseService {
 
   /**
    * Ends the pause; the held instances are started by the scheduler (see the class comment). Returns the bots without a
-   * managed row it could not start, and those it stopped running unhealthy or unknown (both stay stopped); undefined
-   * when it was not paused.
+   * managed row it could not start, those it stopped running unhealthy or unknown (both stay stopped), and those of
+   * an account emergency-stopped meanwhile that it started but could not stop again (they run); undefined when it was
+   * not paused.
    */
-  resume(actor: Actor): Promise<{ failed: string[]; leftStopped: string[] } | undefined> {
+  resume(actor: Actor): Promise<{ failed: string[]; leftStopped: string[]; notStopped: string[] } | undefined> {
     // From the request on, not only once it runs: an emergency stop while it waits in the queue counts too.
     const halted = new Set<string>();
     this.halting.add(halted);
@@ -360,9 +410,12 @@ export class GlobalPauseService {
     input: { until?: string | undefined; by?: string | undefined },
     actor: Actor,
   ): Promise<{ pause: GlobalPause; stopped: string[]; failed: string[] }> {
-    const { db, runtime, log, labelPrefix } = this.options;
+    const { db, runtime, log, labelPrefix, brokerId } = this.options;
     this.begun += 1;
     const no = this.begun;
+    // Accounts whose emergency stop runs now or begins before the pause holds: the stop takes care of their bots.
+    const halted = new Set(this.inflight.keys());
+    this.halting.add(halted);
     const state: GlobalPause = {
       since: this.now().toISOString(),
       ...(input.until ? { until: input.until } : {}),
@@ -372,31 +425,52 @@ export class GlobalPauseService {
       db,
       { action: "system.pause", ...actor },
       async () => {
+        // As it asks the runtime: the runtime may answer with what ran a moment later, so an action done from here on
+        // is one the pause may not have seen, and the user's action wins (the safe side).
+        this.listed = no;
         const [instances, rows] = await Promise.all([
           runtime.list(),
-          db.selectFrom("instances").select(["name", "paused_until"]).execute(),
+          db
+            .selectFrom("instances")
+            .leftJoin("accounts", "accounts.id", "instances.account_id")
+            .select([
+              "instances.name as name",
+              "instances.paused_until as paused_until",
+              "accounts.number",
+              "accounts.adapter",
+            ])
+            .execute(),
         ]);
-        this.listed = no;
+        const isHalted = (account: string | null | undefined) =>
+          account !== null && account !== undefined && halted.has(account);
+        const haltedRows = new Set(rows.filter((r) => r.adapter === brokerId && isHalted(r.number)).map((r) => r.name));
         // Stopped: whatever may trade. Held for resume: only what is up. One meant to run but down (crashed, stopped
         // itself) is the instance keeper's after the pause, by its rules; so is one running unhealthy, stopped here.
         const trading = new Set(instances.filter(mayTrade).map((i) => i.ref));
         const up = new Set(instances.filter((i) => isUp(i.status)).map((i) => i.ref));
         const managed = new Set(rows.map((r) => r.name));
         // A schedule's pause keeps its own: the scheduler starts it when that ends, after this one.
-        const held = rows.filter((r) => up.has(r.name) && r.paused_until === null).map((r) => r.name);
+        const held = rows
+          .filter((r) => up.has(r.name) && r.paused_until === null && !haltedRows.has(r.name))
+          .map((r) => r.name);
         // Managed and trading although not held: running unhealthy, or its schedule's stop failed (that mark stays).
-        const alsoStopped = [...trading].filter((ref) => !held.includes(ref) && managed.has(ref));
+        const alsoStopped = [...trading].filter(
+          (ref) => !held.includes(ref) && managed.has(ref) && !haltedRows.has(ref),
+        );
         // Bots the runtime runs without a managed row (found by their labels): stopped too, started again on resume.
         // Those not up are kept too, so their being stopped is no alert, but not started again.
         const unmanaged = instances
           .filter((i) => trading.has(i.ref) && !managed.has(i.ref))
-          .map((i): Unmanaged => {
+          .flatMap((i): Unmanaged[] => {
             const account = readLabels(labelPrefix, i.labels).account;
-            return {
-              ref: i.ref,
-              ...(account !== undefined ? { account } : {}),
-              ...(up.has(i.ref) ? {} : { resume: false as const }),
-            };
+            if (isHalted(account)) return [];
+            return [
+              {
+                ref: i.ref,
+                ...(account !== undefined ? { account } : {}),
+                ...(up.has(i.ref) ? {} : { resume: false as const }),
+              },
+            ];
           });
         // First the flags and the stored pause, so neither the keeper nor an alert reacts to the stops.
         await db.transaction().execute(async (trx) => {
@@ -416,7 +490,15 @@ export class GlobalPauseService {
         this.pauseNo = no;
         this.unsaved = false;
         this.options.onChange?.();
-        const toStop = [...held, ...alsoStopped, ...unmanaged.map((u) => u.ref)];
+        // Bots of a halted account that may still trade: stopped as well, in case the emergency stop fails, but neither
+        // held nor kept for resume.
+        const haltedTrading = instances
+          .filter((i) => trading.has(i.ref))
+          .filter((i) =>
+            managed.has(i.ref) ? haltedRows.has(i.ref) : isHalted(readLabels(labelPrefix, i.labels).account),
+          )
+          .map((i) => i.ref);
+        const toStop = [...held, ...alsoStopped, ...unmanaged.map((u) => u.ref), ...haltedTrading];
         const stops = await Promise.allSettled(toStop.map((name) => runtime.stop(name)));
         const failed = toStop.filter((_, n) => stops[n]?.status === "rejected");
         for (const name of failed) log.warn({ instance: name }, "Global pause: stopping the instance failed");
@@ -436,15 +518,15 @@ export class GlobalPauseService {
         stopped,
         ...(failed.length ? { failed } : {}),
       }),
-    );
+    ).finally(() => this.halting.delete(halted));
   }
 
   private async resumeNow(
     state: GlobalPause,
     actor: Actor,
     halted: Set<string>,
-  ): Promise<{ failed: string[]; leftStopped: string[] }> {
-    const { db, runtime, log } = this.options;
+  ): Promise<{ failed: string[]; leftStopped: string[]; notStopped: string[] }> {
+    const { db, runtime, log, brokerId } = this.options;
     const automatic = actor.userId === undefined && !actor.token;
     // Not those of an account emergency-stopped since the resume was asked for (its release is queued behind this).
     const toStart = this.unmanaged.filter(
@@ -453,11 +535,26 @@ export class GlobalPauseService {
     const unmanaged = toStart.map((u) => u.ref);
     // Stopped running unhealthy or in an unknown state: not started again, but named, as nothing else watches them.
     const leftStopped = this.unmanaged.filter((u) => u.resume === false).map((u) => u.ref);
-    const failed = await auditOutcome(
+    const { failed, notStopped } = await auditOutcome(
       db,
       { action: "system.resume", ...actor },
       async () => {
         await db.transaction().execute(async (trx) => {
+          // Held instances of an account emergency-stopped since the resume was asked for: not handed to the scheduler.
+          if (halted.size) {
+            await trx
+              .updateTable("instances")
+              .set({ held_by_pause: 0 })
+              .where("held_by_pause", "=", 1)
+              .where("account_id", "in", (eb) =>
+                eb
+                  .selectFrom("accounts")
+                  .select("id")
+                  .where("number", "in", [...halted])
+                  .where("adapter", "=", brokerId),
+              )
+              .execute();
+          }
           await trx
             .updateTable("instances")
             .set({ held_by_pause: 0, paused_until: this.now().toISOString(), pause_reasons: null })
@@ -477,26 +574,29 @@ export class GlobalPauseService {
         const undo = toStart.filter(
           (u, n) => u.account !== undefined && halted.has(u.account) && starts[n]?.status === "fulfilled",
         );
-        await Promise.all(
-          undo.map((u) =>
-            runtime.stop(u.ref).catch((error: unknown) => {
-              log.error(
-                { err: error, instance: u.ref },
-                "Resume: stopping a bot of an emergency-stopped account failed",
-              );
-            }),
-          ),
-        );
-        return failed;
+        const stops = await Promise.allSettled(undo.map((u) => runtime.stop(u.ref)));
+        const stoppedAgain = undo.filter((_, n) => stops[n]?.status === "fulfilled").map((u) => u.ref);
+        const notStopped = undo.filter((_, n) => stops[n]?.status === "rejected").map((u) => u.ref);
+        for (const name of notStopped) {
+          log.error({ instance: name }, "Resume: stopping a bot of an emergency-stopped account failed; it still runs");
+        }
+        return { failed, stoppedAgain, notStopped };
       },
-      (failed) => ({
-        ok: failed.length === 0,
-        since: state.since,
-        ...(automatic ? { automatic } : {}),
-        ...(unmanaged.length ? { unmanaged } : {}),
-        ...(leftStopped.length ? { leftStopped } : {}),
-        ...(failed.length ? { failed } : {}),
-      }),
+      ({ failed, stoppedAgain, notStopped }) => {
+        // Tried to start: without those of an emergency-stopped account, named apart (stopped again, or not).
+        const undone = [...stoppedAgain, ...notStopped];
+        const started = unmanaged.filter((ref) => !undone.includes(ref));
+        return {
+          ok: failed.length === 0 && notStopped.length === 0,
+          since: state.since,
+          ...(automatic ? { automatic } : {}),
+          ...(started.length ? { unmanaged: started } : {}),
+          ...(leftStopped.length ? { leftStopped } : {}),
+          ...(failed.length ? { failed } : {}),
+          ...(stoppedAgain.length ? { stoppedAgain } : {}),
+          ...(notStopped.length ? { notStopped } : {}),
+        };
+      },
     );
     // The pause has ended: what fails from here is logged, not reported as a failed resume.
     try {
@@ -505,7 +605,7 @@ export class GlobalPauseService {
     } catch (error) {
       log.warn({ err: error }, "Global pause check failed");
     }
-    return { failed, leftStopped };
+    return { failed, leftStopped, notStopped };
   }
 }
 

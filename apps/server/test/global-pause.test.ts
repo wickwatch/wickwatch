@@ -185,7 +185,11 @@ describe("global pause", () => {
     ]);
     calls = [];
     // The one stopped running unhealthy is not started again, but named, in the answer and the audit entry.
-    expect(await pause.resume({ userId: undefined })).toEqual({ failed: [], leftStopped: ["loose-sick"] });
+    expect(await pause.resume({ userId: undefined })).toEqual({
+      failed: [],
+      leftStopped: ["loose-sick"],
+      notStopped: [],
+    });
     expect(calls.filter((c) => c.includes("loose"))).toEqual([]);
     const entry = await t.db
       .selectFrom("audit_log")
@@ -218,14 +222,14 @@ describe("global pause", () => {
     const pause = service();
     await pause.load();
     // Started or stopped by hand, or its account emergency-stopped: the user's decision stands.
-    pause.release({ ref: "loose-other" });
+    pause.release({ ref: "loose-other", run: false });
     pause.release({ account: accountNumber });
     // Saved after what runs in the pause's queue: a second pause request waits for it (and finds it paused).
     expect(await pause.pause({}, { userId: undefined })).toBeUndefined();
     calls = [];
     const restarted = service();
     await restarted.load();
-    expect(await restarted.resume({ userId: undefined })).toEqual({ failed: [], leftStopped: [] });
+    expect(await restarted.resume({ userId: undefined })).toEqual({ failed: [], leftStopped: [], notStopped: [] });
     expect(calls.filter((c) => c.includes("loose"))).toEqual([]);
   });
 
@@ -248,7 +252,7 @@ describe("global pause", () => {
     await writeSetting(t.db, "global_pause", JSON.stringify(stored), now);
     const pause = service();
     await pause.load();
-    expect(await pause.resume({ userId: undefined })).toEqual({ failed: [], leftStopped: [] });
+    expect(await pause.resume({ userId: undefined })).toEqual({ failed: [], leftStopped: [], notStopped: [] });
     expect(calls).toContain("start loose-bot");
   });
 
@@ -403,7 +407,7 @@ describe("global pause", () => {
     const pause = service();
     // The user's stop is under way while the pause reads the runtime (it still sees the bot running) and stops it.
     await pause.pause({}, { userId: undefined });
-    pause.release({ ref: "loose-bot" });
+    pause.release({ ref: "loose-bot", run: false });
     calls = [];
     await pause.resume({ userId: undefined });
     // Stopped by the user: resume leaves it stopped.
@@ -417,7 +421,7 @@ describe("global pause", () => {
     const pause = service();
     await pause.pause({}, { userId: undefined });
     expect(pause.stoppedByPause()).toEqual(["bot-a"]);
-    pause.release({ ref: "bot-a" });
+    pause.release({ ref: "bot-a", run: true });
     // Saved in the pause's queue: a second pause request waits for it.
     await pause.pause({}, { userId: undefined });
     const restarted = service();
@@ -425,7 +429,7 @@ describe("global pause", () => {
     expect(restarted.stoppedByPause()).toEqual([]);
   });
 
-  it("keeps a bot whose action was done before the pause being set up read the runtime", async () => {
+  it("lets a user's action done while the pause waited for the runtime win: it may have seen the action's result or not", async () => {
     status["loose-bot"] = "running";
     labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
     const pause = service();
@@ -441,13 +445,25 @@ describe("global pause", () => {
     await vi.waitFor(() => {
       expect(list).toHaveBeenCalled();
     });
-    // Started by hand and done before the pause read the runtime: the pause saw it running and stops it.
-    pause.release({ ref: "loose-bot" });
+    // Stopped by hand while the pause asked the runtime: leaving it stopped is the safe side.
+    pause.release({ ref: "loose-bot", run: false });
     answer();
     await paused;
     list.mockRestore();
     calls = [];
-    expect(await pause.resume({ userId: undefined })).toEqual({ failed: [], leftStopped: [] });
+    expect(await pause.resume({ userId: undefined })).toEqual({ failed: [], leftStopped: [], notStopped: [] });
+    expect(calls).not.toContain("start loose-bot");
+  });
+
+  it("keeps a bot whose action was done before the pause asked the runtime", async () => {
+    status["loose-bot"] = "running";
+    labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const pause = service();
+    // Started by hand, done before the pause began: the pause saw it running, stops it and starts it again.
+    pause.release({ ref: "loose-bot", run: true });
+    await pause.pause({}, { userId: undefined });
+    calls = [];
+    await pause.resume({ userId: undefined });
     expect(calls).toContain("start loose-bot");
   });
 
@@ -467,7 +483,7 @@ describe("global pause", () => {
     await vi.waitFor(() => {
       expect(stop).toHaveBeenCalled();
     });
-    pause.release({ ref: "loose-bot" });
+    pause.release({ ref: "loose-bot", run: false });
     answer();
     await paused;
     stop.mockRestore();
@@ -516,6 +532,118 @@ describe("global pause", () => {
     start.mockRestore();
     expect(calls).toEqual(["start loose-bot", "stop loose-bot"]);
     expect(status["loose-bot"]).toBe("stopped");
+    // Not audited as started: named as stopped again.
+    const entry = await t.db
+      .selectFrom("audit_log")
+      .select("details")
+      .where("action", "=", "system.resume")
+      .executeTakeFirstOrThrow();
+    const details = JSON.parse(entry.details ?? "{}") as Record<string, unknown>;
+    expect(details).toMatchObject({ ok: true, stoppedAgain: ["loose-bot"] });
+    expect(details.unmanaged).toBeUndefined();
+  });
+
+  it("names a bot of an emergency-stopped account it started on resume and could not stop again", async () => {
+    status["loose-bot"] = "running";
+    labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const pause = service();
+    await pause.pause({}, { userId: undefined });
+    const realStart = runtime.start.bind(runtime);
+    let answer: () => void = () => undefined;
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    const start = vi.spyOn(runtime, "start").mockImplementationOnce(async (ref) => {
+      await late;
+      return realStart(ref);
+    });
+    const resumed = pause.resume({ userId: undefined });
+    await vi.waitFor(() => {
+      expect(start).toHaveBeenCalled();
+    });
+    pause.release({ account: accountNumber });
+    failStop.add("loose-bot");
+    answer();
+    expect(await resumed).toEqual({ failed: [], leftStopped: [], notStopped: ["loose-bot"] });
+    start.mockRestore();
+    const entry = await t.db
+      .selectFrom("audit_log")
+      .select("details")
+      .where("action", "=", "system.resume")
+      .executeTakeFirstOrThrow();
+    expect(JSON.parse(entry.details ?? "{}")).toMatchObject({ ok: false, notStopped: ["loose-bot"] });
+  });
+
+  it("leaves the bots of an account whose emergency stop runs to it when a pause begins meanwhile", async () => {
+    status["loose-bot"] = "running";
+    labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const pause = service();
+    // The pause reads the runtime before the stop stopped anything (here it fails): bot-a and loose-bot still run.
+    let result: Awaited<ReturnType<GlobalPauseService["pause"]>>;
+    await pause.halt(accountNumber, async () => {
+      result = await pause.pause({}, { userId: undefined });
+    });
+    // Stopped all the same, in case the emergency stop fails, but not kept for resume.
+    expect(result).toMatchObject({ stopped: ["bot-a", "loose-bot"], failed: [] });
+    expect(status).toMatchObject({ "bot-a": "stopped", "loose-bot": "stopped" });
+    expect(pause.stoppedByPause()).toEqual([]);
+    expect(await rows()).toMatchObject([{ name: "bot-a", held_by_pause: 0 }, { name: "bot-b" }, { name: "bot-c" }]);
+    calls = [];
+    await pause.resume({ userId: undefined });
+    expect(calls).toEqual([]);
+  });
+
+  it("leaves the bots to an emergency stop that began and ended while the pause waited for the runtime", async () => {
+    status["loose-bot"] = "running";
+    labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const pause = service();
+    const before = await runtime.list();
+    let answer: () => void = () => undefined;
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    // The runtime's answer is from before the stop.
+    const list = vi.spyOn(runtime, "list").mockImplementationOnce(async () => {
+      await late;
+      return before;
+    });
+    const paused = pause.pause({}, { userId: undefined });
+    await vi.waitFor(() => {
+      expect(list).toHaveBeenCalled();
+    });
+    await pause.halt(accountNumber, async () => {
+      status["bot-a"] = "stopped";
+      status["loose-bot"] = "stopped";
+    });
+    answer();
+    await paused;
+    list.mockRestore();
+    expect(pause.stoppedByPause()).toEqual([]);
+    expect(await rows()).toMatchObject([{ name: "bot-a", held_by_pause: 0 }, { name: "bot-b" }, { name: "bot-c" }]);
+  });
+
+  it("no longer holds a managed instance the user stopped by hand while the pause read the runtime", async () => {
+    const pause = service();
+    await pause.pause({}, { userId: undefined });
+    expect(await rows()).toMatchObject([{ name: "bot-a", held_by_pause: 1 }, { name: "bot-b" }, { name: "bot-c" }]);
+    // Done after the pause read the runtime: the user's stop wins, resume does not hand it to the scheduler.
+    pause.release({ ref: "bot-a", run: false });
+    // Applied in the pause's queue: a second pause request waits for it.
+    await pause.pause({}, { userId: undefined });
+    expect(await rows()).toMatchObject([
+      { name: "bot-a", held_by_pause: 0, should_run: 0, stopped_by_user: 1 },
+      { name: "bot-b" },
+      { name: "bot-c" },
+    ]);
+  });
+
+  it("marks a held instance started by hand while the pause was set up as meant to run again", async () => {
+    const pause = service();
+    await pause.pause({}, { userId: undefined });
+    // The pause's flags overwrote the user's start; the release puts it back, so its being stopped shows.
+    pause.release({ ref: "bot-a", run: true });
+    await pause.pause({}, { userId: undefined });
+    expect(await rows()).toMatchObject([
+      { name: "bot-a", held_by_pause: 0, should_run: 1, stopped_by_user: 0 },
+      { name: "bot-b" },
+      { name: "bot-c" },
+    ]);
   });
 
   it("does not start the bots of an account emergency-stopped while the resume waited in the queue", async () => {
@@ -546,7 +674,7 @@ describe("global pause", () => {
     const pause = service();
     await pause.pause({}, { userId: undefined });
     await sql`ALTER TABLE settings RENAME TO settings_away`.execute(t.db);
-    pause.release({ ref: "loose-bot" });
+    pause.release({ ref: "loose-bot", run: false });
     // The save runs in the pause's queue: a second pause request waits for it.
     await pause.pause({}, { userId: undefined });
     await sql`ALTER TABLE settings_away RENAME TO settings`.execute(t.db);
@@ -583,7 +711,11 @@ describe("global pause", () => {
     await pause.pause({}, { userId: undefined });
     failStart.add("loose-bot");
     failList = true;
-    await expect(pause.resume({ userId: undefined })).resolves.toEqual({ failed: ["loose-bot"], leftStopped: [] });
+    await expect(pause.resume({ userId: undefined })).resolves.toEqual({
+      failed: ["loose-bot"],
+      leftStopped: [],
+      notStopped: [],
+    });
     expect(pause.active()).toBe(false);
     const entry = await t.db
       .selectFrom("audit_log")
@@ -657,7 +789,7 @@ describe("pause API", () => {
 
     const resumed = await inject("DELETE", "/pause");
     expect(resumed.statusCode).toBe(200);
-    expect(resumed.json()).toEqual({ failed: [], leftStopped: ["beta-us500-own"] });
+    expect(resumed.json()).toEqual({ failed: [], leftStopped: ["beta-us500-own"], notStopped: [] });
     expect((await inject("GET", "/pause")).json()).toEqual({});
   });
 
@@ -692,7 +824,11 @@ describe("pause API", () => {
       ref === bot ? Promise.reject(new Error("docker unreachable")) : start(ref),
     );
     expect((await inject("POST", `/instances/${bot ?? ""}/start`)).statusCode).toBeGreaterThanOrEqual(500);
-    expect((await inject("DELETE", "/pause")).json()).toEqual({ failed: [bot], leftStopped: ["beta-us500-own"] });
+    expect((await inject("DELETE", "/pause")).json()).toEqual({
+      failed: [bot],
+      leftStopped: ["beta-us500-own"],
+      notStopped: [],
+    });
   });
 
   it("alerts for a bot the automatic resume could not start", async () => {
@@ -702,7 +838,11 @@ describe("pause API", () => {
     vi.spyOn(t.adapters.runtime, "start").mockImplementation((ref) =>
       ref === bot ? Promise.reject(new Error("docker unreachable")) : start(ref),
     );
-    expect(await t.app.pause.resume({ userId: undefined })).toEqual({ failed: [bot], leftStopped: ["beta-us500-own"] });
+    expect(await t.app.pause.resume({ userId: undefined })).toEqual({
+      failed: [bot],
+      leftStopped: ["beta-us500-own"],
+      notStopped: [],
+    });
     const overview = (await inject("GET", "/overview")).json<{ alerts: { code: string; subject: string }[] }>();
     expect(overview.alerts).toContainEqual(expect.objectContaining({ code: "instance_stopped", subject: bot }));
   });
@@ -711,7 +851,11 @@ describe("pause API", () => {
     await inject("POST", "/pause", { confirm: "pause" });
     // The demo runtime's bots have no managed row: the pause stopped them and keeps them for resume.
     expect((await inject("POST", "/accounts/1111111/emergency-stop", { confirm: "1111111" })).statusCode).toBe(200);
-    expect((await inject("DELETE", "/pause")).json()).toEqual({ failed: [], leftStopped: ["beta-us500-own"] });
+    expect((await inject("DELETE", "/pause")).json()).toEqual({
+      failed: [],
+      leftStopped: ["beta-us500-own"],
+      notStopped: [],
+    });
     const overview = (await inject("GET", "/overview")).json<{ instances: { account?: string; status: string }[] }>();
     const of = (account: string) => overview.instances.filter((i) => i.account === account).map((i) => i.status);
     expect(of("1111111").length).toBeGreaterThan(0);

@@ -2147,7 +2147,8 @@
                   "type": "object",
                   "required": [
                     "failed",
-                    "leftStopped"
+                    "leftStopped",
+                    "notStopped"
                   ],
                   "properties": {
                     "failed": {
@@ -2163,6 +2164,13 @@
                         "type": "string"
                       },
                       "description": "Bots without a managed row the pause stopped while running unhealthy or in an unknown state: not started again."
+                    },
+                    "notStopped": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Bots of an account emergency-stopped during the resume that it started but could not stop again: they run."
                     }
                   }
                 }

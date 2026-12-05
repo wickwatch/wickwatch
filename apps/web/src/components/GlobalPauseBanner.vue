@@ -27,13 +27,15 @@ const text = computed(() => {
 async function resume() {
   let failed: string[] = [];
   let leftStopped: string[] = [];
+  let notStopped: string[] = [];
   await run(async () => {
-    ({ failed, leftStopped } = await api.resume());
+    ({ failed, leftStopped, notStopped } = await api.resume());
   });
-  // Bots that stay stopped need the user: the notice names them and is not a plain success.
+  // Bots that stay stopped, or run on an emergency-stopped account, need the user: named, and no plain success.
   const stillStopped = [
     ...(failed.length ? [t("pause.notStarted", { names: failed.join(", ") })] : []),
     ...(leftStopped.length ? [t("pause.leftStopped", { names: leftStopped.join(", ") })] : []),
+    ...(notStopped.length ? [t("pause.notStoppedAgain", { names: notStopped.join(", ") })] : []),
   ];
   emit(
     "notice",

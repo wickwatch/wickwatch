@@ -442,6 +442,7 @@
     "resume": "Fortsetzen",
     "resumed": "wickwatch läuft wieder; die gestoppten Bots starten.",
     "notStarted": "Nicht gestartet, bleiben gestoppt: {names}.",
+    "notStoppedAgain": "Ihr Konto wurde inzwischen notgestoppt, sie ließen sich aber nicht wieder stoppen und laufen: {names}.",
     "leftStopped": "Nicht wieder gestartet, da sie beim Pausieren nicht ordentlich liefen: {names}.",
     "resumeFailed": "Fortsetzen fehlgeschlagen: {reason}"
   },

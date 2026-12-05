@@ -21,8 +21,8 @@ export interface LossGuardOptions {
   accounts: AccountDirectory;
   labelPrefix: string;
   log: FastifyBaseLogger;
-  /** Told before the emergency stop, so resuming the global pause does not start the account's bots again. */
-  pause?: Pick<GlobalPauseService, "release">;
+  /** Runs the emergency stop, so neither a global pause nor a resume meanwhile starts the account's bots again. */
+  pause?: Pick<GlobalPauseService, "halt">;
   intervalMs?: number;
   now?: () => Date;
 }
@@ -125,8 +125,8 @@ export class LossGuardService {
     let ok = false;
     let details: Record<string, unknown>;
     try {
-      this.options.pause?.release({ account: entry.number });
-      const report = await stopAccount(db, entry, { runtime: adapters.runtime, broker: adapters.broker, labelPrefix });
+      const stop = () => stopAccount(db, entry, { runtime: adapters.runtime, broker: adapters.broker, labelPrefix });
+      const report = await (this.options.pause ? this.options.pause.halt(entry.number, stop) : stop());
       ok = true;
       details = { ...report };
     } catch (error) {

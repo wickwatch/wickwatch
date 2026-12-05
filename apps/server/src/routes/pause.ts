@@ -77,6 +77,10 @@ export const pauseRoutes: FastifyPluginAsyncTypebox<{ pause: GlobalPauseService 
               description:
                 "Bots without a managed row the pause stopped while running unhealthy or in an unknown state: not started again.",
             }),
+            notStopped: Type.Array(Type.String(), {
+              description:
+                "Bots of an account emergency-stopped during the resume that it started but could not stop again: they run.",
+            }),
           }),
           403: ErrorBody,
         },
@@ -84,7 +88,11 @@ export const pauseRoutes: FastifyPluginAsyncTypebox<{ pause: GlobalPauseService 
     },
     async (request) => {
       const result = await pause.resume(actor(request));
-      return { failed: result?.failed ?? [], leftStopped: result?.leftStopped ?? [] };
+      return {
+        failed: result?.failed ?? [],
+        leftStopped: result?.leftStopped ?? [],
+        notStopped: result?.notStopped ?? [],
+      };
     },
   );
 };
