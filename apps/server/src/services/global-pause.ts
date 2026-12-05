@@ -122,7 +122,8 @@ export interface GlobalPauseOptions {
  *   back the broker's read queries for all accounts. One meant to run but down is left to the instance keeper. The scheduler and the instance keeper rest meanwhile. Resuming, by hand or
  *   at `until`, hands the held instances to the scheduler as a pause that just ended: it starts them, unless their
  *   schedule pauses them right now, then it starts them when that ends.
- * - An account is quiet while it has instances, all of them are held stopped by a schedule's pause and the runtime
+ * - An account is quiet while it has instances, all of them are held stopped by a schedule's pause (also one already
+ *   stopped when the pause began) and the runtime
  *   runs no bot on it: its read queries are held back as well. Its numbers then show as paused; positions left open are not watched (also not by
  *   the loss guard) until a bot runs again.
  *
@@ -376,7 +377,7 @@ export class GlobalPauseService {
       db
         .selectFrom("instances")
         .innerJoin("accounts", "accounts.id", "instances.account_id")
-        .select(["accounts.number", "instances.paused_until"])
+        .select(["accounts.number", "instances.paused_until", "instances.schedule_window"])
         .where("accounts.adapter", "=", brokerId)
         .execute(),
       runtime ? this.options.runtime.list() : undefined,
@@ -395,7 +396,9 @@ export class GlobalPauseService {
       return;
     }
     const quiet = new Set(rows.map((r) => r.number));
-    for (const row of rows) if (row.paused_until === null) quiet.delete(row.number);
+    // Held by a schedule's pause: stopped by it (`paused_until`), or already stopped when it began (only
+    // `schedule_window` marks that one, e.g. an instance never started); the running bots are taken out below.
+    for (const row of rows) if (row.paused_until === null && row.schedule_window === null) quiet.delete(row.number);
     for (const account of this.running) quiet.delete(account);
     this.quiet = quiet;
   }

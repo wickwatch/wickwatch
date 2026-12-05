@@ -347,6 +347,28 @@ describe("global pause", () => {
     expect(pause.holds(accountNumber)).toBe(false);
   });
 
+  it("keeps an account quiet when an instance was already stopped as its schedule's pause began", async () => {
+    status = { "bot-a": "stopped", "bot-b": "stopped", "bot-c": "stopped" };
+    await t.db
+      .updateTable("instances")
+      .set({ paused_until: "2026-12-06T22:00:00.000Z", pause_reasons: "weekend" })
+      .where("name", "!=", "bot-c")
+      .execute();
+    // The scheduler marks only the window on one that was not up (e.g. never started), no paused_until.
+    await t.db
+      .updateTable("instances")
+      .set({ schedule_window: "2026-12-04T22:00:00.000Z" })
+      .where("name", "=", "bot-c")
+      .execute();
+    const pause = service();
+    await pause.load();
+    expect(pause.holds(accountNumber)).toBe(true);
+    // Its window over (cleared by the scheduler): the account is asked again.
+    await t.db.updateTable("instances").set({ schedule_window: null }).where("name", "=", "bot-c").execute();
+    await pause.tick();
+    expect(pause.holds(accountNumber)).toBe(false);
+  });
+
   it("starts when the runtime cannot be reached yet, and counts no account quiet until it answers", async () => {
     await t.db.updateTable("instances").set({ paused_until: "2026-12-06T22:00:00.000Z" }).execute();
     failList = true;
