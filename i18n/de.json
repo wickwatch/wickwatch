@@ -433,6 +433,7 @@
     "untilHint": "Deine Ortszeit. Leer: pausiert, bis du fortsetzt.",
     "confirmAction": "Alles pausieren",
     "done": "wickwatch pausiert; kein Bot gestoppt. | wickwatch pausiert; {count} Bot gestoppt. | wickwatch pausiert; {count} Bots gestoppt.",
+    "notStopped": "Nicht gestoppt, laufen weiter: {names}.",
     "bannerTitle": "Pausiert",
     "banner": "wickwatch ist seit {since} pausiert.",
     "bannerBy": "wickwatch ist seit {since} pausiert, von {by}.",

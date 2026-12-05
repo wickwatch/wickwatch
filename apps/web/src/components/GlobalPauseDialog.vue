@@ -2,6 +2,7 @@
 import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api } from "../api";
+import type { Notice } from "../composables/notice";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import AppModal from "./AppModal.vue";
 
@@ -10,7 +11,7 @@ import AppModal from "./AppModal.vue";
  * the browser, sent as UTC); without it the pause lasts until it is resumed.
  */
 const props = defineProps<{ open: boolean }>();
-const emit = defineEmits<{ close: []; paused: [message: string] }>();
+const emit = defineEmits<{ close: []; paused: [notice: Notice] }>();
 const { t } = useI18n();
 const { busy, error, run } = useAsyncAction();
 const until = ref("");
@@ -31,8 +32,14 @@ watch(
 
 function pause() {
   void run(async () => {
-    const { stopped } = await api.pause(until.value ? new Date(until.value).toISOString() : undefined);
-    emit("paused", t("pause.done", { count: stopped.length }, stopped.length));
+    const { stopped, failed } = await api.pause(until.value ? new Date(until.value).toISOString() : undefined);
+    const done = t("pause.done", { count: stopped.length }, stopped.length);
+    emit(
+      "paused",
+      failed.length
+        ? { tone: "negative", text: `${done} ${t("pause.notStopped", { names: failed.join(", ") })}` }
+        : { tone: "positive", text: done },
+    );
   });
 }
 </script>

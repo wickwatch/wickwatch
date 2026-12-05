@@ -31,6 +31,8 @@ export class Scheduler {
       now?: () => Date;
       /** While the global pause holds, the scheduler rests; resuming runs a check. */
       paused?: () => boolean;
+      /** After each check, e.g. to follow the paused accounts. */
+      checked?: () => Promise<void>;
     },
   ) {
     this.now = options.now ?? (() => new Date());
@@ -50,6 +52,7 @@ export class Scheduler {
     this.running = true;
     try {
       await this.checkOnce();
+      await this.options.checked?.();
     } catch (error) {
       this.options.log.warn({ err: error }, "Schedule check failed");
     } finally {
@@ -143,6 +146,8 @@ export class Scheduler {
   }
 
   private async resume(name: string): Promise<void> {
+    // The global pause may have begun while this check ran: its end starts the instance instead.
+    if (this.options.paused?.()) return;
     try {
       await auditOutcome(this.options.db, { action: "instance.schedule_resume", target: name }, () =>
         this.options.runtime.start(name),

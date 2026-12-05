@@ -182,11 +182,7 @@ const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LAB
       </section>
     </template>
 
-    <GlobalPauseDialog
-      :open="pausing"
-      @close="pausing = false"
-      @paused="onPauseChange({ tone: 'positive', text: $event })"
-    />
+    <GlobalPauseDialog :open="pausing" @close="pausing = false" @paused="onPauseChange" />
     <ConfirmDialog
       :open="confirming !== undefined"
       :title="$t('emergencyStop.title')"

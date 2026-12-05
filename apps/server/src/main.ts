@@ -147,7 +147,15 @@ try {
   // Starts managed instances again that a host or Docker restart ended (see the class for the rules).
   const paused = () => app.pause.active();
   const keeper = new InstanceKeeper({ db, runtime: app.adapters.runtime, log: app.log, paused });
-  const scheduler = new Scheduler({ db, runtime: app.adapters.runtime, news: app.newsCalendar, log: app.log, paused });
+  const scheduler = new Scheduler({
+    db,
+    runtime: app.adapters.runtime,
+    news: app.newsCalendar,
+    log: app.log,
+    paused,
+    // The quiet accounts follow the schedules' pauses right away, not only at the pause service's own check.
+    checked: () => app.pause.refresh(),
+  });
   // Resuming hands the held instances to the scheduler, which starts them unless their schedule pauses them now.
   app.pause.onResume = () => scheduler.check();
   app.addHook("onClose", () => {

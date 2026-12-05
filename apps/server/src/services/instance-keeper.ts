@@ -169,6 +169,8 @@ export class InstanceKeeper {
 
   private async startAgain(name: string): Promise<void> {
     const { db, runtime, log } = this.opts;
+    // The global pause may have begun while this check ran (it flags the instance first, but the rows were read before).
+    if (this.opts.paused?.()) return;
     const now = (this.opts.now ?? Date.now)();
     const last = this.autostartedAt.get(name);
     if (last !== undefined && now - last < GIVE_UP_WITHIN_MS) {

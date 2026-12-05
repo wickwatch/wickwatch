@@ -1955,7 +1955,7 @@
         "tags": [
           "system"
         ],
-        "description": "Destructive: stops every instance that runs or is meant to run; positions stay open. `confirm` must be \"pause\". Trading actions (emergency stop, closing a position) still work. With `until` it ends by itself.",
+        "description": "Destructive: stops every instance that runs or is meant to run; positions stay open. `confirm` must be \"pause\". The emergency stop still works; positions are not listed meanwhile. With `until` it ends by itself.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1999,7 +1999,8 @@
                   "type": "object",
                   "required": [
                     "pause",
-                    "stopped"
+                    "stopped",
+                    "failed"
                   ],
                   "properties": {
                     "pause": {
@@ -2028,6 +2029,13 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Instances it could not stop: they keep running."
                     }
                   }
                 }

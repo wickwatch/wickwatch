@@ -1,4 +1,10 @@
-import { isAdapterError, type BrokerAdapter, type RuntimeAdapter, type RuntimeInstance } from "@wickwatch/core";
+import {
+  buildLabels,
+  isAdapterError,
+  type BrokerAdapter,
+  type RuntimeAdapter,
+  type RuntimeInstance,
+} from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { InstanceKeeper } from "../src/services/instance-keeper";
 import { GlobalPauseService, withPause } from "../src/services/global-pause";
@@ -12,19 +18,33 @@ let status: Record<string, RuntimeInstance["status"]>;
 let calls: string[];
 let now: Date;
 let accountNumber: string;
+/** Labels by ref, e.g. of a bot wickwatch does not manage. */
+let labels: Record<string, Record<string, string>>;
+let failStop: Set<string>;
+let onLogs: () => void;
 
 const runtime = {
   list: async () =>
-    Object.entries(status).map(([ref, s]) => ({ ref, labels: {}, status: s, restartCount: 0, exitCode: 0 })),
+    Object.entries(status).map(([ref, s]) => ({
+      ref,
+      labels: labels[ref] ?? {},
+      status: s,
+      restartCount: 0,
+      exitCode: 0,
+    })),
   start: async (ref: string) => {
     calls.push(`start ${ref}`);
     status[ref] = "running";
   },
   stop: async (ref: string) => {
+    if (failStop.has(ref)) throw new Error("docker unreachable");
     calls.push(`stop ${ref}`);
     status[ref] = "stopped";
   },
-  logs: async function* () {},
+  // eslint-disable-next-line require-yield -- a log without lines
+  logs: async function* () {
+    onLogs();
+  },
 } as unknown as RuntimeAdapter;
 
 const inject = (method: "GET" | "POST" | "DELETE", url: string, payload?: object, cookie = admin) =>
@@ -36,7 +56,14 @@ const rows = () =>
     .orderBy("name")
     .execute();
 const service = () =>
-  new GlobalPauseService({ db: t.db, runtime, brokerId: t.adapters.broker.id, log: t.app.log, now: () => now });
+  new GlobalPauseService({
+    db: t.db,
+    runtime,
+    brokerId: t.adapters.broker.id,
+    labelPrefix: "wickwatch",
+    log: t.app.log,
+    now: () => now,
+  });
 
 beforeEach(async () => {
   t = await startApp();
@@ -54,6 +81,9 @@ beforeEach(async () => {
   await t.db.updateTable("instances").set({ stopped_by_user: 1 }).where("name", "=", "bot-c").execute();
   status = { "bot-a": "running", "bot-b": "stopped", "bot-c": "stopped" };
   calls = [];
+  labels = {};
+  failStop = new Set();
+  onLogs = () => undefined;
   now = new Date("2026-12-05T08:00:00Z");
 });
 afterEach(async () => {
@@ -99,6 +129,58 @@ describe("global pause", () => {
     ]);
     const actions = await t.db.selectFrom("audit_log").select(["action", "details"]).execute();
     expect(actions.map((a) => a.action)).toEqual(expect.arrayContaining(["system.pause", "system.resume"]));
+    expect(pause.holds(accountNumber)).toBe(false);
+  });
+
+  it("also stops a running bot it does not manage, starts it on resume, and counts its account as busy", async () => {
+    status["loose-bot"] = "running";
+    labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const pause = service();
+    const result = await pause.pause({}, { userId: undefined });
+    expect(result?.stopped).toEqual(["bot-a", "bot-b", "loose-bot"]);
+    expect(calls).toContain("stop loose-bot");
+    await pause.resume({ userId: undefined });
+    expect(calls).toContain("start loose-bot");
+
+    // All managed instances paused by a schedule, but the loose bot runs: the account is still asked.
+    await t.db.updateTable("instances").set({ paused_until: "2026-12-06T22:00:00.000Z" }).execute();
+    await pause.refresh();
+    expect(pause.holds(accountNumber)).toBe(false);
+  });
+
+  it("names the instances it could not stop instead of counting them as stopped", async () => {
+    failStop.add("bot-a");
+    const result = await service().pause({}, { userId: undefined });
+    expect(result).toMatchObject({ stopped: ["bot-b"], failed: ["bot-a"] });
+    const entry = await t.db
+      .selectFrom("audit_log")
+      .select("details")
+      .where("action", "=", "system.pause")
+      .executeTakeFirstOrThrow();
+    expect(JSON.parse(entry.details ?? "{}")).toMatchObject({ ok: false, failed: ["bot-a"] });
+  });
+
+  it("runs pause requests one at a time: a second one at the same time finds it paused", async () => {
+    const pause = service();
+    const [first, second] = await Promise.all([
+      pause.pause({}, { userId: undefined }),
+      pause.pause({}, { userId: undefined }),
+    ]);
+    expect(first?.stopped).toEqual(["bot-a", "bot-b"]);
+    expect(second).toBeUndefined();
+    const entries = await t.db.selectFrom("audit_log").select("id").where("action", "=", "system.pause").execute();
+    expect(entries).toHaveLength(1);
+  });
+
+  it("keeps the keeper from starting an instance when the pause began during its check", async () => {
+    let paused = false;
+    const keeper = new InstanceKeeper({ db: t.db, runtime, log: t.app.log, paused: () => paused });
+    // bot-b is meant to run and ended cleanly; the pause begins while the keeper reads its log.
+    onLogs = () => {
+      paused = true;
+    };
+    await keeper.check();
+    expect(calls).toEqual([]);
   });
 
   it("survives a restart and ends by itself at its time", async () => {

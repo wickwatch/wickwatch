@@ -108,6 +108,7 @@ export async function buildApp({
     db,
     runtime: given.runtime,
     brokerId: given.broker.id,
+    labelPrefix,
     log: app.log,
     onChange: () => {
       overview.invalidate("broker");
@@ -135,6 +136,10 @@ export async function buildApp({
       (change) => {
         overview.invalidate(change);
         idle?.forget();
+        // A bot started or stopped by hand ends or begins an account's quiet time at once, not at the next check.
+        pause.refresh({ runtime: false }).catch((error: unknown) => {
+          app.log.warn({ err: error }, "Global pause check failed");
+        });
       },
     ),
     positionHistory,

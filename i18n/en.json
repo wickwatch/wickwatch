@@ -433,6 +433,7 @@
     "untilHint": "Your local time. Empty: paused until you resume.",
     "confirmAction": "Pause everything",
     "done": "wickwatch paused; no bot stopped. | wickwatch paused; {count} bot stopped. | wickwatch paused; {count} bots stopped.",
+    "notStopped": "Could not stop, still running: {names}.",
     "bannerTitle": "Paused",
     "banner": "wickwatch is paused since {since}.",
     "bannerBy": "wickwatch is paused since {since} by {by}.",
