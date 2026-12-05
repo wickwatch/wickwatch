@@ -20,7 +20,7 @@ import type {
   Position,
   RuntimeInstance,
 } from "./schemas";
-import { isAlertOnlyRule, shownPause } from "./rules";
+import { accountFailed, isAlertOnlyRule, shownPause } from "./rules";
 import { toIsoTime } from "./schemas";
 import { dealResult, round2 } from "./stats";
 
@@ -250,8 +250,7 @@ function attributed<T extends object>(
 }
 
 function accountState(account: AccountSnapshot, total: number, running: number): AccountSummary["state"] {
-  // A global pause asks no broker on purpose: no error, the instances tell the state.
-  if (account.error && account.error !== "paused") return "error";
+  if (accountFailed(account)) return "error";
   if (total === 0) return "idle";
   if (running === total) return "running";
   return running === 0 ? "stopped" : "attention";
@@ -283,7 +282,7 @@ function alerts(
     result.push({ level: "warning", code, subject: problem.account, params });
   }
   for (const account of accounts) {
-    if (account.error && account.error !== "paused") {
+    if (accountFailed(account)) {
       result.push({
         level: "error",
         code: "account_error",

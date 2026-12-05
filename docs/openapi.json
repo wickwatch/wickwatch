@@ -1904,8 +1904,7 @@
                     "pause": {
                       "type": "object",
                       "required": [
-                        "since",
-                        "instances"
+                        "since"
                       ],
                       "properties": {
                         "since": {
@@ -1920,12 +1919,6 @@
                         },
                         "by": {
                           "type": "string"
-                        },
-                        "instances": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
                         }
                       }
                     }
@@ -2005,24 +1998,32 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "since",
-                    "instances"
+                    "pause",
+                    "stopped"
                   ],
                   "properties": {
-                    "since": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "Z$"
+                    "pause": {
+                      "type": "object",
+                      "required": [
+                        "since"
+                      ],
+                      "properties": {
+                        "since": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "Z$"
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "Z$"
+                        },
+                        "by": {
+                          "type": "string"
+                        }
+                      }
                     },
-                    "until": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "Z$"
-                    },
-                    "by": {
-                      "type": "string"
-                    },
-                    "instances": {
+                    "stopped": {
                       "type": "array",
                       "items": {
                         "type": "string"
@@ -2217,8 +2218,7 @@
                     "pause": {
                       "type": "object",
                       "required": [
-                        "since",
-                        "instances"
+                        "since"
                       ],
                       "properties": {
                         "since": {
@@ -2233,12 +2233,6 @@
                         },
                         "by": {
                           "type": "string"
-                        },
-                        "instances": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
                         }
                       }
                     },

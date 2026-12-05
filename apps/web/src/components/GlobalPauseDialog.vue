@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api } from "../api";
 import { useAsyncAction } from "../composables/useAsyncAction";
@@ -14,6 +14,8 @@ const emit = defineEmits<{ close: []; paused: [message: string] }>();
 const { t } = useI18n();
 const { busy, error, run } = useAsyncAction();
 const until = ref("");
+/** The earliest end it accepts: now, as a local datetime-local value. */
+const min = ref("");
 
 watch(
   () => props.open,
@@ -21,19 +23,16 @@ watch(
     if (!open) return;
     until.value = "";
     error.value = undefined;
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    min.value = now.toISOString().slice(0, 16);
   },
 );
 
-/** The earliest end it accepts, as a datetime-local value. */
-const min = computed(() => {
-  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000);
-  return now.toISOString().slice(0, 16);
-});
-
 function pause() {
   void run(async () => {
-    const state = await api.pause(until.value ? new Date(until.value).toISOString() : undefined);
-    emit("paused", t("pause.done", { count: state.instances.length }, state.instances.length));
+    const { stopped } = await api.pause(until.value ? new Date(until.value).toISOString() : undefined);
+    emit("paused", t("pause.done", { count: stopped.length }, stopped.length));
   });
 }
 </script>

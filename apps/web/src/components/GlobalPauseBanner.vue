@@ -3,6 +3,7 @@ import type { GlobalPause } from "@wickwatch/core";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { api } from "../api";
+import type { Notice } from "../composables/notice";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import { formatWhen } from "../format";
 import AppBanner from "./AppBanner.vue";
@@ -10,29 +11,27 @@ import IconButton from "./IconButton.vue";
 
 /** Says that wickwatch is paused, since when, by whom and until when; admins resume it here. */
 const props = defineProps<{ pause: GlobalPause; canAct: boolean }>();
-const emit = defineEmits<{ resumed: [message: string]; failed: [message: string] }>();
+const emit = defineEmits<{ notice: [notice: Notice] }>();
 const { t, locale } = useI18n();
 const { busy, run, error } = useAsyncAction();
 
 const text = computed(() => {
   const since = formatWhen(locale.value, props.pause.since);
-  const parts = [
-    props.pause.by ? t("pause.bannerBy", { since, by: props.pause.by }) : t("pause.banner", { since }),
-    t("pause.bannerInstances", { count: props.pause.instances.length }, props.pause.instances.length),
-    props.pause.until
-      ? t("pause.bannerUntil", { until: formatWhen(locale.value, props.pause.until) })
-      : t("pause.bannerOpen"),
-  ];
-  return parts.join(" ");
+  const { by, until } = props.pause;
+  return [
+    by ? t("pause.bannerBy", { since, by }) : t("pause.banner", { since }),
+    until ? t("pause.bannerUntil", { until: formatWhen(locale.value, until) }) : t("pause.bannerOpen"),
+  ].join(" ");
 });
 
-function resume() {
-  void run(async () => {
-    await api.resume();
-    emit("resumed", t("pause.resumed"));
-  }).then(() => {
-    if (error.value) emit("failed", t("pause.resumeFailed", { reason: t(error.value) }));
-  });
+async function resume() {
+  await run(() => api.resume());
+  emit(
+    "notice",
+    error.value
+      ? { tone: "negative", text: t("pause.resumeFailed", { reason: t(error.value) }) }
+      : { tone: "positive", text: t("pause.resumed") },
+  );
 }
 </script>
 

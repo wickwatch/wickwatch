@@ -149,7 +149,7 @@ try {
   const keeper = new InstanceKeeper({ db, runtime: app.adapters.runtime, log: app.log, paused });
   const scheduler = new Scheduler({ db, runtime: app.adapters.runtime, news: app.newsCalendar, log: app.log, paused });
   // Resuming hands the held instances to the scheduler, which starts them unless their schedule pauses them now.
-  app.pause.onResume(() => scheduler.check());
+  app.pause.onResume = () => scheduler.check();
   app.addHook("onClose", () => {
     app.pause.stop();
     keeper.stop();

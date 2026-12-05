@@ -436,7 +436,6 @@
     "bannerTitle": "Pausiert",
     "banner": "wickwatch ist seit {since} pausiert.",
     "bannerBy": "wickwatch ist seit {since} pausiert, von {by}.",
-    "bannerInstances": "Es wurde kein Bot gestoppt. | 1 Bot wurde gestoppt und startet beim Fortsetzen wieder. | {count} Bots wurden gestoppt und starten beim Fortsetzen wieder.",
     "bannerUntil": "Geht am {until} automatisch weiter.",
     "bannerOpen": "Die Pause dauert, bis sie fortgesetzt wird.",
     "resume": "Fortsetzen",

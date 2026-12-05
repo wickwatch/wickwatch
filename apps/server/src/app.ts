@@ -104,7 +104,16 @@ export async function buildApp({
   const cipher = config.masterKey ? createCipher(config.masterKey) : undefined;
   const accounts = dbAccountDirectory(db, cipher, given.broker.id);
   const positionHistory = new PositionHistory({ db, accounts, log: app.log });
-  const pause = new GlobalPauseService({ db, runtime: given.runtime, brokerId: given.broker.id, log: app.log });
+  const pause = new GlobalPauseService({
+    db,
+    runtime: given.runtime,
+    brokerId: given.broker.id,
+    log: app.log,
+    onChange: () => {
+      overview.invalidate("broker");
+      idle?.forget();
+    },
+  });
   // Innermost, so every use of the broker (poller, loss guard, overview, routes) is held back alike.
   const pausedBroker = withPause(given.broker, pause);
   const idle =
@@ -156,10 +165,6 @@ export async function buildApp({
     log: app.log,
     marketHours,
     pause: () => pause.current(),
-  });
-  pause.onChange(() => {
-    overview.invalidate("broker");
-    idle?.forget();
   });
   app.decorate("overview", overview);
   app.decorate("pause", pause);

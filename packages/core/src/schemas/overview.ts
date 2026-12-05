@@ -130,8 +130,6 @@ export const GlobalPause = Type.Object({
   until: Type.Optional(IsoTime),
   /** Who paused it: a user name or an API token's name. */
   by: Type.Optional(Type.String()),
-  /** The instances it stopped, started again when it ends. */
-  instances: Type.Array(Type.String()),
 });
 export type GlobalPause = Type.Static<typeof GlobalPause>;
 

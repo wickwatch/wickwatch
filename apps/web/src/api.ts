@@ -352,7 +352,8 @@ export const api = {
     ),
   emergencyStop: (account: string) =>
     post<EmergencyStopReport>(`accounts/${encodeURIComponent(account)}/emergency-stop`, { confirm: account }),
-  pause: (until?: string) => post<GlobalPause>("pause", { confirm: "pause", ...(until ? { until } : {}) }),
+  pause: (until?: string) =>
+    post<{ pause: GlobalPause; stopped: string[] }>("pause", { confirm: "pause", ...(until ? { until } : {}) }),
   resume: () => send<undefined>("DELETE", "pause"),
 };
 

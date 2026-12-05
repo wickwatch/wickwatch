@@ -35,7 +35,12 @@ export const pauseRoutes: FastifyPluginAsyncTypebox<{ pause: GlobalPauseService 
           "Destructive: stops every instance that runs or is meant to run; positions stay open. `confirm` must be " +
           '"pause". Trading actions (emergency stop, closing a position) still work. With `until` it ends by itself.',
         body: Type.Object({ confirm: Type.Literal("pause"), until: Type.Optional(IsoTime) }),
-        response: { 200: GlobalPause, 400: ErrorBody, 403: ErrorBody, 409: ErrorBody },
+        response: {
+          200: Type.Object({ pause: GlobalPause, stopped: Type.Array(Type.String()) }),
+          400: ErrorBody,
+          403: ErrorBody,
+          409: ErrorBody,
+        },
       },
     },
     async (request, reply) => {
@@ -44,9 +49,11 @@ export const pauseRoutes: FastifyPluginAsyncTypebox<{ pause: GlobalPauseService 
         const ms = Date.parse(until) - Date.now();
         if (!(ms > 0 && ms <= MAX_UNTIL_MS)) return reply.code(400).send({ error: "invalid_input" });
       }
-      if (pause.active()) return reply.code(409).send({ error: "already_paused" });
       const by = request.apiToken?.name ?? request.user?.username;
-      return pause.pause({ until, by }, actor(request));
+      const result = await pause.pause({ until, by }, actor(request));
+      return result
+        ? { pause: result.pause, stopped: result.stopped }
+        : reply.code(409).send({ error: "already_paused" });
     },
   );
 

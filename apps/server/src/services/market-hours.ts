@@ -1,4 +1,4 @@
-import type { InstanceSummary, MarketHours } from "@wickwatch/core";
+import { isAdapterError, type InstanceSummary, type MarketHours } from "@wickwatch/core";
 import type { FastifyBaseLogger } from "fastify";
 import type { AccountEntry } from "../accounts";
 import type { Adapters } from "../adapters";
@@ -99,7 +99,9 @@ export class MarketHoursCache {
             log.warn({ err: error, account: entry.number, symbol }, "Market hours not stored");
           });
       } catch (error) {
-        log.warn({ err: error, account: entry.number, symbol }, "Market hours unavailable");
+        if (!isAdapterError(error, "paused")) {
+          log.warn({ err: error, account: entry.number, symbol }, "Market hours unavailable");
+        }
       }
     };
     this.queues.set(entry.id, (this.queues.get(entry.id) ?? Promise.resolve()).then(query));

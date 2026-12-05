@@ -54,9 +54,9 @@ const notRunning = computed(() =>
   managed.value.filter((m) => !(data.value?.instances ?? []).some((i) => i.ref === m.name || i.name === m.name)),
 );
 const pausing = ref(false);
-function onPauseChange(text: string, tone: Notice["tone"] = "positive") {
+function onPauseChange(change: Notice) {
   pausing.value = false;
-  notice.value = { tone, text };
+  notice.value = change;
   void refresh();
 }
 const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LABEL_PREFIX}.instance`);
@@ -77,13 +77,7 @@ const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LAB
     <AppSpinner v-if="!data && !error" />
 
     <template v-if="data">
-      <GlobalPauseBanner
-        v-if="data.pause"
-        :pause="data.pause"
-        :can-act="isAdmin"
-        @resumed="onPauseChange"
-        @failed="onPauseChange($event, 'negative')"
-      />
+      <GlobalPauseBanner v-if="data.pause" :pause="data.pause" :can-act="isAdmin" @notice="onPauseChange" />
       <AlertList :alerts="data.alerts" />
 
       <section class="section" aria-labelledby="accounts-title">
@@ -188,7 +182,11 @@ const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LAB
       </section>
     </template>
 
-    <GlobalPauseDialog :open="pausing" @close="pausing = false" @paused="onPauseChange" />
+    <GlobalPauseDialog
+      :open="pausing"
+      @close="pausing = false"
+      @paused="onPauseChange({ tone: 'positive', text: $event })"
+    />
     <ConfirmDialog
       :open="confirming !== undefined"
       :title="$t('emergencyStop.title')"

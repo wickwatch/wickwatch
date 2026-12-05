@@ -71,10 +71,11 @@ describe("global pause", () => {
       now: () => now,
       paused: () => pause.active(),
     });
-    pause.onResume(() => scheduler.check());
+    pause.onResume = () => scheduler.check();
 
-    const state = await pause.pause({ by: "admin-user" }, { userId: undefined });
-    expect(state.instances).toEqual(["bot-a", "bot-b"]);
+    const result = await pause.pause({ by: "admin-user" }, { userId: undefined });
+    expect(result?.stopped).toEqual(["bot-a", "bot-b"]);
+    expect(await pause.pause({}, { userId: undefined })).toBeUndefined();
     expect(calls).toEqual(["stop bot-a"]);
     expect(await rows()).toMatchObject([
       { name: "bot-a", should_run: 0, stopped_by_user: 1, held_by_pause: 1 },
@@ -104,7 +105,7 @@ describe("global pause", () => {
     await service().pause({ until: "2026-12-05T09:00:00.000Z" }, { userId: undefined });
     const restarted = service();
     await restarted.load();
-    expect(restarted.current()).toMatchObject({ until: "2026-12-05T09:00:00.000Z", instances: ["bot-a", "bot-b"] });
+    expect(restarted.current()).toMatchObject({ until: "2026-12-05T09:00:00.000Z" });
     await restarted.tick();
     expect(restarted.active()).toBe(true);
     now = new Date("2026-12-05T09:00:01Z");
@@ -166,7 +167,9 @@ describe("pause API", () => {
 
     const paused = await inject("POST", "/pause", { confirm: "pause" });
     expect(paused.statusCode).toBe(200);
-    expect(paused.json()).toMatchObject({ by: "admin-user" });
+    const body = paused.json<{ pause: { by?: string }; stopped: string[] }>();
+    expect(body.pause.by).toBe("admin-user");
+    expect(Array.isArray(body.stopped)).toBe(true);
     expect((await inject("POST", "/pause", { confirm: "pause" })).statusCode).toBe(409);
     expect((await inject("GET", "/pause", undefined, viewer)).json()).toMatchObject({ pause: { by: "admin-user" } });
 
