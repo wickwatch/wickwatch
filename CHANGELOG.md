@@ -4,6 +4,8 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.12.1 – 2026-12-05
+
 ### Fixed
 - An account with an instance that was already stopped when its schedule's pause began (e.g. one never started) was still asked at the broker every 30 minutes, each time with a new login (and a login mail); only instances the schedule stopped itself counted as paused. Such an instance now counts as paused too, until its schedule's pause ends.
 
