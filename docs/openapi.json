@@ -2146,7 +2146,8 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "failed"
+                    "failed",
+                    "leftStopped"
                   ],
                   "properties": {
                     "failed": {
@@ -2155,6 +2156,13 @@
                         "type": "string"
                       },
                       "description": "Bots without a managed row it could not start: they stay stopped."
+                    },
+                    "leftStopped": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Bots without a managed row the pause stopped while running unhealthy or in an unknown state: not started again."
                     }
                   }
                 }

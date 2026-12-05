@@ -14,8 +14,8 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
-const resumeWith = async (failed: string[]) => {
-  fetchMock.mockResolvedValue(new Response(JSON.stringify({ failed }), { status: 200 }));
+const resumeWith = async (failed: string[], leftStopped: string[] = []) => {
+  fetchMock.mockResolvedValue(new Response(JSON.stringify({ failed, leftStopped }), { status: 200 }));
   const wrapper = mount(GlobalPauseBanner, {
     props: { pause: { since: "2026-12-05T08:00:00.000Z" }, canAct: true },
     global: { plugins: [i18n] },
@@ -37,6 +37,13 @@ describe("GlobalPauseBanner", () => {
     expect(await resumeWith(["loose-a"])).toEqual({
       tone: "negative",
       text: "wickwatch resumed; the stopped bots are starting. Could not start, still stopped: loose-a.",
+    });
+  });
+
+  it("names the bots it left stopped as they were not running properly when paused", async () => {
+    expect(await resumeWith([], ["loose-sick"])).toEqual({
+      tone: "negative",
+      text: "wickwatch resumed; the stopped bots are starting. Not started again, as they were not running properly when paused: loose-sick.",
     });
   });
 });

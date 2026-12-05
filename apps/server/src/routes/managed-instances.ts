@@ -1,4 +1,3 @@
-import type { FastifyReply, FastifyRequest } from "fastify";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -32,7 +31,14 @@ import Type from "typebox";
 import { findAccountById, type AccountDirectory, type AccountEntry } from "../accounts";
 import type { Adapters } from "../adapters";
 import type { Db } from "../db";
-import { actor, isAdmin, requireAdmin, requireConfirmation, type Actor } from "../plugins/auth";
+import {
+  actor,
+  isAdmin,
+  requireAdmin,
+  requireConfirmation,
+  requireConfirmationWord,
+  type Actor,
+} from "../plugins/auth";
 import { ErrorBody } from "../plugins/errors";
 import type { Cipher } from "../security/cipher";
 import { metadataName, schemaOf } from "../services/algo-metadata";
@@ -63,11 +69,7 @@ const ConfigErrorBody = Type.Object({
 type ConfigErrorBody = Type.Static<typeof ConfigErrorBody>;
 
 /** For actions on all instances: the body confirms them with `confirm: "all"`. */
-const requireConfirmAll = async (request: FastifyRequest, reply: FastifyReply) => {
-  if ((request.body as { confirm?: unknown } | undefined)?.confirm !== "all") {
-    await reply.code(400).send({ error: "confirmation_required" });
-  }
-};
+const requireConfirmAll = requireConfirmationWord("all");
 
 const NameParams = Type.Object({ name: Type.String({ pattern: INSTANCE_NAME.source }) });
 
@@ -550,6 +552,8 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         const started = options.start && runtime.status !== "running";
         if (started) {
           await adapters.runtime.start(name);
+          // Started by hand: no longer one the global pause stopped, so its state shows and alerts again.
+          app.pause.release({ ref: name });
           runtime = (await adapters.runtime.list()).find((i) => i.ref === name) ?? runtime;
         }
         // A new version for an instance its schedule holds stopped keeps the pause: it starts when the pause ends.
@@ -1065,7 +1069,11 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
           if (!instance) throw new AdapterError("not_found", `No managed instance ${name}`);
           // A container of the same name defined elsewhere stays untouched.
           const containerRemoved = instance.deployment?.managed === true;
-          if (containerRemoved) await adapters.runtime.remove(name);
+          if (containerRemoved) {
+            await adapters.runtime.remove(name);
+            // Gone: an instance created again under its name is not one the global pause stopped.
+            app.pause.release({ ref: name });
+          }
           await db.deleteFrom("instances").where("id", "=", instance.id).execute();
           return { versions: instance.config.version, containerRemoved };
         },

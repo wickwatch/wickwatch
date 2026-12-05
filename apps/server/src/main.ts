@@ -107,6 +107,7 @@ try {
     accounts,
     labelPrefix: config.labelPrefix,
     log: app.log,
+    pause: app.pause,
     intervalMs: config.accountPollSeconds * 1000,
   });
   const maintenance = new Maintenance({

@@ -138,6 +138,10 @@ export class GlobalPauseService {
   /** Pauses begun so far (one being set up included), and the number of the one that holds. */
   private begun = 0;
   private pauseNo = 0;
+  /** The number of the last pause that read the runtime's list: what it stopped is what ran at that moment. */
+  private listed = 0;
+  /** Per resume asked for and not done: the accounts emergency-stopped meanwhile, whose bots it must not leave running. */
+  private halting = new Set<Set<string>>();
   /** A release whose save failed: saved again at the next check, so a restart does not bring the released bots back. */
   private unsaved = false;
   private quiet = new Set<string>();
@@ -146,6 +150,8 @@ export class GlobalPauseService {
   private queue: Promise<unknown> = Promise.resolve();
   /** Refreshes run one at a time, so a slower one cannot overwrite a newer result. */
   private refreshes: Promise<unknown> = Promise.resolve();
+  /** A refresh with the runtime that waits for its turn: later asks join it instead of each listing the runtime. */
+  private waiting: Promise<void> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
   private readonly now: () => Date;
   /** Runs after a resume: the scheduler's check that starts the held instances. */
@@ -208,21 +214,22 @@ export class GlobalPauseService {
     return [...this.unmanaged.map((u) => u.ref), ...this.alsoStopped];
   }
 
-  /** Taken before a user's action on a bot, for `release`: a pause that began after it is left alone. */
-  mark(): number {
-    return this.begun;
-  }
-
   /**
    * Takes bots off the list resume starts and the alerts leave out: one the user started or stopped by hand (`ref`,
-   * with the `mark` taken before the action), or all bots without a managed row of an account that was
-   * emergency-stopped (`account`). What the user did meanwhile wins over the pause.
+   * called once the action went through), or all bots without a managed row of an account that was emergency-stopped
+   * (`account`, called before the stop). What the user did meanwhile wins over the pause, unless the pause read the
+   * runtime after the action was done: then it saw the action's result, and what it stopped it starts again. An action
+   * still under way when the pause read the runtime wins: the pause may have seen it half done, and leaving a bot
+   * stopped is the safe side.
    */
-  release(match: { ref: string; mark: number } | { account: string }): void {
+  release(match: { ref: string } | { account: string }): void {
+    const seen = this.listed;
+    // A resume asked for may start the account's bots after the emergency stop looked at them: it leaves them stopped.
+    if ("account" in match) for (const halted of this.halting) halted.add(match.account);
     // After what runs (a pause being set up, too), before a resume asked for later; without holding up the emergency
     // stop or the user's action, which must not fail on this bookkeeping either.
     void this.serially(async () => {
-      if (!this.state || ("ref" in match && this.pauseNo > match.mark)) return;
+      if (!this.state || ("ref" in match && this.pauseNo > seen)) return;
       const kept = this.unmanaged.filter((u) => ("ref" in match ? u.ref !== match.ref : u.account !== match.account));
       const also = "ref" in match ? this.alsoStopped.filter((ref) => ref !== match.ref) : this.alsoStopped;
       if (kept.length === this.unmanaged.length && also.length === this.alsoStopped.length) return;
@@ -282,10 +289,16 @@ export class GlobalPauseService {
 
   /**
    * Ends the pause; the held instances are started by the scheduler (see the class comment). Returns the bots without a
-   * managed row it could not start (they stay stopped); undefined when it was not paused.
+   * managed row it could not start, and those it stopped running unhealthy or unknown (both stay stopped); undefined
+   * when it was not paused.
    */
-  resume(actor: Actor): Promise<{ failed: string[] } | undefined> {
-    return this.serially(() => (this.state ? this.resumeNow(this.state, actor) : Promise.resolve(undefined)));
+  resume(actor: Actor): Promise<{ failed: string[]; leftStopped: string[] } | undefined> {
+    // From the request on, not only once it runs: an emergency stop while it waits in the queue counts too.
+    const halted = new Set<string>();
+    this.halting.add(halted);
+    return this.serially(() =>
+      this.state ? this.resumeNow(this.state, actor, halted) : Promise.resolve(undefined),
+    ).finally(() => this.halting.delete(halted));
   }
 
   /**
@@ -295,7 +308,14 @@ export class GlobalPauseService {
    * change needs no cache drop: the overview asks again within seconds.
    */
   refresh({ runtime = true } = {}): Promise<void> {
-    const run = this.refreshes.then(() => this.refreshNow(runtime));
+    // One that has not begun yet lists the runtime after this ask: a burst of changes (a schedule stopping all bots)
+    // lists it once, not once per bot.
+    if (runtime && this.waiting) return this.waiting;
+    const run = this.refreshes.then(() => {
+      if (runtime) this.waiting = undefined;
+      return this.refreshNow(runtime);
+    });
+    if (runtime) this.waiting = run;
     this.refreshes = run.catch(() => undefined);
     return run;
   }
@@ -356,6 +376,7 @@ export class GlobalPauseService {
           runtime.list(),
           db.selectFrom("instances").select(["name", "paused_until"]).execute(),
         ]);
+        this.listed = no;
         // Stopped: whatever may trade. Held for resume: only what is up. One meant to run but down (crashed, stopped
         // itself) is the instance keeper's after the pause, by its rules; so is one running unhealthy, stopped here.
         const trading = new Set(instances.filter(mayTrade).map((i) => i.ref));
@@ -399,9 +420,11 @@ export class GlobalPauseService {
         const stops = await Promise.allSettled(toStop.map((name) => runtime.stop(name)));
         const failed = toStop.filter((_, n) => stops[n]?.status === "rejected");
         for (const name of failed) log.warn({ instance: name }, "Global pause: stopping the instance failed");
-        // One that still runs is no stop on purpose: its state (a crash, too) shows and alerts.
-        if (alsoStopped.some((ref) => failed.includes(ref))) {
+        // One that still runs is no stop on purpose: its state (a crash, too) shows and alerts, and resume does not
+        // start it.
+        if (failed.some((ref) => this.alsoStopped.includes(ref) || this.unmanaged.some((u) => u.ref === ref))) {
           this.alsoStopped = this.alsoStopped.filter((ref) => !failed.includes(ref));
+          this.unmanaged = this.unmanaged.filter((u) => !failed.includes(u.ref));
           await this.save();
         }
         const stopped = toStop.filter((name) => !failed.includes(name));
@@ -416,10 +439,20 @@ export class GlobalPauseService {
     );
   }
 
-  private async resumeNow(state: GlobalPause, actor: Actor): Promise<{ failed: string[] }> {
+  private async resumeNow(
+    state: GlobalPause,
+    actor: Actor,
+    halted: Set<string>,
+  ): Promise<{ failed: string[]; leftStopped: string[] }> {
     const { db, runtime, log } = this.options;
     const automatic = actor.userId === undefined && !actor.token;
-    const unmanaged = this.unmanaged.filter((u) => u.resume !== false).map((u) => u.ref);
+    // Not those of an account emergency-stopped since the resume was asked for (its release is queued behind this).
+    const toStart = this.unmanaged.filter(
+      (u) => u.resume !== false && (u.account === undefined || !halted.has(u.account)),
+    );
+    const unmanaged = toStart.map((u) => u.ref);
+    // Stopped running unhealthy or in an unknown state: not started again, but named, as nothing else watches them.
+    const leftStopped = this.unmanaged.filter((u) => u.resume === false).map((u) => u.ref);
     const failed = await auditOutcome(
       db,
       { action: "system.resume", ...actor },
@@ -440,6 +473,20 @@ export class GlobalPauseService {
         const starts = await Promise.allSettled(unmanaged.map((ref) => runtime.start(ref)));
         const failed = unmanaged.filter((_, n) => starts[n]?.status === "rejected");
         for (const name of failed) log.warn({ instance: name }, "Resume: starting the instance failed");
+        // An account emergency-stopped while these started: its stop may have looked before a start was done.
+        const undo = toStart.filter(
+          (u, n) => u.account !== undefined && halted.has(u.account) && starts[n]?.status === "fulfilled",
+        );
+        await Promise.all(
+          undo.map((u) =>
+            runtime.stop(u.ref).catch((error: unknown) => {
+              log.error(
+                { err: error, instance: u.ref },
+                "Resume: stopping a bot of an emergency-stopped account failed",
+              );
+            }),
+          ),
+        );
         return failed;
       },
       (failed) => ({
@@ -447,6 +494,7 @@ export class GlobalPauseService {
         since: state.since,
         ...(automatic ? { automatic } : {}),
         ...(unmanaged.length ? { unmanaged } : {}),
+        ...(leftStopped.length ? { leftStopped } : {}),
         ...(failed.length ? { failed } : {}),
       }),
     );
@@ -457,7 +505,7 @@ export class GlobalPauseService {
     } catch (error) {
       log.warn({ err: error }, "Global pause check failed");
     }
-    return { failed };
+    return { failed, leftStopped };
   }
 }
 

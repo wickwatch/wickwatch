@@ -442,6 +442,7 @@
     "resume": "Resume",
     "resumed": "wickwatch resumed; the stopped bots are starting.",
     "notStarted": "Could not start, still stopped: {names}.",
+    "leftStopped": "Not started again, as they were not running properly when paused: {names}.",
     "resumeFailed": "Resuming failed: {reason}"
   },
   "notice": {

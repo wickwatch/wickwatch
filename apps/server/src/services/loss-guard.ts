@@ -12,6 +12,7 @@ import type { Adapters } from "../adapters";
 import { evaluateForAccount, readProfiles } from "../challenges/store";
 import type { Db } from "../db";
 import { audit } from "./audit";
+import type { GlobalPauseService } from "./global-pause";
 import { stopAccount } from "./instance-keeper";
 
 export interface LossGuardOptions {
@@ -20,6 +21,8 @@ export interface LossGuardOptions {
   accounts: AccountDirectory;
   labelPrefix: string;
   log: FastifyBaseLogger;
+  /** Told before the emergency stop, so resuming the global pause does not start the account's bots again. */
+  pause?: Pick<GlobalPauseService, "release">;
   intervalMs?: number;
   now?: () => Date;
 }
@@ -122,6 +125,7 @@ export class LossGuardService {
     let ok = false;
     let details: Record<string, unknown>;
     try {
+      this.options.pause?.release({ account: entry.number });
       const report = await stopAccount(db, entry, { runtime: adapters.runtime, broker: adapters.broker, labelPrefix });
       ok = true;
       details = { ...report };

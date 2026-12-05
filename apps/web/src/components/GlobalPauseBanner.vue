@@ -26,16 +26,20 @@ const text = computed(() => {
 
 async function resume() {
   let failed: string[] = [];
+  let leftStopped: string[] = [];
   await run(async () => {
-    ({ failed } = await api.resume());
+    ({ failed, leftStopped } = await api.resume());
   });
+  // Bots that stay stopped need the user: the notice names them and is not a plain success.
+  const stillStopped = [
+    ...(failed.length ? [t("pause.notStarted", { names: failed.join(", ") })] : []),
+    ...(leftStopped.length ? [t("pause.leftStopped", { names: leftStopped.join(", ") })] : []),
+  ];
   emit(
     "notice",
     error.value
       ? { tone: "negative", text: t("pause.resumeFailed", { reason: t(error.value) }) }
-      : failed.length
-        ? { tone: "negative", text: `${t("pause.resumed")} ${t("pause.notStarted", { names: failed.join(", ") })}` }
-        : { tone: "positive", text: t("pause.resumed") },
+      : { tone: stillStopped.length ? "negative" : "positive", text: [t("pause.resumed"), ...stillStopped].join(" ") },
   );
 }
 </script>
