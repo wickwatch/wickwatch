@@ -441,6 +441,7 @@
     "bannerOpen": "Die Pause dauert, bis sie fortgesetzt wird.",
     "resume": "Fortsetzen",
     "resumed": "wickwatch läuft wieder; die gestoppten Bots starten.",
+    "notStarted": "Nicht gestartet, bleiben gestoppt: {names}.",
     "resumeFailed": "Fortsetzen fehlgeschlagen: {reason}"
   },
   "notice": {

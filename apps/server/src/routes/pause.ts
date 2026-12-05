@@ -32,7 +32,7 @@ export const pauseRoutes: FastifyPluginAsyncTypebox<{ pause: GlobalPauseService 
         tags: ["system"],
         summary: "Pause wickwatch: stop all bots and stop asking the broker",
         description:
-          "Destructive: stops every instance that runs or is meant to run; positions stay open. `confirm` must be " +
+          "Destructive: stops every instance that runs; positions stay open. `confirm` must be " +
           '"pause". The emergency stop still works; positions are not listed meanwhile. With `until` it ends by itself.',
         body: Type.Object({ confirm: Type.Literal("pause"), until: Type.Optional(IsoTime) }),
         response: {
@@ -68,12 +68,19 @@ export const pauseRoutes: FastifyPluginAsyncTypebox<{ pause: GlobalPauseService 
       schema: {
         tags: ["system"],
         summary: "Resume wickwatch: start the bots the pause stopped",
-        response: { 204: Type.Null(), 403: ErrorBody },
+        response: {
+          200: Type.Object({
+            failed: Type.Array(Type.String(), {
+              description: "Bots without a managed row it could not start: they stay stopped.",
+            }),
+          }),
+          403: ErrorBody,
+        },
       },
     },
-    async (request, reply) => {
-      await pause.resume(actor(request));
-      return reply.code(204).send(null);
+    async (request) => {
+      const result = await pause.resume(actor(request));
+      return { failed: result?.failed ?? [] };
     },
   );
 };

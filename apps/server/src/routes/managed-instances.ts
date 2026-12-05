@@ -556,9 +556,12 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         // Settings alone change nothing about whether it is meant to run: a crashed one was not stopped by the user.
         if (!options.onlySettings && (started || !paused)) {
           await endPause(db, name);
-          // The start's change notice read the pause before it ended: the account's quiet time ends now, not at the next check.
-          await app.pause.refresh({ runtime: false });
           await setShouldRun(db, name, isUp(runtime.status), true);
+          // The start's change notice read the pause before it ended: the account's quiet time ends now, not at the next
+          // check. The deploy is done either way; a failure here only waits for that check.
+          await app.pause.refresh({ runtime: false }).catch((error: unknown) => {
+            app.log.warn({ err: error }, "Global pause check failed");
+          });
         }
         return { runtime, started, image: launched.image };
       },

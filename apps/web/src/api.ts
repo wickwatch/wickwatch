@@ -357,7 +357,7 @@ export const api = {
       confirm: "pause",
       ...(until ? { until } : {}),
     }),
-  resume: () => send<undefined>("DELETE", "pause"),
+  resume: () => send<{ failed: string[] }>("DELETE", "pause"),
 };
 
 const ADAPTER_CODES = ["auth_failed", "not_found", "unsupported", "invalid_input", "timeout", "unavailable", "paused"];

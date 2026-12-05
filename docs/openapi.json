@@ -1955,7 +1955,7 @@
         "tags": [
           "system"
         ],
-        "description": "Destructive: stops every instance that runs or is meant to run; positions stay open. `confirm` must be \"pause\". The emergency stop still works; positions are not listed meanwhile. With `until` it ends by itself.",
+        "description": "Destructive: stops every instance that runs; positions stay open. `confirm` must be \"pause\". The emergency stop still works; positions are not listed meanwhile. With `until` it ends by itself.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2142,8 +2142,27 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Default Response"
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "failed"
+                  ],
+                  "properties": {
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Bots without a managed row it could not start: they stay stopped."
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "Default Response",

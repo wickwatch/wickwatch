@@ -441,6 +441,7 @@
     "bannerOpen": "It lasts until it is resumed.",
     "resume": "Resume",
     "resumed": "wickwatch resumed; the stopped bots are starting.",
+    "notStarted": "Could not start, still stopped: {names}.",
     "resumeFailed": "Resuming failed: {reason}"
   },
   "notice": {
