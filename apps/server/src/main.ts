@@ -154,7 +154,10 @@ try {
     log: app.log,
     paused,
     // The quiet accounts follow the schedules' pauses right away, not only at the pause service's own check.
-    checked: () => app.pause.refresh(),
+    checked: () =>
+      app.pause.refresh().catch((error: unknown) => {
+        app.log.warn({ err: error }, "Global pause check failed");
+      }),
   });
   // Resuming hands the held instances to the scheduler, which starts them unless their schedule pauses them now.
   app.pause.onResume = () => scheduler.check();

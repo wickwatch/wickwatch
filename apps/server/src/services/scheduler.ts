@@ -19,6 +19,7 @@ const INTERVAL_MS = 30_000;
 export class Scheduler {
   private timer: ReturnType<typeof setInterval> | undefined;
   private running = false;
+  private again = false;
   private readonly now: () => Date;
 
   constructor(
@@ -47,14 +48,25 @@ export class Scheduler {
     clearInterval(this.timer);
   }
 
+  /** A check asked for while one runs (e.g. by a resume) runs right after it: the running one read the rows before. */
   async check(): Promise<void> {
-    if (this.running || this.options.paused?.()) return;
+    if (this.options.paused?.()) return;
+    if (this.running) {
+      this.again = true;
+      return;
+    }
     this.running = true;
     try {
-      await this.checkOnce();
-      await this.options.checked?.();
-    } catch (error) {
-      this.options.log.warn({ err: error }, "Schedule check failed");
+      do {
+        this.again = false;
+        try {
+          await this.checkOnce();
+          await this.options.checked?.();
+        } catch (error) {
+          this.options.log.warn({ err: error }, "Schedule check failed");
+        }
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- set by a check() during the await
+      } while (this.again && !this.options.paused?.());
     } finally {
       this.running = false;
     }

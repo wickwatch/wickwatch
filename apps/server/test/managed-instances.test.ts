@@ -230,6 +230,24 @@ describe("managed instances", () => {
     expect(await auditDetails("instance.delete")).toEqual([{ ok: true, versions: 2, containerRemoved: true }]);
   });
 
+  it("ends the account's quiet time when a deploy starts the instance its schedule held", async () => {
+    // Only x1 on the runtime: the demo's other bots would keep the account busy.
+    const { runtime } = t.adapters;
+    const list = runtime.list.bind(runtime);
+    vi.spyOn(runtime, "list").mockImplementation(async () => (await list()).filter((i) => i.ref === "x1"));
+    await create("x1");
+    await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1" });
+    await t.db
+      .updateTable("instances")
+      .set({ paused_until: "2099-01-01T00:00:00.000Z" })
+      .where("account_id", "=", accountId)
+      .execute();
+    await t.app.pause.refresh();
+    expect(t.app.pause.holds("1111111")).toBe(true);
+    await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1", start: true });
+    expect(t.app.pause.holds("1111111")).toBe(false);
+  });
+
   it("audit-logs a failed deploy", async () => {
     await create("x1");
     vi.spyOn(t.adapters.runtime, "create").mockRejectedValue(new AdapterError("unavailable", "proxy down"));

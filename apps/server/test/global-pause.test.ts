@@ -21,18 +21,23 @@ let accountNumber: string;
 /** Labels by ref, e.g. of a bot wickwatch does not manage. */
 let labels: Record<string, Record<string, string>>;
 let failStop: Set<string>;
+let failStart: Set<string>;
+let failList: boolean;
 let onLogs: () => void;
 
 const runtime = {
-  list: async () =>
-    Object.entries(status).map(([ref, s]) => ({
+  list: async () => {
+    if (failList) throw new Error("docker unreachable");
+    return Object.entries(status).map(([ref, s]) => ({
       ref,
       labels: labels[ref] ?? {},
       status: s,
       restartCount: 0,
       exitCode: 0,
-    })),
+    }));
+  },
   start: async (ref: string) => {
+    if (failStart.has(ref)) throw new Error("docker unreachable");
     calls.push(`start ${ref}`);
     status[ref] = "running";
   },
@@ -83,6 +88,8 @@ beforeEach(async () => {
   calls = [];
   labels = {};
   failStop = new Set();
+  failStart = new Set();
+  failList = false;
   onLogs = () => undefined;
   now = new Date("2026-12-05T08:00:00Z");
 });
@@ -237,6 +244,53 @@ describe("global pause", () => {
     await t.db.updateTable("instances").set({ paused_until: null }).where("name", "=", "bot-c").execute();
     await pause.tick();
     expect(pause.holds(accountNumber)).toBe(false);
+  });
+
+  it("starts when the runtime cannot be reached yet, reading the quiet accounts from the database", async () => {
+    await t.db.updateTable("instances").set({ paused_until: "2026-12-06T22:00:00.000Z" }).execute();
+    failList = true;
+    const pause = service();
+    await pause.load();
+    expect(pause.holds(accountNumber)).toBe(true);
+  });
+
+  it("reports a resume as done once the pause ended, and audits the bots it could not start", async () => {
+    status["loose-bot"] = "running";
+    labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const pause = service();
+    await pause.pause({}, { userId: undefined });
+    failStart.add("loose-bot");
+    failList = true;
+    await expect(pause.resume({ userId: undefined })).resolves.toBeUndefined();
+    expect(pause.active()).toBe(false);
+    const entry = await t.db
+      .selectFrom("audit_log")
+      .select("details")
+      .where("action", "=", "system.resume")
+      .executeTakeFirstOrThrow();
+    expect(JSON.parse(entry.details ?? "{}")).toMatchObject({ ok: false, failed: ["loose-bot"] });
+  });
+
+  it("runs a check asked for during a running one right after it, so a resume starts the held bots", async () => {
+    let release: () => void = () => undefined;
+    let block = true;
+    const scheduler = new Scheduler({
+      db: t.db,
+      runtime,
+      news: new NewsCalendar({ db: t.db, log: t.app.log, url: undefined }),
+      log: t.app.log,
+      now: () => now,
+      checked: () => (block ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve()),
+    });
+    const first = scheduler.check();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The pause ended while the first check ran (as resuming marks it): the second check must see it.
+    await t.db.updateTable("instances").set({ paused_until: now.toISOString() }).where("name", "=", "bot-b").execute();
+    block = false;
+    await scheduler.check();
+    release();
+    await first;
+    expect(calls).toEqual(["start bot-b"]);
   });
 });
 

@@ -82,7 +82,13 @@ export class GlobalPauseService {
     const parsed = stored === undefined ? undefined : (JSON.parse(stored) as Stored);
     this.state = parsed?.pause;
     this.unmanaged = parsed?.unmanaged ?? [];
-    await this.refresh();
+    try {
+      await this.refresh();
+    } catch (error) {
+      // Docker may answer later than wickwatch starts: the running bots are read at the next check.
+      this.options.log.warn({ err: error }, "Global pause check failed");
+      await this.refresh({ runtime: false });
+    }
   }
 
   start(): void {
@@ -234,26 +240,38 @@ export class GlobalPauseService {
     await auditOutcome(
       db,
       { action: "system.resume", ...actor },
-      () =>
-        db.transaction().execute(async (trx) => {
+      async () => {
+        await db.transaction().execute(async (trx) => {
           await trx
             .updateTable("instances")
             .set({ held_by_pause: 0, paused_until: this.now().toISOString(), pause_reasons: null })
             .where("held_by_pause", "=", 1)
             .execute();
           await deleteSetting(trx, KEY);
-        }),
-      () => ({ since: state.since, ...(automatic ? { automatic } : {}), ...(unmanaged.length ? { unmanaged } : {}) }),
+        });
+        this.state = undefined;
+        this.unmanaged = [];
+        this.options.onChange?.();
+        const starts = await Promise.allSettled(unmanaged.map((ref) => runtime.start(ref)));
+        const failed = unmanaged.filter((_, n) => starts[n]?.status === "rejected");
+        for (const name of failed) log.warn({ instance: name }, "Resume: starting the instance failed");
+        return failed;
+      },
+      (failed) => ({
+        ok: failed.length === 0,
+        since: state.since,
+        ...(automatic ? { automatic } : {}),
+        ...(unmanaged.length ? { unmanaged } : {}),
+        ...(failed.length ? { failed } : {}),
+      }),
     );
-    this.state = undefined;
-    this.unmanaged = [];
-    this.options.onChange?.();
-    const starts = await Promise.allSettled(unmanaged.map((ref) => runtime.start(ref)));
-    starts.forEach((start, n) => {
-      if (start.status === "rejected") log.warn({ instance: unmanaged[n] }, "Resume: starting the instance failed");
-    });
-    await this.onResume?.();
-    await this.refresh();
+    // The pause has ended: what fails from here is logged, not reported as a failed resume.
+    try {
+      await this.onResume?.();
+      await this.refresh();
+    } catch (error) {
+      log.warn({ err: error }, "Global pause check failed");
+    }
   }
 }
 
