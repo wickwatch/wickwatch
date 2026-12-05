@@ -503,8 +503,9 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
         db,
         { action: "account.emergency_stop", target: number, ...actor(request) },
         async () => {
-          // First, so resume does not start the account's bots without a managed row that the global pause stopped.
-          await app.pause.release({ account: account.number });
+          // First (in memory, without waiting), so resume does not start the account's bots without a managed row that
+          // the global pause stopped.
+          app.pause.release({ account: account.number });
           return stopAccount(db, account, { runtime: adapters.runtime, broker: adapters.broker, labelPrefix });
         },
         (report) => report,

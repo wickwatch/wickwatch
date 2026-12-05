@@ -1,11 +1,12 @@
 import {
   AdapterError,
-  isActiveInstance,
   readLabels,
   type BrokerAdapter,
   type GlobalPause,
   type RuntimeAdapter,
+  type RuntimeInstance,
 } from "@wickwatch/core";
+import { isUp } from "@wickwatch/core/rules";
 import type { FastifyBaseLogger } from "fastify";
 import type { Db } from "../db";
 import { auditOutcome, type AuditEntry } from "./audit";
@@ -28,10 +29,38 @@ const READS = new Set([
 
 type Actor = Pick<AuditEntry, "userId" | "token">;
 
+/**
+ * A container that may be trading: up, in an unknown state, or running but unhealthy (`error` without an exit code).
+ * One that crashed and exited (`error` with an exit code, dead) does not count: it neither trades nor logs in.
+ */
+const mayTrade = (i: RuntimeInstance): boolean =>
+  isUp(i.status) || i.status === "unknown" || (i.status === "error" && i.exitCode === undefined);
+
+/** Whether the shape read back from `settings` is a stored pause; an entry of `unmanaged` may be a bare ref. */
+function readStored(value: unknown): Stored | undefined {
+  const v = value as { pause?: { since?: unknown }; unmanaged?: unknown } | null;
+  if (typeof v?.pause?.since !== "string") return undefined;
+  const unmanaged = (Array.isArray(v.unmanaged) ? (v.unmanaged as unknown[]) : []).flatMap((u): Unmanaged[] => {
+    if (typeof u === "string") return [{ ref: u }];
+    const entry = u as Partial<Unmanaged> | null;
+    if (typeof entry?.ref !== "string") return [];
+    return [
+      {
+        ref: entry.ref,
+        ...(typeof entry.account === "string" ? { account: entry.account } : {}),
+        ...(entry.resume === false ? { resume: false as const } : {}),
+      },
+    ];
+  });
+  return { pause: v.pause as GlobalPause, unmanaged };
+}
+
 /** A running bot without a managed row that the pause stopped, with its account (from its labels). */
 interface Unmanaged {
   ref: string;
   account?: string;
+  /** False for one that was not up (running unhealthy, unknown): stopped, but not started again on resume. */
+  resume?: false;
 }
 
 /** What is kept in `settings` while paused. */
@@ -59,8 +88,8 @@ export interface GlobalPauseOptions {
  * of the cTrader CLI is a login once its session closed, and brokers send a mail per login: a weekend or the broker's
  * maintenance otherwise brought a stream of them.
  *
- * - The global pause stops every instance that runs (anything not stopped; marked `held_by_pause`, unless its
- *   schedule's pause already holds it), and running bots wickwatch does not manage (kept in the stored pause, started
+ * - The global pause stops every instance that may trade (see `mayTrade`) and holds those that are up (marked
+ *   `held_by_pause`, unless its schedule's pause already holds it), and running bots wickwatch does not manage (kept in the stored pause, started
  *   again directly unless the user started or stopped them or emergency-stopped their account meanwhile), and holds
  *   back the broker's read queries for all accounts. One meant to run but down is left to the instance keeper. The scheduler and the instance keeper rest meanwhile. Resuming, by hand or
  *   at `until`, hands the held instances to the scheduler as a pause that just ended: it starts them, unless their
@@ -93,12 +122,19 @@ export class GlobalPauseService {
   async load(): Promise<void> {
     const stored = await readSetting(this.options.db, KEY);
     let parsed: Stored | undefined;
-    try {
-      parsed = stored === undefined ? undefined : (JSON.parse(stored) as Stored);
-    } catch (error) {
-      // Damaged by hand or by a partial restore: paused it stays (the safe side), without bots to start on resume.
-      this.options.log.error({ err: error }, "Global pause: the stored pause cannot be read; paused until resumed");
-      parsed = { pause: { since: this.now().toISOString() }, unmanaged: [] };
+    if (stored !== undefined) {
+      try {
+        parsed = readStored(JSON.parse(stored));
+      } catch {
+        parsed = undefined;
+      }
+      if (!parsed) {
+        // Damaged by hand or by a partial restore: paused it stays (the safe side), without bots to start on resume,
+        // and saved so, so the time it shows stays the same over restarts.
+        this.options.log.error("Global pause: the stored pause cannot be read; paused until resumed");
+        parsed = { pause: { since: this.now().toISOString() }, unmanaged: [] };
+        await writeSetting(this.options.db, KEY, JSON.stringify(parsed), this.now());
+      }
     }
     this.state = parsed?.pause;
     this.unmanaged = parsed?.unmanaged ?? [];
@@ -133,13 +169,18 @@ export class GlobalPauseService {
    * Takes bots without a managed row off the list resume starts: one the user started or stopped by hand (`ref`), or
    * all of an account that was emergency-stopped (`account`). What the user did meanwhile wins over the pause.
    */
-  release(match: { ref: string } | { account: string }): Promise<void> {
-    return this.serially(async () => {
-      const kept = this.unmanaged.filter((u) => ("ref" in match ? u.ref !== match.ref : u.account !== match.account));
-      if (!this.state || kept.length === this.unmanaged.length) return;
-      const stored: Stored = { pause: this.state, unmanaged: kept };
+  release(match: { ref: string } | { account: string }): void {
+    const kept = this.unmanaged.filter((u) => ("ref" in match ? u.ref !== match.ref : u.account !== match.account));
+    if (!this.state || kept.length === this.unmanaged.length) return;
+    // In memory at once, so a resume that comes next leaves them; saved after what runs, without holding up the
+    // emergency stop or the user's action, which must not fail on this bookkeeping either.
+    this.unmanaged = kept;
+    this.serially(async () => {
+      if (!this.state) return;
+      const stored: Stored = { pause: this.state, unmanaged: this.unmanaged };
       await writeSetting(this.options.db, KEY, JSON.stringify(stored), this.now());
-      this.unmanaged = kept;
+    }).catch((error: unknown) => {
+      this.options.log.warn({ err: error }, "Global pause: saving the bots to start on resume failed");
     });
   }
 
@@ -203,7 +244,7 @@ export class GlobalPauseService {
       this.running = new Set(
         instances.flatMap((i) => {
           const account = readLabels(labelPrefix, i.labels).account;
-          return account !== undefined && isActiveInstance(i) ? [account] : [];
+          return account !== undefined && mayTrade(i) ? [account] : [];
         }),
       );
     }
@@ -237,20 +278,26 @@ export class GlobalPauseService {
           runtime.list(),
           db.selectFrom("instances").select(["name", "paused_until"]).execute(),
         ]);
-        // Anything not stopped may trade (also restarting or unknown), as for the emergency stop.
-        const running = new Set(instances.filter(isActiveInstance).map((i) => i.ref));
+        // Stopped: whatever may trade. Held for resume: only what is up. One meant to run but down (crashed, stopped
+        // itself) is the instance keeper's after the pause, by its rules; so is one running unhealthy, stopped here.
+        const trading = new Set(instances.filter(mayTrade).map((i) => i.ref));
+        const up = new Set(instances.filter((i) => isUp(i.status)).map((i) => i.ref));
         const managed = new Set(rows.map((r) => r.name));
-        // Only what runs: one meant to run but down (crashed, stopped itself) is the instance keeper's after the pause,
-        // by its rules. A schedule's pause keeps its own: the scheduler starts it when that ends, after this one.
-        const held = rows.filter((r) => running.has(r.name) && r.paused_until === null).map((r) => r.name);
-        // Running although its schedule's pause began (that stop failed): stopped too, the schedule's mark stays.
-        const scheduled = rows.filter((r) => running.has(r.name) && r.paused_until !== null).map((r) => r.name);
+        // A schedule's pause keeps its own: the scheduler starts it when that ends, after this one.
+        const held = rows.filter((r) => up.has(r.name) && r.paused_until === null).map((r) => r.name);
+        // Managed and trading although not held: running unhealthy, or its schedule's stop failed (that mark stays).
+        const alsoStopped = [...trading].filter((ref) => !held.includes(ref) && managed.has(ref));
         // Bots the runtime runs without a managed row (found by their labels): stopped too, started again on resume.
+        // Those not up are kept too, so their being stopped is no alert, but not started again.
         const unmanaged = instances
-          .filter((i) => running.has(i.ref) && !managed.has(i.ref))
+          .filter((i) => trading.has(i.ref) && !managed.has(i.ref))
           .map((i): Unmanaged => {
             const account = readLabels(labelPrefix, i.labels).account;
-            return { ref: i.ref, ...(account !== undefined ? { account } : {}) };
+            return {
+              ref: i.ref,
+              ...(account !== undefined ? { account } : {}),
+              ...(up.has(i.ref) ? {} : { resume: false as const }),
+            };
           });
         // First the flags and the stored pause, so neither the keeper nor an alert reacts to the stops.
         await db.transaction().execute(async (trx) => {
@@ -266,7 +313,7 @@ export class GlobalPauseService {
         this.state = state;
         this.unmanaged = unmanaged;
         this.options.onChange?.();
-        const toStop = [...held, ...scheduled, ...unmanaged.map((u) => u.ref)];
+        const toStop = [...held, ...alsoStopped, ...unmanaged.map((u) => u.ref)];
         const stops = await Promise.allSettled(toStop.map((name) => runtime.stop(name)));
         const failed = toStop.filter((_, n) => stops[n]?.status === "rejected");
         for (const name of failed) log.warn({ instance: name }, "Global pause: stopping the instance failed");
@@ -285,7 +332,7 @@ export class GlobalPauseService {
   private async resumeNow(state: GlobalPause, actor: Actor): Promise<{ failed: string[] }> {
     const { db, runtime, log } = this.options;
     const automatic = actor.userId === undefined && !actor.token;
-    const unmanaged = this.unmanaged.map((u) => u.ref);
+    const unmanaged = this.unmanaged.filter((u) => u.resume !== false).map((u) => u.ref);
     const failed = await auditOutcome(
       db,
       { action: "system.resume", ...actor },

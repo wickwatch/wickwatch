@@ -25,6 +25,8 @@ let failStop: Set<string>;
 let failStart: Set<string>;
 let failList: boolean;
 let onLogs: () => void;
+/** Exit codes by ref, for containers that exited; others report 0, or none while `error` (running unhealthy). */
+let exitCodes: Record<string, number>;
 
 const runtime = {
   list: async () => {
@@ -34,7 +36,7 @@ const runtime = {
       labels: labels[ref] ?? {},
       status: s,
       restartCount: 0,
-      exitCode: 0,
+      ...(exitCodes[ref] !== undefined ? { exitCode: exitCodes[ref] } : s === "error" ? {} : { exitCode: 0 }),
     }));
   },
   start: async (ref: string) => {
@@ -92,6 +94,7 @@ beforeEach(async () => {
   failStart = new Set();
   failList = false;
   onLogs = () => undefined;
+  exitCodes = {};
   now = new Date("2026-12-05T08:00:00Z");
 });
 afterEach(async () => {
@@ -157,21 +160,40 @@ describe("global pause", () => {
     expect(pause.holds(accountNumber)).toBe(false);
   });
 
-  it("also stops what may still trade: restarting, unknown, or running although its schedule's stop failed", async () => {
-    status = { "bot-a": "restarting", "bot-b": "unknown", "bot-c": "running" };
+  it("stops what may still trade, holds only what is up, and leaves crashed bots alone", async () => {
+    status = { "bot-a": "restarting", "bot-b": "unknown", "bot-c": "running", "loose-sick": "error" };
+    status["loose-crashed"] = "error";
+    exitCodes["loose-crashed"] = 1;
+    labels["loose-sick"] = buildLabels("wickwatch", { account: accountNumber });
+    labels["loose-crashed"] = buildLabels("wickwatch", { account: accountNumber });
     // bot-c's schedule pause began, but its stop failed: it keeps the schedule's mark and is not held.
     await t.db
       .updateTable("instances")
       .set({ paused_until: "2026-12-06T22:00:00.000Z" })
       .where("name", "=", "bot-c")
       .execute();
-    const result = await service().pause({}, { userId: undefined });
-    expect(result).toMatchObject({ stopped: ["bot-a", "bot-b", "bot-c"], failed: [] });
+    const pause = service();
+    const result = await pause.pause({}, { userId: undefined });
+    // The crashed container (exited 1) neither trades nor logs in: not stopped, not started on resume.
+    expect(result).toMatchObject({ stopped: ["bot-a", "bot-b", "bot-c", "loose-sick"], failed: [] });
     expect(await rows()).toMatchObject([
       { name: "bot-a", held_by_pause: 1 },
-      { name: "bot-b", held_by_pause: 1 },
+      { name: "bot-b", held_by_pause: 0 },
       { name: "bot-c", held_by_pause: 0, paused_until: "2026-12-06T22:00:00.000Z" },
     ]);
+    calls = [];
+    await pause.resume({ userId: undefined });
+    expect(calls.filter((c) => c.includes("loose"))).toEqual([]);
+  });
+
+  it("keeps an account quiet although a crashed container of it is left over", async () => {
+    await t.db.updateTable("instances").set({ paused_until: "2026-12-06T22:00:00.000Z" }).execute();
+    status = { "bot-a": "stopped", "bot-b": "stopped", "bot-c": "stopped", "old-bot": "error" };
+    exitCodes["old-bot"] = 1;
+    labels["old-bot"] = buildLabels("wickwatch", { account: accountNumber });
+    const pause = service();
+    await pause.refresh();
+    expect(pause.holds(accountNumber)).toBe(true);
   });
 
   it("leaves bots without a managed row stopped that were released meanwhile, also after a restart", async () => {
@@ -187,8 +209,10 @@ describe("global pause", () => {
     const pause = service();
     await pause.load();
     // Started or stopped by hand, or its account emergency-stopped: the user's decision stands.
-    await pause.release({ ref: "loose-other" });
-    await pause.release({ account: accountNumber });
+    pause.release({ ref: "loose-other" });
+    pause.release({ account: accountNumber });
+    // Saved after what runs in the pause's queue: a second pause request waits for it (and finds it paused).
+    expect(await pause.pause({}, { userId: undefined })).toBeUndefined();
     calls = [];
     const restarted = service();
     await restarted.load();
@@ -196,11 +220,27 @@ describe("global pause", () => {
     expect(calls.filter((c) => c.includes("loose"))).toEqual([]);
   });
 
-  it("stays paused when the stored pause cannot be read, instead of failing to start", async () => {
-    await writeSetting(t.db, "global_pause", "{not json", now);
+  it("stays paused when the stored pause cannot be read, instead of failing to start, and keeps its time", async () => {
+    for (const damaged of ["{not json", "null", "{}"]) {
+      await writeSetting(t.db, "global_pause", damaged, now);
+      const pause = service();
+      await pause.load();
+      expect(pause.current()).toEqual({ since: now.toISOString() });
+      now = new Date(now.getTime() + 60_000);
+      const restarted = service();
+      await restarted.load();
+      expect(restarted.current()).toEqual(pause.current());
+    }
+  });
+
+  it("reads bots stored as bare refs by an earlier build", async () => {
+    status["loose-bot"] = "stopped";
+    const stored = { pause: { since: now.toISOString() }, unmanaged: ["loose-bot"] };
+    await writeSetting(t.db, "global_pause", JSON.stringify(stored), now);
     const pause = service();
     await pause.load();
-    expect(pause.active()).toBe(true);
+    expect(await pause.resume({ userId: undefined })).toEqual({ failed: [] });
+    expect(calls).toContain("start loose-bot");
   });
 
   it("names the instances it could not stop instead of counting them as stopped", async () => {

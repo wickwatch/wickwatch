@@ -223,7 +223,7 @@ export const instanceRoutes: FastifyPluginAsyncTypebox<InstanceRouteOptions> = a
         // ends a schedule's pause: started by hand it runs on, stopped by hand it stays stopped.
         await endPause(db, ref);
         // A bot without a managed row the global pause stopped: resume leaves it as the user left it.
-        await app.pause.release({ ref });
+        app.pause.release({ ref });
         if (action === "stop") await setShouldRun(db, ref, false, true);
         await adapters.runtime[action](ref);
         if (action !== "stop") await setShouldRun(db, ref, true);
