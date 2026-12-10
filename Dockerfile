@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # wickwatch dashboard: API server + built SPA in one image.
 # Exact Node.js version, so a rebuild cannot silently keep an old one; Dependabot raises it.
-FROM node:24.22.3-slim AS build
+FROM node:24.23.0-slim AS build
 WORKDIR /repo
 RUN corepack enable
 # Manifests first, so the dependency layer is cached until they change.
@@ -16,7 +16,7 @@ RUN pnpm --filter @wickwatch/web build \
  && pnpm --filter @wickwatch/server build \
  && pnpm --filter @wickwatch/server deploy --prod /out
 
-FROM node:24.22.3-slim
+FROM node:24.23.0-slim
 ARG VERSION=dev
 ENV NODE_ENV=production \
     WICKWATCH_VERSION=${VERSION} \
