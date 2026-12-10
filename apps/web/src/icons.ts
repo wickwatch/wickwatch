@@ -12,6 +12,7 @@ const path = (d: string): Shape => ({ tag: "path", d });
 export const ICONS = {
   play: [path("M7.5 4.5v15l11.5-7.5z")],
   stop: [{ tag: "rect", x: 6, y: 6, width: 12, height: 12, rx: 1.5 }],
+  pause: [path("M9 5.5v13M15 5.5v13")],
   restart: [path("M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9"), path("M19.5 4.5V9H15")],
   sun: [
     { tag: "circle", cx: 12, cy: 12, r: 4 },

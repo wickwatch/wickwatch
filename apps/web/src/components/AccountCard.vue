@@ -37,6 +37,9 @@ const { locale } = useI18n();
     <p v-if="account.asOf" class="muted card__note">
       {{ $t("account.asOf", { time: formatDateTime(locale, account.asOf, "time") }) }}
     </p>
+    <p v-if="account.pausedSince" class="muted card__note">
+      {{ $t("account.pausedSince", { time: formatDateTime(locale, account.pausedSince) }) }}
+    </p>
     <dl class="card__kpis">
       <div>
         <dt>{{ $t("account.balance") }}</dt>

@@ -75,12 +75,19 @@
       "attention": "Achtung",
       "stopped": "Bot gestoppt",
       "idle": "Keine Instanzen",
-      "error": "Nicht erreichbar"
+      "error": "Nicht erreichbar",
+      "paused": "Pausiert"
     },
     "pendingOrders": "Pending Orders",
     "open": "Offene Positionen: {positions} · Pending Orders: {orders}",
     "page": "Konto {name}",
-    "asOf": "Stand {time}: der Broker hat noch nicht geantwortet."
+    "asOf": "Stand {time}: der Broker hat noch nicht geantwortet.",
+    "pause": "Konto pausieren",
+    "resume": "Konto fortsetzen",
+    "pausedSince": "Pausiert seit {time}",
+    "pausedHint": "Pausiert seit {time}: wickwatch fragt den Broker zu diesem Konto nicht ab und meldet sich deshalb auch nicht an. Balance und Equity sind von diesem Zeitpunkt. Die Pause endet, wenn du das Konto fortsetzt oder ein Bot darauf läuft.",
+    "pausedDone": "Konto pausiert: wickwatch fragt den Broker dazu nicht mehr ab.",
+    "resumedDone": "Konto fortgesetzt: wickwatch fragt den Broker wieder ab."
   },
   "profile": {
     "title": "Profil",
@@ -305,7 +312,9 @@
       "image_unsupported": "Diese Plattform läuft nicht auf einem Image.",
       "update_running": "Eine Aktualisierung aller Instanzen läuft bereits.",
       "not_found": "Nicht gefunden.",
-      "already_paused": "wickwatch ist bereits pausiert."
+      "already_paused": "wickwatch ist bereits pausiert.",
+      "bot_running": "Auf diesem Konto läuft ein Bot; stoppe ihn zuerst.",
+      "positions_open": "Das Konto hat offene Positionen oder Pending Orders; schließe sie zuerst."
     }
   },
   "parameterIssue": {
@@ -1059,7 +1068,9 @@
       "instance_update_algo": "Instanzen auf eine Algo-Version umgestellt und ausgerollt",
       "algo_update": "Algo-Version anders zugeordnet",
       "system_pause": "wickwatch pausiert",
-      "system_resume": "wickwatch fortgesetzt"
+      "system_resume": "wickwatch fortgesetzt",
+      "account_pause": "Konto pausiert",
+      "account_resume": "Konto fortgesetzt"
     },
     "groups": {
       "account": "Konten",

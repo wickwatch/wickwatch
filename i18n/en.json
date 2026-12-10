@@ -75,12 +75,19 @@
       "attention": "Attention",
       "stopped": "Bot stopped",
       "idle": "No instances",
-      "error": "Not reachable"
+      "error": "Not reachable",
+      "paused": "Paused"
     },
     "pendingOrders": "Pending orders",
     "open": "Open positions: {positions} · Pending orders: {orders}",
     "page": "Account {name}",
-    "asOf": "As of {time}: the broker has not answered yet."
+    "asOf": "As of {time}: the broker has not answered yet.",
+    "pause": "Pause account",
+    "resume": "Resume account",
+    "pausedSince": "Paused since {time}",
+    "pausedHint": "Paused since {time}: wickwatch does not ask the broker about this account, so it does not log in either. Balance and equity are from then. The pause ends when you resume the account or a bot runs on it.",
+    "pausedDone": "Account paused: wickwatch no longer asks the broker about it.",
+    "resumedDone": "Account resumed: wickwatch asks the broker again."
   },
   "profile": {
     "title": "Profile",
@@ -305,7 +312,9 @@
       "image_unsupported": "This platform does not run on an image.",
       "update_running": "An update of all instances is already running.",
       "not_found": "Not found.",
-      "already_paused": "wickwatch is already paused."
+      "already_paused": "wickwatch is already paused.",
+      "bot_running": "A bot runs on this account; stop it first.",
+      "positions_open": "The account has open positions or pending orders; close them first."
     }
   },
   "parameterIssue": {
@@ -1059,7 +1068,9 @@
       "instance_update_algo": "Instances moved to an algo version and deployed",
       "algo_update": "Algo version filed under another name or version",
       "system_pause": "wickwatch paused",
-      "system_resume": "wickwatch resumed"
+      "system_resume": "wickwatch resumed",
+      "account_pause": "Account paused",
+      "account_resume": "Account resumed"
     },
     "groups": {
       "account": "Accounts",

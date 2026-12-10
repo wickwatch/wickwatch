@@ -38,6 +38,8 @@ export interface AccountSnapshot {
   guardTripped?: { at: string; rule: string };
   /** When `data` or `error` was asked, if well before the overview's time: the broker had not answered in time. */
   asOf?: string;
+  /** Set while the user paused the account; `data` then holds the stats from when it was paused. */
+  pausedSince?: string;
 }
 
 export interface OverviewInput {
@@ -180,6 +182,7 @@ function overviewWith(input: OverviewInput, attributor: Attributor): Overview {
       ...(account.currency ? { currency: account.currency } : {}),
       ...(account.error ? { error: account.error } : {}),
       ...(account.asOf ? { asOf: account.asOf } : {}),
+      ...(account.pausedSince ? { pausedSince: account.pausedSince } : {}),
       ...(account.challenge ? { challenge: account.challenge } : {}),
       ...(data
         ? {
@@ -253,6 +256,7 @@ function attributed<T extends object>(
 
 function accountState(account: AccountSnapshot, total: number, running: number): AccountSummary["state"] {
   if (accountFailed(account)) return "error";
+  if (account.pausedSince) return "paused";
   if (total === 0) return "idle";
   if (running === total) return "running";
   return running === 0 ? "stopped" : "attention";

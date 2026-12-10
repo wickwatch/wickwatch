@@ -113,6 +113,8 @@ export interface OverviewLoaderOptions {
   pause?: () => GlobalPause | undefined;
   /** Runtime refs of bots without a managed row that the global pause stopped: stopped on purpose, no alert. */
   stoppedByPause?: () => readonly string[];
+  /** Whether the broker may not be asked about the account (global pause, account paused); see GlobalPauseService. */
+  holds?: (account: string) => boolean;
 }
 
 /** What runtime and broker answered in one load, as of `time`. */
@@ -129,7 +131,15 @@ interface RecentLoad {
 }
 
 type BrokerAnswer =
-  { stats: AccountStats; positions: Position[]; deals: Deal[]; pendingOrders?: PendingOrder[] } | AdapterErrorCode;
+  | {
+      stats: AccountStats;
+      positions: Position[];
+      deals: Deal[];
+      pendingOrders?: PendingOrder[];
+      /** Set for an account the user paused: the stats are those from then, without asking the broker. */
+      pausedSince?: string;
+    }
+  | AdapterErrorCode;
 
 /** A broker query of an account, asked at `time`: running (a promise) or done. */
 interface Asked<A> {
@@ -370,6 +380,12 @@ export class OverviewLoader {
     now: Date,
   ): Promise<BrokerAnswer> {
     const { broker } = this.options.adapters;
+    // Paused, it has no position or order (pausing needs none, and a bot running on it ends the pause).
+    if (entry.paused && this.options.holds?.(entry.number)) {
+      const { since, stats } = entry.paused;
+      const orders = broker.capabilities().pendingOrders ? { pendingOrders: [] } : {};
+      return { stats, positions: [], deals: [], ...orders, pausedSince: since };
+    }
     try {
       const c = await entry.credentials();
       // Broker name and currency come from the database: asking the broker for them on every poll is expensive.
@@ -410,7 +426,7 @@ async function snapshot(
   };
   const asOf = standIn ? { asOf: standIn.asOf.toISOString() } : {};
   if (typeof answer === "string") return { ...base, error: answer, ...asOf };
-  const { stats, positions, deals, pendingOrders } = answer;
+  const { stats, positions, deals, pendingOrders, pausedSince } = answer;
   const dayStart = utcDayStart(now).getTime();
   const dealsToday = deals.filter((d) => Date.parse(d.time) >= dayStart);
   const challenge = profile
@@ -428,6 +444,7 @@ async function snapshot(
     currency: entry.currency,
     data: { stats, positions, dealsToday, ...(pendingOrders ? { pendingOrders } : {}) },
     ...asOf,
+    ...(pausedSince ? { pausedSince } : {}),
     ...(challenge ? { challenge } : {}),
   };
 }

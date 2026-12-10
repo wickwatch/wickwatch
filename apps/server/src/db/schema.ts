@@ -38,6 +38,10 @@ export interface AccountsTable {
   credential_id: number | null;
   /** IANA time zone for daily resets and display, e.g. Europe/Berlin. */
   timezone: string | null;
+  /** Set while the user paused the account: wickwatch does not ask the broker about it. */
+  paused_since: string | null;
+  /** Its stats (JSON `AccountStats`) when paused, shown meanwhile. */
+  paused_stats: string | null;
   created_at: string;
   updated_at: string;
 }

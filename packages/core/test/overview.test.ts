@@ -84,6 +84,32 @@ describe("buildOverview", () => {
     expect(overview.accounts[0]).toMatchObject({ balance: 1000, equity: 1050, instances: { total: 2, running: 1 } });
   });
 
+  it("shows an account the user paused as paused, with its figures from then", () => {
+    const paused = buildOverview({
+      time,
+      labelPrefix: "ww",
+      instances: [instance("gamma", "222", "stopped")],
+      lastLogs: new Map(),
+      accounts: [
+        {
+          number: "222",
+          displayName: "Second",
+          pausedSince: "2026-09-24T08:00:00.000Z",
+          data: {
+            stats: { balance: 900, equity: 900, time: "2026-09-24T08:00:00.000Z" },
+            positions: [],
+            dealsToday: [],
+          },
+        },
+      ],
+    });
+    expect(paused.accounts[0]).toMatchObject({
+      state: "paused",
+      pausedSince: "2026-09-24T08:00:00.000Z",
+      balance: 900,
+    });
+  });
+
   it("leaves positions and day P&L out where the broker gave no answer: unknown, not none", () => {
     expect(overview.accounts.map((a) => a.openPositions)).toEqual([1, undefined, undefined]);
     const gamma = overview.instances.find((i) => i.name === "gamma");

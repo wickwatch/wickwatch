@@ -17,6 +17,7 @@ import type { Db } from "../db";
 import { actor, requireAdmin, requireConfirmation } from "../plugins/auth";
 import { ErrorBody } from "../plugins/errors";
 import type { Cipher } from "../security/cipher";
+import type { AccountPause } from "../services/account-pause";
 import { accountReferences } from "../services/parameter-checks";
 import { audit, auditOutcome } from "../services/audit";
 import { stopAccount } from "../services/instance-keeper";
@@ -43,11 +44,12 @@ export interface AccountRouteOptions {
   positionHistory: PositionHistory;
   /** Missing when the broker adapter has no candles. */
   charts: { broker: ChartBroker; candles: CandleCache } | undefined;
+  accountPause: AccountPause;
 }
 
 export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = async (
   app,
-  { adapters, accounts, db, cipher, labelPrefix, symbols, positionHistory, charts },
+  { adapters, accounts, db, cipher, labelPrefix, symbols, positionHistory, charts, accountPause },
 ) => {
   /** Accounts of the active broker adapter; rows of another adapter (e.g. demo) are not usable. */
   async function loadAccounts(id?: number): Promise<Account[]> {
@@ -469,6 +471,55 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
         .where("position_id", "=", positionId)
         .execute();
       await audit(db, { action: "attribution.clear", target: `${number}/${positionId}`, ...actor(request) });
+      return reply.code(204).send(null);
+    },
+  );
+
+  app.post(
+    "/accounts/:number/pause",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        tags: ["accounts"],
+        summary: "Pause the account: stop asking the broker about it",
+        description:
+          "Only for an account without a running bot and without open positions or pending orders (409 `bot_running`, " +
+          "`positions_open`). Its balance and equity from now are shown meanwhile. Ends when resumed or when a bot " +
+          "runs on the account.",
+        params: Type.Object({ number: Type.String({ minLength: 1 }) }),
+        response: {
+          200: Type.Object({ since: IsoTime }),
+          403: ErrorBody,
+          404: ErrorBody,
+          409: ErrorBody,
+          502: ErrorBody,
+          503: ErrorBody,
+        },
+      },
+    },
+    async (request, reply) => {
+      const account = await findAccount(accounts, request.params.number);
+      if (!account) return reply.code(404).send({ error: "not_found" });
+      const result = await accountPause.pause(account, actor(request));
+      return "refused" in result ? reply.code(409).send({ error: result.refused }) : result;
+    },
+  );
+
+  app.delete(
+    "/accounts/:number/pause",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        tags: ["accounts"],
+        summary: "End the account's pause: wickwatch asks the broker again",
+        params: Type.Object({ number: Type.String({ minLength: 1 }) }),
+        response: { 204: Type.Null(), 403: ErrorBody, 404: ErrorBody },
+      },
+    },
+    async (request, reply) => {
+      const account = await findAccount(accounts, request.params.number);
+      if (!account) return reply.code(404).send({ error: "not_found" });
+      await accountPause.resume(account, actor(request));
       return reply.code(204).send(null);
     },
   );
