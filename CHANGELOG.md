@@ -4,6 +4,8 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.13.1 – 2026-12-10
+
 ### Fixed
 - A paused account showed today's result (and the challenge's daily loss) as 0, leaving out the trades closed earlier that day. Pausing now keeps them with the balance; an account paused with 0.13.0 shows them after it is resumed and paused again.
 
