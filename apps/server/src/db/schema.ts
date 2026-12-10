@@ -40,7 +40,7 @@ export interface AccountsTable {
   timezone: string | null;
   /** Set while the user paused the account: wickwatch does not ask the broker about it. */
   paused_since: string | null;
-  /** Its stats (JSON `AccountStats`) when paused, shown meanwhile. */
+  /** JSON `{ stats, deals }`: its stats when paused and the deals of the days still running then, shown meanwhile. */
   paused_stats: string | null;
   created_at: string;
   updated_at: string;

@@ -1,4 +1,10 @@
 import { readLabels, type BrokerAdapter, type RuntimeAdapter } from "@wickwatch/core";
+
+/**
+ * How far back the deals kept at pausing reach: every trading day that may still be running then starts within it
+ * (the UTC day, or a firm's own day in any time zone). Later days filter them out.
+ */
+const DEALS_BACK_MS = 2 * 24 * 60 * 60 * 1000;
 import type { AccountEntry } from "../accounts";
 import type { Db } from "../db";
 import { auditOutcome, type AuditEntry } from "./audit";
@@ -25,8 +31,8 @@ export interface AccountPauseOptions {
  * With the cTrader CLI every query after the session closed is a login, and the broker sends a mail for each.
  *
  * Only an account without a running bot and without open positions or pending orders can be paused: nothing watches it
- * meanwhile. Its balance and equity from then are kept and shown, so its challenge (inactivity, too) is still
- * evaluated. A bot that runs on it ends the pause by itself (see `GlobalPauseService`).
+ * meanwhile. Its balance and equity from then are kept and shown, with the day's deals until then, so its challenge
+ * (inactivity, too) is still evaluated and the day's result stays right. A bot that runs on it ends the pause by itself (see `GlobalPauseService`).
  */
 export class AccountPause {
   private readonly now: () => Date;
@@ -48,17 +54,19 @@ export class AccountPause {
       return { refused: "bot_running" };
     }
     const c = await entry.credentials();
-    const [stats, positions, orders] = await Promise.all([
+    const now = this.now();
+    const [stats, positions, orders, deals] = await Promise.all([
       broker.stats(c, entry.number),
       broker.positions(c, entry.number),
       broker.capabilities().pendingOrders ? broker.pendingOrders(c, entry.number) : [],
+      broker.deals(c, entry.number, new Date(now.getTime() - DEALS_BACK_MS).toISOString(), now.toISOString()),
     ]);
     if (positions.length > 0 || orders.length > 0) return { refused: "positions_open" };
-    const since = this.now().toISOString();
+    const since = now.toISOString();
     await auditOutcome(db, { action: "account.pause", target: entry.number, ...actor }, async () => {
       await db
         .updateTable("accounts")
-        .set({ paused_since: since, paused_stats: JSON.stringify(stats), updated_at: since })
+        .set({ paused_since: since, paused_stats: JSON.stringify({ stats, deals }), updated_at: since })
         .where("id", "=", entry.id)
         .execute();
     });
