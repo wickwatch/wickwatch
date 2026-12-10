@@ -37,25 +37,30 @@ const tip = computed(() => {
   if (props.tooltip === false) return undefined;
   return props.tooltip ?? (props.showLabel ? undefined : props.label);
 });
+/** Shared by the link and the button, so both look and read the same. */
+const attrs = computed(() => ({
+  class: [
+    "btn",
+    {
+      "btn--icon": !props.showLabel,
+      "btn--small": props.small,
+      "btn--ghost": props.variant === "ghost",
+      "btn--primary": props.variant === "primary",
+      "btn--danger": props.variant === "danger",
+    },
+  ],
+  "aria-label": props.showLabel ? undefined : props.label,
+  "data-tooltip": tip.value,
+}));
 </script>
 
 <template>
-  <component
-    :is="to ? RouterLink : 'button'"
-    :to="to"
-    :type="to ? undefined : type"
-    class="btn"
-    :class="{
-      'btn--icon': !showLabel,
-      'btn--small': small,
-      'btn--ghost': variant === 'ghost',
-      'btn--primary': variant === 'primary',
-      'btn--danger': variant === 'danger',
-    }"
-    :aria-label="showLabel ? undefined : label"
-    :data-tooltip="tip"
-  >
+  <RouterLink v-if="to" :to="to" v-bind="attrs">
     <AppIcon :name="icon" :size="small ? 16 : 18" />
     <span v-if="showLabel" class="btn__text">{{ label }}</span>
-  </component>
+  </RouterLink>
+  <button v-else :type="type" v-bind="attrs">
+    <AppIcon :name="icon" :size="small ? 16 : 18" />
+    <span v-if="showLabel" class="btn__text">{{ label }}</span>
+  </button>
 </template>
