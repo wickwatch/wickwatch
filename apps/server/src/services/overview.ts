@@ -380,11 +380,14 @@ export class OverviewLoader {
     now: Date,
   ): Promise<BrokerAnswer> {
     const { broker } = this.options.adapters;
-    // Paused, it has no position or order (pausing needs none, and a bot running on it ends the pause).
+    // Paused, it has no position or order (pausing needs none, and a bot running on it ends the pause), and no deal
+    // since: those kept at pausing are cut to the day as the broker's would be.
     if (entry.paused && this.options.holds?.(entry.number)) {
       const { since, stats } = entry.paused;
+      const from = dealsFrom(now, profile).getTime();
+      const deals = entry.paused.deals.filter((deal) => Date.parse(deal.time) >= from);
       const orders = broker.capabilities().pendingOrders ? { pendingOrders: [] } : {};
-      return { stats, positions: [], deals: [], ...orders, pausedSince: since };
+      return { stats, positions: [], deals, ...orders, pausedSince: since };
     }
     try {
       const c = await entry.credentials();

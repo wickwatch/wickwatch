@@ -1,4 +1,4 @@
-import { AdapterError, type AccountStats, type Credentials } from "@wickwatch/core";
+import { AdapterError, type AccountStats, type Credentials, type Deal } from "@wickwatch/core";
 import type { Db } from "./db";
 import type { Cipher } from "./security/cipher";
 
@@ -13,8 +13,11 @@ export interface AccountEntry {
   /** Stored login used for the broker; missing if there is none. */
   credentialId?: number;
   credentialLabel?: string;
-  /** Set while the user paused the account, with its stats from then (see services/account-pause.ts). */
-  paused?: { since: string; stats: AccountStats };
+  /**
+   * Set while the user paused the account, with its stats from then and the deals of the days that may still run then
+   * (see services/account-pause.ts).
+   */
+  paused?: { since: string; stats: AccountStats; deals: Deal[] };
   credentials(): Promise<Credentials>;
 }
 
@@ -93,11 +96,14 @@ export function dbAccountDirectory(db: Db, cipher: Cipher | undefined, brokerId:
 function readPaused(since: string | null, stats: string | null): AccountEntry["paused"] {
   if (since === null || stats === null) return undefined;
   try {
-    const value = JSON.parse(stats) as Partial<AccountStats> | null;
+    // `{ stats, deals }`; 0.13.0 kept the stats alone.
+    const stored = JSON.parse(stats) as { stats?: unknown; deals?: unknown } | null;
+    const value = (stored && "stats" in stored ? stored.stats : stored) as Partial<AccountStats> | null;
     if (typeof value?.balance !== "number" || typeof value.equity !== "number" || typeof value.time !== "string") {
       return undefined;
     }
-    return { since, stats: value as AccountStats };
+    const deals = stored && Array.isArray(stored.deals) ? (stored.deals as Deal[]) : [];
+    return { since, stats: value as AccountStats, deals };
   } catch {
     return undefined;
   }

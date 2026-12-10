@@ -1,4 +1,4 @@
-import { buildLabels, type AccountStats, type Position, type RuntimeInstance } from "@wickwatch/core";
+import { buildLabels, type AccountStats, type Deal, type Position, type RuntimeInstance } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loginAs, startApp, type TestApp } from "./helpers";
 
@@ -7,6 +7,7 @@ let admin: string;
 let number: string;
 let instances: RuntimeInstance[];
 let positions: Position[];
+let deals: Deal[];
 /** The broker queries asked, as `<query> <account>`. */
 let asked: string[];
 
@@ -32,7 +33,7 @@ const bot = (status: RuntimeInstance["status"]): RuntimeInstance => ({
 const overviewAccount = async () => {
   const res = await inject("GET", "/overview");
   return res
-    .json<{ accounts: { number: string; state: string; pausedSince?: string; balance?: number }[] }>()
+    .json<{ accounts: { number: string; state: string; pausedSince?: string; balance?: number; dayPnl?: number }[] }>()
     .accounts.find((a) => a.number === number);
 };
 const pausedSince = async () =>
@@ -45,6 +46,7 @@ beforeEach(async () => {
   number = (await t.db.selectFrom("accounts").select("number").executeTakeFirstOrThrow()).number;
   instances = [];
   positions = [];
+  deals = [];
   asked = [];
   const { broker, runtime } = t.adapters;
   vi.spyOn(runtime, "list").mockImplementation(async () => instances);
@@ -57,7 +59,7 @@ beforeEach(async () => {
     return positions;
   });
   vi.spyOn(broker, "pendingOrders").mockResolvedValue([]);
-  vi.spyOn(broker, "deals").mockResolvedValue([]);
+  vi.spyOn(broker, "deals").mockImplementation(async () => deals);
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -78,6 +80,14 @@ describe("account pause", () => {
 
     const audit = await t.db.selectFrom("audit_log").select(["action", "target"]).execute();
     expect(audit).toContainEqual({ action: "account.pause", target: number });
+  });
+
+  it("keeps the day's result of the trades closed before the pause", async () => {
+    const time = new Date(Date.now() - 1000).toISOString();
+    deals = [{ id: "d1", positionId: "p1", symbol: "US30", side: "sell", volume: 1, price: 1, pnl: -49.96, time }];
+    await inject("POST", `/accounts/${number}/pause`);
+    deals = [];
+    expect((await overviewAccount())?.dayPnl).toBeCloseTo(-49.96);
   });
 
   it("asks the broker again once resumed", async () => {
