@@ -350,6 +350,8 @@ export const api = {
       "DELETE",
       `accounts/${encodeURIComponent(account)}/positions/${encodeURIComponent(positionId)}/attribution`,
     ),
+  pauseAccount: (account: string) => post<{ since: string }>(`accounts/${encodeURIComponent(account)}/pause`),
+  resumeAccount: (account: string) => send<undefined>("DELETE", `accounts/${encodeURIComponent(account)}/pause`),
   emergencyStop: (account: string) =>
     post<EmergencyStopReport>(`accounts/${encodeURIComponent(account)}/emergency-stop`, { confirm: account }),
   pause: (until?: string) =>

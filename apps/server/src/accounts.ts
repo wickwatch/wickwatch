@@ -1,4 +1,4 @@
-import { AdapterError, type Credentials } from "@wickwatch/core";
+import { AdapterError, type AccountStats, type Credentials } from "@wickwatch/core";
 import type { Db } from "./db";
 import type { Cipher } from "./security/cipher";
 
@@ -13,6 +13,8 @@ export interface AccountEntry {
   /** Stored login used for the broker; missing if there is none. */
   credentialId?: number;
   credentialLabel?: string;
+  /** Set while the user paused the account, with its stats from then (see services/account-pause.ts). */
+  paused?: { since: string; stats: AccountStats };
   credentials(): Promise<Credentials>;
 }
 
@@ -52,6 +54,8 @@ export function dbAccountDirectory(db: Db, cipher: Cipher | undefined, brokerId:
           "accounts.broker",
           "accounts.currency",
           "accounts.credential_id",
+          "accounts.paused_since",
+          "accounts.paused_stats",
           "credentials.label as credential_label",
           "credentials.login",
           "credentials.secret",
@@ -60,23 +64,41 @@ export function dbAccountDirectory(db: Db, cipher: Cipher | undefined, brokerId:
         .orderBy("accounts.id")
         .execute();
 
-      return rows.map((row) => ({
-        id: row.id,
-        number: row.number,
-        displayName: row.display_name,
-        broker: row.broker,
-        currency: row.currency,
-        ...(row.credential_id !== null ? { credentialId: row.credential_id } : {}),
-        ...(row.credential_label ? { credentialLabel: row.credential_label } : {}),
-        credentials: () => {
-          const { login, secret } = row;
-          if (!cipher) return Promise.reject(new AdapterError("unavailable", "MASTER_KEY is not set"));
-          if (login === null || secret === null) {
-            return Promise.reject(new AdapterError("auth_failed", `No credentials for account ${row.number}`));
-          }
-          return Promise.resolve(decryptCredential(cipher, { login, secret }));
-        },
-      }));
+      return rows.map((row) => {
+        const paused = readPaused(row.paused_since, row.paused_stats);
+        return {
+          id: row.id,
+          number: row.number,
+          displayName: row.display_name,
+          broker: row.broker,
+          currency: row.currency,
+          ...(row.credential_id !== null ? { credentialId: row.credential_id } : {}),
+          ...(row.credential_label ? { credentialLabel: row.credential_label } : {}),
+          ...(paused ? { paused } : {}),
+          credentials: () => {
+            const { login, secret } = row;
+            if (!cipher) return Promise.reject(new AdapterError("unavailable", "MASTER_KEY is not set"));
+            if (login === null || secret === null) {
+              return Promise.reject(new AdapterError("auth_failed", `No credentials for account ${row.number}`));
+            }
+            return Promise.resolve(decryptCredential(cipher, { login, secret }));
+          },
+        };
+      });
     },
   };
+}
+
+/** The stored pause of an account; without readable stats it is left out, and the account shows as paused without figures. */
+function readPaused(since: string | null, stats: string | null): AccountEntry["paused"] {
+  if (since === null || stats === null) return undefined;
+  try {
+    const value = JSON.parse(stats) as Partial<AccountStats> | null;
+    if (typeof value?.balance !== "number" || typeof value.equity !== "number" || typeof value.time !== "string") {
+      return undefined;
+    }
+    return { since, stats: value as AccountStats };
+  } catch {
+    return undefined;
+  }
 }

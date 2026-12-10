@@ -58,6 +58,35 @@ const canStop = computed(
     account.value !== undefined &&
     hasSomethingToStop(account.value),
 );
+/** Pausing needs an account without a running bot, open position or pending order; the server checks it again. */
+const canPause = computed(() => {
+  const a = account.value;
+  return (
+    isAdmin.value &&
+    a !== undefined &&
+    a.pausedSince === undefined &&
+    a.state !== "error" &&
+    a.instances.running === 0 &&
+    a.openPositions === 0 &&
+    (a.pendingOrders ?? 0) === 0
+  );
+});
+const pausing = ref(false);
+async function togglePause() {
+  const a = account.value;
+  if (!a || pausing.value) return;
+  pausing.value = true;
+  try {
+    if (a.pausedSince) await api.resumeAccount(a.number);
+    else await api.pauseAccount(a.number);
+    notice.value = { tone: "positive", text: t(a.pausedSince ? "account.resumedDone" : "account.pausedDone") };
+    await refresh();
+  } catch (e) {
+    notice.value = { tone: "negative", text: t(errorKey(e)) };
+  } finally {
+    pausing.value = false;
+  }
+}
 const accountNames = computed(() => new Map(account.value ? [[account.value.number, account.value.displayName]] : []));
 
 const { busy: instanceBusy, runAction } = useInstanceActions(notice, refresh);
@@ -149,6 +178,15 @@ const meta = computed(() => {
             show-label
             @click="editing = true"
           />
+          <IconButton
+            v-if="canPause || account.pausedSince"
+            :icon="account.pausedSince ? 'play' : 'pause'"
+            :label="account.pausedSince ? $t('account.resume') : $t('account.pause')"
+            show-label
+            :disabled="pausing"
+            :aria-busy="pausing"
+            @click="togglePause"
+          />
           <button
             v-if="canStop"
             type="button"
@@ -172,6 +210,9 @@ const meta = computed(() => {
       <p v-else-if="account.error" class="muted">{{ $t(`error.adapter.${account.error}`) }}</p>
       <p v-if="account.asOf" class="muted">
         {{ $t("account.asOf", { time: formatDateTime(locale, account.asOf, "time") }) }}
+      </p>
+      <p v-if="account.pausedSince" class="muted">
+        {{ $t("account.pausedHint", { time: formatDateTime(locale, account.pausedSince) }) }}
       </p>
 
       <div class="summary">

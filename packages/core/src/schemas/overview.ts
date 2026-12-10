@@ -15,6 +15,8 @@ export const AccountState = Type.Union([
   Type.Literal("stopped"),
   Type.Literal("idle"),
   Type.Literal("error"),
+  /** The user paused the account: wickwatch does not ask the broker about it (see `pausedSince`). */
+  Type.Literal("paused"),
 ]);
 export type AccountState = Type.Static<typeof AccountState>;
 
@@ -73,6 +75,11 @@ export const AccountSummary = Type.Object({
    * answer in time and its last answer is shown.
    */
   asOf: Type.Optional(IsoTime),
+  /**
+   * Set while the user paused the account: wickwatch does not ask the broker about it, and balance and equity are those
+   * from when it was paused. Ends by itself once a bot runs on the account.
+   */
+  pausedSince: Type.Optional(IsoTime),
   balance: Type.Optional(Type.Number()),
   equity: Type.Optional(Type.Number()),
   dayPnl: Type.Optional(Type.Number()),

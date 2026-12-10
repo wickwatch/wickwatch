@@ -9,7 +9,7 @@ import {
 import { isUp } from "@wickwatch/core/rules";
 import type { FastifyBaseLogger } from "fastify";
 import type { Db } from "../db";
-import { auditOutcome, type AuditEntry } from "./audit";
+import { audit, auditOutcome, type AuditEntry } from "./audit";
 import { deleteSetting, readSetting, writeSetting } from "./settings";
 
 const KEY = "global_pause";
@@ -33,7 +33,7 @@ type Actor = Pick<AuditEntry, "userId" | "token">;
  * A container that may be trading: up, in an unknown state, or running but unhealthy (`error` without an exit code).
  * One that crashed and exited (`error` with an exit code, dead) does not count: it neither trades nor logs in.
  */
-const mayTrade = (i: RuntimeInstance): boolean =>
+export const mayTrade = (i: RuntimeInstance): boolean =>
   isUp(i.status) || i.status === "unknown" || (i.status === "error" && i.exitCode === undefined);
 
 /**
@@ -126,6 +126,8 @@ export interface GlobalPauseOptions {
  *   stopped when the pause began) and the runtime
  *   runs no bot on it: its read queries are held back as well. Its numbers then show as paused; positions left open are not watched (also not by
  *   the loss guard) until a bot runs again.
+ *
+ * - An account the user paused (services/account-pause.ts) is held too, until a bot runs on it: that ends its pause.
  *
  * Trading actions are never held back, so the emergency stop works during a pause. Positions are not listed meanwhile
  * (that is a read), so a single one cannot be picked to close.
@@ -373,12 +375,18 @@ export class GlobalPauseService {
 
   private async refreshNow(runtime: boolean): Promise<void> {
     const { db, brokerId, labelPrefix } = this.options;
-    const [rows, instances] = await Promise.all([
+    const [rows, paused, instances] = await Promise.all([
       db
         .selectFrom("instances")
         .innerJoin("accounts", "accounts.id", "instances.account_id")
         .select(["accounts.number", "instances.paused_until", "instances.schedule_window"])
         .where("accounts.adapter", "=", brokerId)
+        .execute(),
+      db
+        .selectFrom("accounts")
+        .select(["number", "paused_since"])
+        .where("adapter", "=", brokerId)
+        .where("paused_since", "is not", null)
         .execute(),
       runtime ? this.options.runtime.list() : undefined,
     ]);
@@ -399,8 +407,30 @@ export class GlobalPauseService {
     // Held by a schedule's pause: stopped by it (`paused_until`), or already stopped when it began (only
     // `schedule_window` marks that one, e.g. an instance never started); the running bots are taken out below.
     for (const row of rows) if (row.paused_until === null && row.schedule_window === null) quiet.delete(row.number);
+    // Accounts the user paused (services/account-pause.ts), unless a bot runs on them: that ends their pause.
+    for (const row of paused) quiet.add(row.number);
     for (const account of this.running) quiet.delete(account);
     this.quiet = quiet;
+    const ended = paused.map((row) => row.number).filter((number) => this.running?.has(number));
+    if (ended.length) await this.endAccountPauses(ended);
+  }
+
+  /** Ends the pause of accounts a bot runs on again (started by hand, by the keeper or a schedule). */
+  private async endAccountPauses(numbers: string[]): Promise<void> {
+    const { db, brokerId, log } = this.options;
+    const ended = await db
+      .updateTable("accounts")
+      .set({ paused_since: null, paused_stats: null, updated_at: this.now().toISOString() })
+      .where("adapter", "=", brokerId)
+      .where("number", "in", numbers)
+      .where("paused_since", "is not", null)
+      .returning("number")
+      .execute();
+    for (const { number } of ended) {
+      log.info({ account: number }, "Account pause ended: a bot runs on the account");
+      await audit(db, { action: "account.resume", target: number, details: { ok: true, automatic: true } });
+    }
+    if (ended.length) this.options.onChange?.();
   }
 
   private serially<T>(fn: () => Promise<T>): Promise<T> {

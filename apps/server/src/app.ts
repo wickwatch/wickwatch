@@ -36,6 +36,7 @@ import { MarketHoursCache } from "./services/market-hours";
 import { NewsCalendar } from "./services/news-calendar";
 import { GlobalPauseService, withPause } from "./services/global-pause";
 import { IdleAccounts } from "./services/idle-accounts";
+import { AccountPause } from "./services/account-pause";
 import { OverviewLoader, withChangeNotice } from "./services/overview";
 import { PositionHistory, withPositionHistory } from "./services/position-history";
 import { Images } from "./services/images";
@@ -172,6 +173,19 @@ export async function buildApp({
     marketHours,
     pause: () => pause.current(),
     stoppedByPause: () => pause.stoppedByPause(),
+    holds: (account) => pause.holds(account),
+  });
+  const accountPause = new AccountPause({
+    db,
+    broker: pausedBroker,
+    runtime: given.runtime,
+    labelPrefix,
+    // Read again with the runtime: what the pause holds changes now, not at the next check.
+    onChange: async () => {
+      await pause.refresh();
+      overview.invalidate("broker");
+      idle?.forget();
+    },
   });
   app.decorate("overview", overview);
   app.decorate("pause", pause);
@@ -218,6 +232,7 @@ export async function buildApp({
     symbols,
     positionHistory,
     charts,
+    accountPause,
     prefix: api,
   });
   const templates = await loadChallengeTemplates(config.challengeTemplatesDir, app.log);
