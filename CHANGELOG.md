@@ -4,8 +4,13 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.13.0 – 2026-12-10
+
 ### Added
 - **Pause account** on the account's page (admins): wickwatch stops asking the broker about one account while its bots stay stopped for longer, so there are no more logins (and login mails) for it every `IDLE_ACCOUNT_POLL_SECONDS`. Only for an account without a running bot, open position or pending order. Meanwhile it shows as **Paused** with its balance and equity from when it was paused, and its challenge is still evaluated (inactivity warning included). **Resume account** ends it, and so does any bot that runs on the account. Audit-logged (API: `POST`/`DELETE /accounts/{number}/pause`; account state `paused`, field `pausedSince`; error codes `bot_running`, `positions_open`).
+
+### Changed
+- Dependencies updated: Docker base image node:24.23.0-slim, vue-i18n 11.4.26, @fastify/rate-limit 11.3.0, lightweight-charts 5.3.0, @fontsource/space-grotesk 5.3.1, and the dev tooling.
 
 ## 0.12.1 – 2026-12-05
 
