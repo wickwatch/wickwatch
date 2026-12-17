@@ -37,7 +37,7 @@
     "@wickwatch/adapter-docker": "workspace:*",
     "@wickwatch/core": "workspace:*",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
