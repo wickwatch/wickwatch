@@ -26,8 +26,8 @@
     "@wickwatch/core": "workspace:*",
     "happy-dom": "^21.0.4",
     "typescript": "catalog:",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "catalog:",
-    "vue-tsc": "^3.4.0"
+    "vue-tsc": "^3.4.1"
   }
 }
