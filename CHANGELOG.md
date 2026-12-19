@@ -4,8 +4,13 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.13.2 – 2026-12-19
+
 ### Fixed
 - **Update all** (platform image, algo version, runtime settings) left stopped instances alone when their positions were unknown, e.g. all bots of an account held stopped by a schedule's weekend pause, as wickwatch does not ask the broker about such an account. Stopped instances are now updated and stay stopped; running ones with unknown positions, and any with an open position, are still left alone.
+
+### Changed
+- Dependencies updated: Docker base image node:24.24.0-slim, fastify 5.12.9, vue 3.5.47, lightweight-charts 5.4.0, @fontsource/ibm-plex-mono 5.3.2, and the dev tooling.
 
 ## 0.13.1 – 2026-12-10
 
