@@ -627,8 +627,8 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
 
   /**
    * Deploys the pending instances again, one after the other, on `image` if given (else on the image each runs on),
-   * after `prepare` (e.g. the runtime fetching the image); leaves those with an open position (or unknown positions)
-   * alone. Updates `state` as it goes and writes one audit entry at the end.
+   * after `prepare` (e.g. the runtime fetching the image); leaves those with an open position (or running ones with unknown
+   * positions) alone. Updates `state` as it goes and writes one audit entry at the end.
    */
   async function runRollout(
     state: Omit<ImageRollout, "image">,
@@ -650,10 +650,15 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         if (!instance) skip(name, "failed", "not_found");
         // Applied meanwhile: nothing left to do, whatever the positions are.
         else if (options.onlySettings && isUpToDate(instance)) skip(name, "up_to_date");
-        else if (!summary || !account || account.error || summary.openPositions === undefined) {
+        else if (summary?.openPositions !== undefined && summary.openPositions > 0) skip(name, "open_position");
+        // Unknown positions (e.g. an account a schedule's pause holds, which the broker is not asked about) matter
+        // only to a bot the deploy restarts: one stopped right now stays stopped. Its status is read just now.
+        else if (
+          instance.deployment?.status !== "stopped" &&
+          (!summary || !account || account.error || summary.openPositions === undefined)
+        ) {
           skip(name, "positions_unknown");
-        } else if (summary.openPositions > 0) skip(name, "open_position");
-        else {
+        } else {
           try {
             const result = await deploy(
               name,
@@ -695,7 +700,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         tags: ["instances"],
         summary: "Update all instances to the platform image",
         description:
-          "Starts deploying every managed instance that runs on another image than the platform's (`/platform`) again on it, in the background, one after the other once the runtime has the image; running ones restart. Instances with an open position, or whose positions are unknown, are left alone. Answers at once; `GET` shows the progress.",
+          "Starts deploying every managed instance that runs on another image than the platform's (`/platform`) again on it, in the background, one after the other once the runtime has the image; running ones restart. Instances with an open position, or running ones whose positions are unknown, are left alone. Answers at once; `GET` shows the progress.",
         body: Type.Object({ confirm: Type.String({ description: "`all`" }) }),
         response: { 202: ImageRollout, 400: ErrorBody, 403: ErrorBody, 409: ErrorBody, 501: ErrorBody },
       },
@@ -749,7 +754,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         tags: ["instances"],
         summary: "Apply changed runtime settings to all instances that differ only in them",
         description:
-          "Starts deploying every managed instance whose container runs the saved configuration version with other runtime settings (`settingDifferences`) again, in the background, one after the other; running ones restart, stopped ones stay stopped. Instances with an open position, or whose positions are unknown, are left alone, as are those changed meanwhile and those not named in `instances`. Answers at once; `GET` shows the progress.",
+          "Starts deploying every managed instance whose container runs the saved configuration version with other runtime settings (`settingDifferences`) again, in the background, one after the other; running ones restart, stopped ones stay stopped. Instances with an open position, or running ones whose positions are unknown, are left alone, as are those changed meanwhile and those not named in `instances`. Answers at once; `GET` shows the progress.",
         body: Type.Object({
           confirm: Type.String({ description: "`all`" }),
           instances: Type.Array(Type.String({ pattern: INSTANCE_NAME.source }), {

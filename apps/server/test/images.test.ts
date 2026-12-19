@@ -229,6 +229,47 @@ describe("platform image", () => {
     });
   });
 
+  it("updates stopped instances whose positions are unknown, but not running ones or those with a position", async () => {
+    await createInstance("x1", "GER40");
+    await createInstance("x2", "US30");
+    await createInstance("x3", "NAS100");
+    // Deployed without `start`, x1 and x3 stay stopped; x2 runs.
+    await inject("POST", "/managed-instances/x2/deploy", { confirm: "x2", start: true });
+    // The broker is not asked about the account (e.g. a schedule's pause holds it): positions unknown, except x3's.
+    const real = t.app.overview.overview.bind(t.app.overview);
+    vi.spyOn(t.app.overview, "overview").mockImplementation(async (...args) => {
+      const loaded = await real(...args);
+      return {
+        ...loaded,
+        accounts: loaded.accounts.map((a) => ({ ...a, error: "paused" as const })),
+        instances: loaded.instances.map(({ openPositions: _, ...i }) =>
+          i.name === "x3" ? { ...i, openPositions: 1 } : i,
+        ),
+      };
+    });
+
+    await inject("PUT", "/platform/image", { image: `${DEMO}:1.1.0` });
+    expect((await inject("POST", "/managed-instances/update-images", { confirm: "all" })).statusCode).toBe(202);
+    const progress = async () =>
+      (await inject("GET", "/managed-instances/update-images")).json<{
+        rollout?: { running: boolean; updated: string[]; skipped: { name: string; reason: string }[] };
+      }>().rollout;
+    await vi.waitFor(async () => {
+      expect((await progress())?.running).toBe(false);
+    });
+    expect(await progress()).toMatchObject({
+      updated: ["x1"],
+      skipped: [
+        { name: "x2", reason: "positions_unknown" },
+        { name: "x3", reason: "open_position" },
+      ],
+    });
+    expect(await deployedImage("x1")).toBe(`${DEMO}:1.1.0`);
+    expect(await deployedImage("x2")).toBe(`${DEMO}:1.0.0`);
+    // Updated, it stays stopped.
+    expect((await t.adapters.runtime.list()).find((i) => i.ref === "x1")?.status).toBe("stopped");
+  });
+
   it("applies runtime settings to all that differ only in them, except open positions and changed ones", async () => {
     // x1 holds a position, x3 has a newer version, x4 gets one during the rollout, x5 has nothing to apply.
     const symbols = { x1: "GER40", x2: "US30", x3: "GER40", x4: "US30", x5: "GER40" };

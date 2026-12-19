@@ -4,6 +4,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+### Fixed
+- **Update all** (platform image, algo version, runtime settings) left stopped instances alone when their positions were unknown, e.g. all bots of an account held stopped by a schedule's weekend pause, as wickwatch does not ask the broker about such an account. Stopped instances are now updated and stay stopped; running ones with unknown positions, and any with an open position, are still left alone.
+
 ## 0.13.1 – 2026-12-10
 
 ### Fixed
