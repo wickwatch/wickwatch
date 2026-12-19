@@ -17635,7 +17635,7 @@
         "tags": [
           "instances"
         ],
-        "description": "Starts deploying every managed instance that runs on another image than the platform's (`/platform`) again on it, in the background, one after the other once the runtime has the image; running ones restart. Instances with an open position, or whose positions are unknown, are left alone. Answers at once; `GET` shows the progress.",
+        "description": "Starts deploying every managed instance that runs on another image than the platform's (`/platform`) again on it, in the background, one after the other once the runtime has the image; running ones restart. Instances with an open position, or running ones whose positions are unknown, are left alone. Answers at once; `GET` shows the progress.",
         "requestBody": {
           "required": true,
           "content": {
@@ -18014,7 +18014,7 @@
         "tags": [
           "instances"
         ],
-        "description": "Starts deploying every managed instance whose container runs the saved configuration version with other runtime settings (`settingDifferences`) again, in the background, one after the other; running ones restart, stopped ones stay stopped. Instances with an open position, or whose positions are unknown, are left alone, as are those changed meanwhile and those not named in `instances`. Answers at once; `GET` shows the progress.",
+        "description": "Starts deploying every managed instance whose container runs the saved configuration version with other runtime settings (`settingDifferences`) again, in the background, one after the other; running ones restart, stopped ones stay stopped. Instances with an open position, or running ones whose positions are unknown, are left alone, as are those changed meanwhile and those not named in `instances`. Answers at once; `GET` shows the progress.",
         "requestBody": {
           "required": true,
           "content": {
