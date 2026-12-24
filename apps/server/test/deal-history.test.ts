@@ -161,6 +161,19 @@ describe("deal history", () => {
     expect(calls).not.toHaveBeenCalled();
   });
 
+  it("goes on with a repeated walk where it failed", async () => {
+    await history.catchUp(entry);
+    now += 31 * DAY_MS;
+    calls.mockClear();
+    const answer = calls.getMockImplementation()!;
+    calls.mockImplementationOnce(answer).mockImplementationOnce(answer).mockRejectedValueOnce(new Error("timeout"));
+    await history.catchUp(entry);
+    const failedAt = calls.mock.lastCall?.[3];
+    now += 61 * MINUTE_MS;
+    await history.catchUp(entry);
+    expect(calls.mock.calls[3]?.[3]).toBe(failedAt);
+  });
+
   it("keeps to the cutoff it was asked for when the load runs over midnight", async () => {
     const before = history.cutoff();
     known = [old(10), dealAt(before.getTime() + 60 * MINUTE_MS)];
@@ -233,6 +246,10 @@ describe("deal store", () => {
     expect(await volumes()).toEqual([1, 2]);
     await record(NOW - 2 * DAY_MS, NOW, c, b, a);
     expect(await volumes()).toEqual([1, 2, 3]);
+    // A complete answer corrects one, without adding it a second time.
+    await record(NOW - 2 * DAY_MS, NOW, a, { ...b, price: 111 }, c);
+    expect(await volumes()).toEqual([1, 2, 3]);
+    await record(NOW - 2 * DAY_MS, NOW, a, b, c);
     // Two that look the same are still two.
     await record(NOW - 2 * DAY_MS, NOW, a, a, b, c);
     expect(await volumes()).toEqual([1, 1, 2, 3]);

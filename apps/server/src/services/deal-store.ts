@@ -208,21 +208,24 @@ const sameDeal = (row: Row) => JSON.stringify([row.time, row.deal_id]);
 
 /**
  * An adapter may name several fills of one order by the same id and time: each gets the number of the stored fill with
- * its volume and price, whatever the order or completeness of the answer, or else the next free number. A single deal
- * is the single one stored, also when the broker corrected it.
+ * its volume and price, whatever the order or completeness of the answer. Of the others, a complete answer (at least as
+ * many as stored) corrects what is left of the stored ones, any other adds a fill.
  */
 function numberFills(answer: Row[], stored: Row[]): Row[] {
   const known = groupBy(stored, sameDeal);
   return [...groupBy(answer, sameDeal)].flatMap(([key, rows]) => {
     const left = [...(known.get(key) ?? [])];
-    const single = rows.length === 1 && left.length === 1 ? left[0] : undefined;
-    if (single) return rows.map((row) => ({ ...row, fill: single.fill }));
+    const complete = rows.length >= left.length;
     let next = Math.max(-1, ...left.map((row) => row.fill)) + 1;
-    return rows.map((row) => {
+    const matched = rows.map((row) => {
       const at = left.findIndex((old) => old.volume === row.volume && old.price === row.price);
       const [match] = at < 0 ? [] : left.splice(at, 1);
-      return { ...row, fill: match ? match.fill : next++ };
+      return { row, fill: match?.fill };
     });
+    return matched.map(({ row, fill }) => ({
+      ...row,
+      fill: fill ?? (complete ? left.shift()?.fill : undefined) ?? next++,
+    }));
   });
 }
 
