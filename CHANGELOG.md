@@ -4,11 +4,14 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.14.0 – 2026-12-24
+
 ### Added
 - **No sign of life:** a bot that keeps running but no longer works, e.g. because no bars reach it after a dropped connection, now raises an alert (and a notification) and shows as such in the instance tables and on its page. For bots that log a `WW-ALIVE` line with how often it comes ([BOT-CONTRACT.md](docs/BOT-CONTRACT.md)); it counts only while the market of the instance's symbol is open. Per instance (Configuration tab, **Sign of life**) you choose nothing, an alert (default) or an alert and a restart: at most twice a day, an hour apart, and with an open position only if you allow it.
 
 ### Fixed
-- A bot that could not be stopped (by hand, by an emergency stop, the protection or a schedule, or because it was just being restarted) ran on without a word after the first message, and wickwatch took it over as meant to run after its own restart. The stop is now repeated until the bot is down, and an alert says so while it still runs.
+- A bot that could not be stopped (by hand, by an emergency stop, the protection or a schedule, or because it was just being restarted) ran on without a word after the first message, and wickwatch took it over as meant to run after its own restart. The stop is now repeated until the bot is down, and an alert says so while it still runs (status **Stop failed**).
+- An emergency stop or a stop by hand that came while a schedule was stopping its bots at the start of a pause could become part of that pause: the bot started again when it ended. It now stays stopped.
 - Log rules: a rule that stops a bot goes before any restart. A rule no longer restarts a bot that was stopped or paused while the rule was about to act. A rule that leaves bots with an open position alone asks the broker anew and waits when it is slow, instead of deciding on an older answer; without an answer for ten minutes it does nothing and says so in the server log.
 
 ### Security
