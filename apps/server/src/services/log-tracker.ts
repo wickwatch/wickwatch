@@ -1,5 +1,7 @@
+import { setImmediate } from "node:timers/promises";
 import {
   parseAliveLine,
+  settle,
   type InstanceLogState,
   type IsoTime,
   type LogEvent,
@@ -8,9 +10,15 @@ import {
   type RuntimeAdapter,
   type RuntimeInstance,
 } from "@wickwatch/core";
+import type { FastifyBaseLogger } from "fastify";
 
 /** Lines read per instance and call; in a busier log an event in between can be missed. */
 const MAX_LINES = 1000;
+/** How long a read waits for the search for a sign of life in the lines it left out. */
+const SEARCH_WAIT_MS = 2000;
+const SEARCH_RETRY_MS = 5 * 60_000;
+/** Lost connections kept since a sign of life; without the later ones a bot can only count as silent sooner. */
+const MAX_OFFLINE = 100;
 
 export interface LogReading {
   logEvent?: ((text: string) => LogEvent | undefined) | undefined;
@@ -133,9 +141,14 @@ export class LogTracker {
   private readonly states = new Map<string, InstanceLogState>();
   /** Searches for the latest sign of life in lines a read left out, by runtime ref. */
   private readonly searches = new Map<string, AliveSearch>();
+  /** The searches, one after the other. */
+  private queue: Promise<void> = Promise.resolve();
   private readonly follower: LogFollower;
 
-  constructor(private readonly runtime: RuntimeAdapter) {
+  constructor(
+    private readonly runtime: RuntimeAdapter,
+    private readonly log?: Pick<FastifyBaseLogger, "warn">,
+  ) {
     this.follower = new LogFollower(runtime);
   }
 
@@ -173,66 +186,100 @@ export class LogTracker {
     const read = await this.follower.read(instance);
     if (instance.status !== "running") {
       this.states.delete(instance.ref);
-      this.searches.delete(instance.ref);
+      this.endSearch(instance.ref);
       return undefined;
     }
     // Unreadable log: keep what was known.
     if (read === "unreadable") return read;
-    if (read.fresh) this.searches.delete(instance.ref);
+    if (read.fresh) this.endSearch(instance.ref);
     const before: InstanceLogState = read.fresh ? {} : (this.states.get(instance.ref) ?? {});
     const state = { ...before };
     for (const line of read.lines) apply(state, line);
     this.states.set(instance.ref, state);
-    this.search(instance.ref, state, before, read);
+    const search = this.search(instance.ref, state, before, read);
+    // Usually done at once; a big log must not hold up the overview.
+    if (search) await settle(search, SEARCH_WAIT_MS);
     return read.last;
   }
 
   /**
-   * Looks for the latest sign of life in lines the read left out, unless a later one was read. In the background, as it
-   * reads the whole rest of the log; until it is done the sign of life counts as unknown, so a busy log neither raises
-   * a false alert nor hides a silent bot for good. A search that failed is tried again on the next read.
+   * Looks for the latest sign of life, and the connection since, in lines the read left out, unless a later sign was
+   * read. Until it is done the sign of life counts as unknown: an old one could raise a false alert.
    */
-  private search(ref: string, state: InstanceLogState, before: InstanceLogState, read: FollowedLog): void {
+  private search(
+    ref: string,
+    state: InstanceLogState,
+    before: InstanceLogState,
+    read: FollowedLog,
+  ): Promise<void> | undefined {
     const known = this.searches.get(ref);
-    const signed = read.lines.some((line) => parseAliveLine(line.text) !== undefined);
-    if (signed) {
-      this.searches.delete(ref);
-      return;
+    if (read.lines.some((line) => parseAliveLine(line.text) !== undefined)) {
+      this.endSearch(ref);
+      return undefined;
     }
-    if (!known && !read.cut) return;
+    if (known) {
+      delete state.alive;
+      if (known.failedAt === undefined) {
+        known.later.push(...read.lines);
+        known.again ||= read.cut !== undefined;
+        return known.done;
+      }
+      if (Date.now() - known.failedAt < SEARCH_RETRY_MS) return undefined;
+    } else if (!read.cut) return undefined;
     delete state.alive;
-    if (known && !read.cut && !known.failed) {
-      known.later.push(...read.lines);
-      return;
-    }
-    // Lines left out while a search was running: it starts over from where it began.
-    const search: AliveSearch = known
-      ? { from: known.from, before: known.before, later: [], failed: false }
-      : { from: read.cut?.from, before, later: [], failed: false };
+    const { from, before: start } = known ?? { from: read.cut?.from, before };
+    const search: AliveSearch = { from, before: start, later: [], again: false, stop: new AbortController() };
     this.searches.set(ref, search);
-    void this.runSearch(ref, search);
+    // One log at a time: the runtime may hold a whole log in memory.
+    search.done = this.queue = this.queue.then(() => this.runSearch(ref, search));
+    return search.done;
+  }
+
+  private endSearch(ref: string): void {
+    this.searches.get(ref)?.stop.abort();
+    this.searches.delete(ref);
   }
 
   private async runSearch(ref: string, search: AliveSearch): Promise<void> {
-    const found: InstanceLogState = { ...search.before };
-    let end: IsoTime | undefined;
+    const { signal } = search.stop;
+    // Asked through functions: both change while the search waits.
+    const stopped = () => signal.aborted;
+    const behind = () => search.again;
+    const found = { ...search.before };
+    let end = search.from;
     try {
-      const since = search.from ? { since: search.from } : {};
-      for await (const line of this.runtime.logs(ref, { tail: "all", ...since })) {
-        if (this.searches.get(ref) !== search) return;
-        if (search.from && line.time < search.from) continue;
-        end = line.time;
-        apply(found, line);
-      }
-    } catch {
-      search.failed = true;
+      do {
+        search.again = false;
+        search.later = [];
+        const since = end;
+        let count = 0;
+        if (stopped()) return;
+        for await (const line of this.runtime.logs(ref, { tail: "all", signal, ...(since ? { since } : {}) })) {
+          // Lets other work in between: the lines of a big log may all be there at once.
+          if (++count % MAX_LINES === 0) await setImmediate();
+          if (stopped()) return;
+          if (since && line.time < since) continue;
+          end = line.time;
+          apply(found, line);
+        }
+        // A read left out lines meanwhile: on from here.
+      } while (behind());
+    } catch (error) {
+      if (stopped()) return;
+      search.failedAt = Date.now();
+      this.log?.warn({ err: error, instance: ref }, "Log could not be searched for the bot's last sign of life");
       return;
     }
-    if (this.searches.get(ref) !== search) return;
+    if (stopped()) return;
     for (const line of search.later) if (!end || line.time > end) apply(found, line);
     this.searches.delete(ref);
-    const state = this.states.get(ref);
-    if (state && found.alive) this.states.set(ref, { ...state, alive: found.alive });
+    const { crashes } = this.states.get(ref) ?? {};
+    const { alive, connectionLostSince } = found;
+    this.states.set(ref, {
+      ...(crashes ? { crashes } : {}),
+      ...(alive ? { alive } : {}),
+      ...(connectionLostSince ? { connectionLostSince } : {}),
+    });
   }
 }
 
@@ -242,7 +289,12 @@ interface AliveSearch {
   before: InstanceLogState;
   /** Lines read since the search began. */
   later: LogLine[];
-  failed: boolean;
+  /** A read left out lines since the search began. */
+  again: boolean;
+  stop: AbortController;
+  done?: Promise<void>;
+  /** When it failed (ms); it is tried again after SEARCH_RETRY_MS. */
+  failedAt?: number;
 }
 
 function apply(state: InstanceLogState, line: LogLine): void {
@@ -250,10 +302,13 @@ function apply(state: InstanceLogState, line: LogLine): void {
   if (every !== undefined) state.alive = { at: line.time, every };
   if (line.event === "connection_lost") state.connectionLostSince ??= line.time;
   else if (line.event === "connection_restored") {
-    const { alive, connectionLostSince: from } = state;
+    const { alive, connectionLostSince: lost } = state;
+    const offline = alive?.offline ?? [];
     // The same lines may come twice, from a search and from the next read.
-    if (alive && from && !alive.offline?.some((gap) => gap.from === from))
-      state.alive = { ...alive, offline: [...(alive.offline ?? []), { from, to: line.time }] };
+    if (alive && lost && line.time > alive.at && offline.length < MAX_OFFLINE && offline.at(-1)?.to !== line.time) {
+      const from = lost > alive.at ? lost : alive.at;
+      state.alive = { ...alive, offline: [...offline, { from, to: line.time }] };
+    }
     delete state.connectionLostSince;
   } else if (line.event === "algo_crashed") {
     state.crashes = { count: (state.crashes?.count ?? 0) + 1, lastAt: line.time, lastText: line.text };
