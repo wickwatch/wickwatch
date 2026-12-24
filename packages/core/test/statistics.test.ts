@@ -211,7 +211,9 @@ describe("dealsCsv", () => {
     const label = (value: string) =>
       lines(dealsCsv([item(1, {}, { label: value })], { timeZone: "UTC" }))[1]!.split(",USD,")[1]!;
     expect(label("x;=1+1;y")).toContain(`"x;'=1+1;y"`);
-    expect(label('x, "=1+1')).toContain(`"x,' ""=1+1"`);
+    expect(label('x, "=1+1')).toContain(`"x, ""'=1+1"`);
+    expect(label("\n=1+1;y")).toContain(`"\n'=1+1;y"`);
+    expect(label("\t=1+1")).toContain("\t'=1+1");
     expect(label("my-bot+1")).toContain(",my-bot+1,");
   });
 

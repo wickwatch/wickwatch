@@ -10,6 +10,7 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ### Changed
 - Closed trades are now kept in the database, from the answers wickwatch gets from the broker anyway. The older history of each account is loaded in the background after the update and then checked once a month, instead of every day; an account that is paused then follows once it is resumed.
+- A trade whose result is 0 after costs no longer counts as a win or loss because of rounding noise, on the instance page too.
 
 ### Security
 - Transitive dependencies with known vulnerabilities updated: the API docs at `/api/docs` no longer bring their own older glob and minimatch; domutils in the dev tooling.

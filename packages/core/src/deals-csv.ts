@@ -50,7 +50,7 @@ export function dealsCsv(items: readonly StatisticsDeal[], { timeZone, decimalCo
     if (value === undefined) return "";
     // Labels come from bots and brokers: a spreadsheet must not run one as a formula.
     // Also after a separator within the text: a spreadsheet may split at another one than this file uses.
-    const safe = value.replace(/(^|[,;\t\r\n])(?=[\s"]*[=+\-@])|^(?=[\t\r])/g, "$1'");
+    const safe = value.replace(/(^|[,;\t\r\n])([\s"]*)(?=[=+\-@])/g, "$1$2'");
     return /[",;\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
   };
   const line = ({ deal, account, instance, algo }: StatisticsDeal) => {

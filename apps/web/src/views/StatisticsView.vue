@@ -8,6 +8,7 @@ import AppBanner from "../components/AppBanner.vue";
 import AppSpinner from "../components/AppSpinner.vue";
 import IconButton from "../components/IconButton.vue";
 import SignedValue from "../components/SignedValue.vue";
+import { useAsyncAction } from "../composables/useAsyncAction";
 import { accountLabel, formatDateTime, formatNumber, formatPercent, usesDecimalComma, weekdayName } from "../format";
 
 /** Closed trades compared by bot, instance, symbol, account, or the weekday or hour they were opened in. */
@@ -44,18 +45,11 @@ const query = () => ({
   ...(bot.value ? { bot: bot.value } : {}),
   timeZone,
 });
-const exporting = ref(false);
-async function exportCsv() {
-  exporting.value = true;
-  error.value = undefined;
-  try {
-    saveBlob(await api.tradesCsv(query(), usesDecimalComma(locale.value) ? "comma" : "point"));
-  } catch (e) {
-    error.value = errorKey(e);
-  } finally {
-    exporting.value = false;
-  }
-}
+const { busy: exporting, run } = useAsyncAction();
+const exportCsv = () =>
+  run(async () => saveBlob(await api.tradesCsv(query(), usesDecimalComma(locale.value) ? "comma" : "point")), {
+    error,
+  });
 
 let latest = 0;
 async function load() {
