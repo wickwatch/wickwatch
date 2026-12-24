@@ -33,6 +33,24 @@ Under **Algos → Upload algo**, choose the `.algo` file (e.g. exported from cTr
 
 **Risk per trade:** if the algo risks a percentage of its capital per trade, pick that parameter under **Account size and risk** too. The instance form and the Configuration tab then show the risk per trade in money: the percentage of the account size parameter's value (or, without one or at 0, of the account's size as above), next to the share of the challenge's daily and max loss limits it uses. From half a limit per losing trade the note turns into a warning; when one losing trade would use up a limit, the form asks before saving. It is an estimate: what a trade really risks depends on its stop loss and how the bot rounds volumes; the Trades tab shows the real risk of closed trades.
 
+### New versions of an algo
+
+Upload the new file like the first one. While instances still run another version, the newest version on the Algos page offers **Update N instances**. The dialog shows for each instance what happens to its parameters: values you set stay, values still at the old default take the new one, new parameters take their default, and values that no longer fit take the default too. An instance that needs a manual edit first cannot be chosen. Saving gives each chosen instance a new configuration version. With **Deploy them afterwards** they are also applied, one after the other in the background: running bots restart, stopped ones stay stopped, and instances with an open position are left alone (apply their new version later on their Configuration tab).
+
+Some bots carry the version in their name (`Sample-Bot-v4.1`, `Sample-Bot-v4.2`), so each release would be a new algo. File them under one name to keep templates, settings and log rules: choose the existing algo when you upload (preselected when the file name matches but for the version), or use **File under…** on a version that is already there. The configurations that use it follow.
+
+### Log rules
+
+A log rule restarts or stops a bot when its log shows a line you name, e.g. an error after which the bot no longer trades. Admins set the rules under **Log rules** on the algo's card; they apply to all instances of the algo that were set up in wickwatch.
+
+- **Line contains:** text anywhere in the line, in any case, or a **Regular expression**.
+- **Unless followed by (optional):** a line that says the bot is fine again. wickwatch then waits as long as you set (10 seconds to an hour) and acts only if that line does not come.
+- **Action:** **Restart** or **Stop**. A bot stopped by a rule stays stopped until you start it.
+- **Not again within (minutes)** and **At most per day** (UTC, per instance and rule) keep a bot that goes on writing the line from being restarted over and over. Once the daily limit is reached, an alert says so.
+- **Also with an open position** is ticked for a new rule. Without it, wickwatch leaves an instance with an open position alone and says so in an alert; if it cannot read the positions, it does nothing.
+
+wickwatch reads the logs every 15 seconds; lines from before it started do not count. What a rule did shows as an alert and in the audit log. To leave one instance out, untick **Apply the log rules of …** on its **Configuration** tab.
+
 ## 4. Set up an instance
 
 An instance is one bot on one account, symbol and timeframe. **Overview → New instance**:
@@ -155,7 +173,7 @@ Alerts show at the top of the Overview: stopped or crashed bots (a bot you stopp
 
 ## 12. API tokens and MCP
 
-Admins find **API tokens** in the user menu. A token lets a script or an AI client use wickwatch without a login: send it as `Authorization: Bearer <token>`. Give it a name (what uses it), a role and a lifetime (30, 90 or 365 days, or never), and confirm with your password and, with 2FA on, a code. With `API_TOKENS_REQUIRE_2FA=on` only users with 2FA can create tokens. The token is shown once, right after it was created; copy it then. The list keeps only its first characters, who created it, when it expires and when it was last used. Delete a token to cut off whatever uses it.
+Admins find **API tokens** in the user menu. A token lets a script or an AI client use wickwatch without a login: send it as `Authorization: Bearer <token>`. Give it a name (what uses it), a role and a lifetime (1, 7, 30, 90 or 365 days, or never), and confirm with your password and, with 2FA on, a code. With `API_TOKENS_REQUIRE_2FA=on` only users with 2FA can create tokens. The token is shown once, right after it was created; copy it then. The list keeps only its first characters, who created it, when it expires and when it was last used. Delete a token to cut off whatever uses it.
 
 A request with a token acts as the user who created it (the audit log shows that user and the token), with at most the token's role: a **viewer** token only reads, whatever its user may do. If the user is no admin any more, an admin token only reads too. A token cannot change passwords or 2FA, and cannot list, create or delete tokens. It needs no 2FA code and stays valid when you change your password; when you change it because it may have leaked, tick **Also delete my API tokens** in the dialog. With `ALERT_WEBHOOK_URL` set, every new token is reported there ([CONFIGURATION.md](CONFIGURATION.md#notifications)).
 

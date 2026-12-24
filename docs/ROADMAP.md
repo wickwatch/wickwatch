@@ -29,6 +29,10 @@ Added along the way:
 - Password change in the profile.
 - Parameter templates: named parameter values of an algo, saved from a configuration version or a parameter file and applied to any of its instances; editable on the Algos page.
 - Account size check: the parameter an algo sizes positions with, checked against the account's challenge start balance or its day-start balance.
+- Log rules per algo: restart or stop a bot when its log shows a given line.
+- New algo versions for several instances at once, and algo families for bots that name each release differently.
+- Platform version chosen on the Algos page, with a daily check for newer versions.
+- Pause of a single account or of everything, e.g. during the broker's maintenance.
 
 ## Phase 2
 - Backtests and optimisation runs started from an instance, backtest vs. live comparison, `.optset` export.
