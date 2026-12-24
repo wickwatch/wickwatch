@@ -111,7 +111,7 @@ const log = useLogStream(() =>
               />
               <template v-if="canAct">
                 <IconButton
-                  v-if="isUp(instance.status)"
+                  v-if="isUp(instance.status) || instance.stopFailedSince"
                   icon="stop"
                   :label="$t('table.actionOn', { action: $t('action.stop'), name: instance.name })"
                   small

@@ -363,6 +363,38 @@ describe("schedules and a stop that failed", () => {
     expect(await stopPending()).not.toBeNull();
   });
 
+  it("do not turn an emergency stop that comes while they stop other bots into a pause", async () => {
+    const id = await withSchedule();
+    const { account_id } = await t.db
+      .selectFrom("instances")
+      .select("account_id")
+      .where("name", "=", "bot-a")
+      .executeTakeFirstOrThrow();
+    await t.db
+      .insertInto("instances")
+      .values({ name: "bot-b", account_id, created_by: null, created_at: "2026-09-30T00:00:00.000Z" })
+      .execute();
+    expect((await inject("PUT", "/managed-instances/bot-b/schedules", { scheduleIds: [id] })).statusCode).toBe(204);
+    const list = vi
+      .spyOn(runtime, "list")
+      .mockResolvedValue(["bot-a", "bot-b"].map((ref) => ({ ref, labels: {}, status: "running", restartCount: 0 })));
+    const others: string[] = [];
+    const stop = vi.spyOn(runtime, "stop").mockImplementation(async (ref) => {
+      others.push(ref);
+      // As the emergency stop does, for the bot whose turn comes next.
+      const next = ref === "bot-a" ? "bot-b" : "bot-a";
+      await endPause(t.db, next);
+      await setShouldRun(t.db, next, false, true);
+    });
+    now = new Date("2026-10-23T20:00:00Z");
+    await scheduler().check();
+    list.mockRestore();
+    stop.mockRestore();
+    expect(others).toHaveLength(1);
+    const paused = await t.db.selectFrom("instances").select("name").where("paused_until", "is not", null).execute();
+    expect(paused.map((r) => r.name)).toEqual(others);
+  });
+
   it("keep a bot stopped that is stopped while the end of the pause starts it", async () => {
     await withSchedule();
     now = new Date("2026-10-23T20:00:00Z");

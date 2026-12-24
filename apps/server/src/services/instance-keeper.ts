@@ -18,6 +18,8 @@ import { audit } from "./audit";
 const INTERVAL_MS = 15_000;
 /** A stop still under way is not repeated before this: a bot may take a while to shut down. */
 const STOP_RETRY_AFTER_MS = 30_000;
+/** A runtime that has not answered a repeated stop or its query by then counts as failed, so the next check tries again. */
+const ANSWER_LIMIT_MS = 120_000;
 /** A bot that ends again this soon after being started automatically is not started a third time. */
 const GIVE_UP_WITHIN_MS = 10 * 60_000;
 /** How far back the log is read to tell a self-stop from a stop from outside. */
@@ -147,6 +149,8 @@ export class InstanceKeeper {
   private tookOver = false;
   /** By name, the pending stop whose instance was down at the latest check. */
   private readonly seenDown = new Map<string, string>();
+  /** The runtime is being asked for the pending stops: a second answer to the same moment is no second check. */
+  private listing = false;
   /** Instances being stopped again right now. */
   private readonly stopping = new Set<string>();
 
@@ -156,6 +160,7 @@ export class InstanceKeeper {
       runtime: RuntimeAdapter;
       log: FastifyBaseLogger;
       intervalMs?: number;
+      answerLimitMs?: number;
       now?: () => number;
       /** While the global pause holds, nothing is started. */
       paused?: () => boolean;
@@ -190,6 +195,8 @@ export class InstanceKeeper {
 
   private async retryStops(): Promise<void> {
     const { db, runtime, log } = this.opts;
+    if (this.listing) return;
+    this.listing = true;
     try {
       const rows = await db
         .selectFrom("instances")
@@ -197,7 +204,8 @@ export class InstanceKeeper {
         .where("stop_pending", "is not", null)
         .execute();
       if (!rows.length) return;
-      const byRef = new Map((await runtime.list()).map((i) => [i.ref, i]));
+      const byRef = new Map((await this.answered(runtime.list())).map((i) => [i.ref, i]));
+      this.listing = false;
       await Promise.all(
         rows.map(async ({ name, stop_pending: since }) => {
           if (since) await this.retryStop(name, since, byRef.get(name));
@@ -205,6 +213,8 @@ export class InstanceKeeper {
       );
     } catch (error) {
       log.warn({ err: error }, "Checking the instances still to be stopped failed; trying again next check");
+    } finally {
+      this.listing = false;
     }
   }
 
@@ -219,7 +229,7 @@ export class InstanceKeeper {
     if (row?.stop_pending !== since) return;
     this.stopping.add(name);
     try {
-      await runtime.stop(name);
+      await this.answered(runtime.stop(name));
     } catch (error) {
       if (isAdapterError(error) && error.code === "not_found") await this.down(name, since);
       else log.error({ err: error, instance: name }, "Instance is to be stopped but may still run; trying again");
@@ -231,6 +241,37 @@ export class InstanceKeeper {
     await audit(db, { action: "instance.stop_retry", target: name, details: { ok: true } });
     // The runtime leaves out an instance it could not read, so a missing one counts as down only by its stop.
     if (!instance) await this.down(name, since);
+    else await this.startIfWanted(name);
+  }
+
+  /** The Docker client sets no time limit of its own; without one, a lost answer would end the retries for good. */
+  private async answered<T>(answer: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("No answer from the runtime"));
+      }, this.opts.answerLimitMs ?? ANSWER_LIMIT_MS);
+      timer.unref();
+    });
+    try {
+      return await Promise.race([answer, limit]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Started on purpose while its repeated stop was under way: the runtime saw it still up, then it went down. */
+  private async startIfWanted(name: string): Promise<void> {
+    const { db, runtime, log } = this.opts;
+    const row = await db.selectFrom("instances").select("stop_pending").where("name", "=", name).executeTakeFirst();
+    if (!row || row.stop_pending !== null || this.opts.paused?.()) return;
+    try {
+      await runtime.start(name);
+      log.info({ instance: name }, "Instance started while it was being stopped again; started it once more");
+      await audit(db, { action: "instance.autostart", target: name, details: { ok: true } });
+    } catch (error) {
+      log.error({ err: error, instance: name }, "Instance started while it was being stopped again may be down");
+    }
   }
 
   /**

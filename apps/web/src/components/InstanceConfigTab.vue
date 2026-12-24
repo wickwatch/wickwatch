@@ -36,6 +36,8 @@ import TemplateSaveDialog from "./TemplateSaveDialog.vue";
 const props = defineProps<{
   managed?: ManagedInstanceDetail | undefined;
   labels?: Record<string, string> | undefined;
+  /** It was to be stopped but still runs: without a start, wickwatch stops it after a deploy, too. */
+  stopFailed?: boolean;
 }>();
 const emit = defineEmits<{ changed: [] }>();
 const { t, locale } = useI18n();
@@ -192,7 +194,7 @@ const running = computed(() => isUp(deployment.value?.status));
 
 const confirmTitle = computed(() => {
   if (!deployment.value) return pending.value?.start ? t("deploy.createAndStart") : t("deploy.create");
-  if (running.value) return t("deploy.applyRestart", { version: version.value });
+  if (running.value && !pending.value?.start) return t("deploy.applyRestart", { version: version.value });
   return pending.value?.start
     ? t("deploy.applyAndStart", { version: version.value })
     : t("deploy.apply", { version: version.value });
@@ -201,9 +203,11 @@ const confirmMessage = computed(() => {
   const v = { version: version.value };
   const what = !deployment.value
     ? t(pending.value?.start ? "deploy.confirmCreateStart" : "deploy.confirmCreate", v)
-    : running.value
-      ? t("deploy.confirmApplyRunning", v)
-      : t(pending.value?.start ? "deploy.confirmApplyStart" : "deploy.confirmApply", v);
+    : props.stopFailed && !pending.value?.start
+      ? t("deploy.confirmApplyStopFailed", v)
+      : running.value
+        ? t("deploy.confirmApplyRunning", v)
+        : t(pending.value?.start ? "deploy.confirmApplyStart" : "deploy.confirmApply", v);
   return `${what} ${pending.value?.start || running.value ? t("deploy.elsewhere") : ""}`.trim();
 });
 
@@ -343,7 +347,7 @@ function changes(index: number): string[] {
             {{ running ? $t("deploy.applyRestart", { version }) : $t("deploy.apply", { version }) }}
           </button>
           <button
-            v-if="!running"
+            v-if="!running || stopFailed"
             type="button"
             class="btn"
             :disabled="busy || incomplete.length > 0"

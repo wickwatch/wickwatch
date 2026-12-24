@@ -195,7 +195,7 @@ async function remove() {
         <div v-if="isAdmin" class="head__actions">
           <template v-if="status">
             <IconButton
-              v-if="isUp(status)"
+              v-if="isUp(status) || data?.instance.stopFailedSince"
               icon="stop"
               :label="$t('action.stop')"
               show-label
@@ -285,7 +285,13 @@ async function remove() {
           {{ $t("instance.notCreated") }}
         </p>
       </template>
-      <InstanceConfigTab v-else :managed="managed" :labels="data?.instance.labels" @changed="reload" />
+      <InstanceConfigTab
+        v-else
+        :managed="managed"
+        :stop-failed="!!data?.instance.stopFailedSince"
+        :labels="data?.instance.labels"
+        @changed="reload"
+      />
     </template>
 
     <ConfirmDialog

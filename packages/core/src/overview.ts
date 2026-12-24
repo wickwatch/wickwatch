@@ -164,7 +164,7 @@ function overviewWith(input: OverviewInput, attributor: Attributor): Overview {
     // A stop on purpose is no crash, whatever exit code the bot ends with (the cTrader CLI ends with 1).
     const stopFailed = stopFailedSince(instance, input.stopPending?.get(instance.ref), input.time);
     const status = byUser && summary.status === "error" && !stopFailed ? "stopped" : summary.status;
-    const paused = shownPause(status, input.paused?.get(instance.ref));
+    const paused = stopFailed ? undefined : shownPause(status, input.paused?.get(instance.ref));
     return {
       ...summary,
       status,

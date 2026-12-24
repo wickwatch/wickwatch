@@ -143,6 +143,45 @@ describe("platform image", () => {
     expect((await detail()).stopFailedSince).toBeUndefined();
   });
 
+  it("stops a replacement again whose bot was stopped while the deploy ran", async () => {
+    await createInstance("x1", "GER40");
+    await inject("POST", "/instances/x1/start");
+    const { runtime } = t.adapters;
+    const update = runtime.update.bind(runtime);
+    vi.spyOn(runtime, "update").mockImplementationOnce(async (ref, spec) => {
+      // Stopped, seen down and settled, before the runtime starts the replacement.
+      await t.db.updateTable("instances").set({ should_run: 0, stopped_by_user: 1 }).where("name", "=", ref).execute();
+      return update(ref, spec);
+    });
+    expect((await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1" })).statusCode).toBe(200);
+    const row = await t.db
+      .selectFrom("instances")
+      .select(["should_run", "stop_pending"])
+      .where("name", "=", "x1")
+      .executeTakeFirstOrThrow();
+    expect(row.should_run).toBe(0);
+    expect(row.stop_pending).not.toBeNull();
+  });
+
+  it("ends the pause on a deploy with start although the bot still ran", async () => {
+    await createInstance("x1", "GER40");
+    await inject("POST", "/instances/x1/start");
+    const at = new Date().toISOString();
+    await t.db
+      .updateTable("instances")
+      .set({ should_run: 0, stopped_by_user: 1, stop_pending: at, paused_until: "2099-01-01T00:00:00.000Z" })
+      .where("name", "=", "x1")
+      .execute();
+    const deployed = await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1", start: true });
+    expect(deployed.statusCode).toBe(200);
+    const row = await t.db
+      .selectFrom("instances")
+      .select(["should_run", "stopped_by_user", "stop_pending", "paused_until"])
+      .where("name", "=", "x1")
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ should_run: 1, stopped_by_user: 0, stop_pending: null, paused_until: null });
+  });
+
   it("shows the image in use, and versions only after a check", async () => {
     expect((await inject("GET", "/platform")).json()).toEqual({
       platform: { image: `${DEMO}:1.0.0`, repository: DEMO, versions: [] },

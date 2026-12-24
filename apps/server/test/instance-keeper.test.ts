@@ -1,7 +1,7 @@
 import { AdapterError, type LogLine, type RuntimeAdapter, type RuntimeInstance } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbAccountDirectory } from "../src/accounts";
-import { InstanceKeeper, setShouldRun, stopAccount } from "../src/services/instance-keeper";
+import { InstanceKeeper, setShouldRun, startOnPurpose, stopAccount } from "../src/services/instance-keeper";
 import { withLogEvents } from "../src/services/log-tracker";
 import { loginAs, startApp, type TestApp } from "./helpers";
 
@@ -250,6 +250,69 @@ describe("a stop that failed", () => {
       expect(started).toEqual(["bot-c"]);
     });
     stop.mockRestore();
+  });
+
+  it("is sent again when it got no answer", async () => {
+    await toStop(60);
+    instances = [bot("running")];
+    const stop = vi.spyOn(runtime, "stop").mockReturnValueOnce(new Promise<void>(() => undefined));
+    const k = new InstanceKeeper({ db: t.db, runtime, log: t.app.log, now: () => now, answerLimitMs: 10 });
+    await k.check();
+    await k.check();
+    stop.mockRestore();
+    expect(stopped).toEqual(["bot-a"]);
+  });
+
+  it("is tried again after a query to the runtime that got no answer", async () => {
+    await toStop(60);
+    instances = [bot("running")];
+    const k = new InstanceKeeper({
+      db: t.db,
+      runtime,
+      log: t.app.log,
+      now: () => now,
+      answerLimitMs: 10,
+      paused: () => true,
+    });
+    const list = vi.spyOn(runtime, "list").mockReturnValueOnce(new Promise(() => undefined));
+    await k.check();
+    await k.check();
+    list.mockRestore();
+    expect(stopped).toEqual(["bot-a"]);
+  });
+
+  it("does not leave a bot down that was started while it was being stopped again", async () => {
+    await toStop(60);
+    instances = [bot("running")];
+    const stop = vi.spyOn(runtime, "stop").mockImplementationOnce(async () => {
+      await startOnPurpose(t.db, "bot-a", async () => undefined);
+    });
+    await keeper().check();
+    stop.mockRestore();
+    expect(started).toEqual(["bot-a"]);
+  });
+
+  it("does not count one moment twice when the runtime answers slowly", async () => {
+    await toStop(60);
+    const answers: (() => void)[] = [];
+    const list = vi.spyOn(runtime, "list").mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          answers.push(() => {
+            resolve([bot("stopped", 0)]);
+          }),
+        ),
+    );
+    const k = keeper();
+    const checks = [k.check(), k.check()];
+    await vi.waitFor(() => {
+      expect(answers.length).toBeGreaterThanOrEqual(2);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    for (const answer of answers) answer();
+    await Promise.all(checks);
+    list.mockRestore();
+    expect(await pending()).not.toBeNull();
   });
 
   it("keeps the time of the first stop when it is repeated, so the alert is not delayed", async () => {

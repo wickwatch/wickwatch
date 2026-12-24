@@ -74,8 +74,8 @@ export async function loadInstanceDetail(
     ...(logState ? { logState } : {}),
     ...(account ? { account } : {}),
   });
-  const paused = shownPause(instance.status, row && pauseOf(row));
   const stopFailed = stopFailedSince(instance, row?.stop_pending, now);
+  const paused = stopFailed ? undefined : shownPause(instance.status, row && pauseOf(row));
   const summary = {
     ...detail.instance,
     ...(paused ? { paused } : {}),

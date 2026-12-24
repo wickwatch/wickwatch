@@ -511,6 +511,8 @@ export class GlobalPauseService {
               .updateTable("instances")
               .set({ should_run: 0, stopped_by_user: 1, held_by_pause: 1 })
               .where("name", "in", held)
+              // Stopped on purpose since the rows were read.
+              .where("stop_pending", "is", null)
               .execute();
           }
         });

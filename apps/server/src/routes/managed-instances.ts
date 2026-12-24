@@ -57,7 +57,7 @@ import {
   type ConfigRow,
 } from "../services/instance-configs";
 import type { Images } from "../services/images";
-import { endPause, startOnPurpose, setShouldRun } from "../services/instance-keeper";
+import { endPause, notePendingStop, startOnPurpose, setShouldRun } from "../services/instance-keeper";
 import type { SymbolCache } from "../services/symbols";
 
 /** A rejected configuration; `issues` and `unknown` are set for `invalid_parameters`. */
@@ -511,11 +511,21 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
     const replaced = instance.deployment !== undefined;
     const row = await db
       .selectFrom("instances")
-      .select(["paused_until", "image"])
+      .select(["paused_until", "image", "stopped_by_user", "stop_pending"])
       .where("name", "=", name)
       .executeTakeFirst();
     const paused = row?.paused_until != null;
     const image = options.image ?? row?.image ?? instance.deployment?.image;
+    /** Whether a stop on purpose still stands: one that came during the deploy, or without `start` one still pending. */
+    const stoppedMeanwhile = async () => {
+      const now = await db
+        .selectFrom("instances")
+        .select(["stopped_by_user", "stop_pending"])
+        .where("name", "=", name)
+        .executeTakeFirst();
+      if (now?.stopped_by_user !== 1) return false;
+      return now.stop_pending !== null || row?.stopped_by_user === 0 || (!options.start && row?.stop_pending != null);
+    };
     const apply = async () => {
       const launched = await launch({
         credentials: await entry.credentials(),
@@ -553,11 +563,18 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         await adapters.runtime.start(name);
         // Started by hand: no longer one the global pause stopped, so its state shows and alerts again.
         app.pause.release({ ref: name, run: true });
-        runtime = (await adapters.runtime.list()).find((i) => i.ref === name) ?? runtime;
+        // It started: an unreadable status must not count as a failed start, which would bring back an earlier stop.
+        const instances = await adapters.runtime.list().catch(() => []);
+        runtime = instances.find((i) => i.ref === name) ?? { ...runtime, status: "running" };
       }
       // A new version for an instance its schedule holds stopped keeps the pause: it starts when the pause ends.
       // Settings alone change nothing about whether it is meant to run: a crashed one was not stopped by the user.
-      if (!options.onlySettings && (started || !paused)) {
+      if (await stoppedMeanwhile()) {
+        // The runtime started the replacement as the old one ran when it began: the instance keeper stops it.
+        if (isUp(runtime.status)) {
+          await db.updateTable("instances").set(notePendingStop()).where("name", "=", name).execute();
+        }
+      } else if (!options.onlySettings && (options.start || !paused)) {
         await endPause(db, name);
         await setShouldRun(db, name, isUp(runtime.status), true);
         // The start's change notice read the pause before it ended: the account's quiet time ends now, not at the next
