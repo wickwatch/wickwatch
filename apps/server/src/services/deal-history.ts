@@ -37,6 +37,8 @@ export interface DealHistory {
  */
 export function createDealHistory(broker: BrokerAdapter, store: DealStore, log: FastifyBaseLogger): DealHistory {
   const running = new Map<number, Promise<void>>();
+  /** How far a repeated walk got, by account id. */
+  const repeated = new Map<number, number>();
   const failed = new Map<number, number>();
   const now = () => store.now().getTime();
   const repeat = (walkedAt: Date) => now() - walkedAt.getTime() > REPEAT_MS;
@@ -59,14 +61,16 @@ export function createDealHistory(broker: BrokerAdapter, store: DealStore, log: 
         await ask(from, Math.min(from + CHUNK_MS, end));
     }
     if (covered?.walkedAt && !repeat(covered.walkedAt)) return;
-    // The first walk goes on below what is stored; a repeated one reads everything again.
-    const start = covered && !covered.walkedAt ? covered.from.getTime() : end;
+    // The first walk goes on below what is stored; a repeated one reads everything again, after a failure from there.
+    const start = covered && !covered.walkedAt ? covered.from.getTime() : (repeated.get(entry.id) ?? end);
     const limit = end - MAX_YEARS * 365 * DAY_MS;
     let empty = 0;
     for (let to = start; to > limit && empty < EMPTY_CHUNKS; to -= CHUNK_MS) {
       empty = (await ask(to - CHUNK_MS, to)) ? 0 : empty + 1;
+      if (covered?.walkedAt) repeated.set(entry.id, to - CHUNK_MS);
     }
     await store.markWalked(entry.id);
+    repeated.delete(entry.id);
   }
 
   /** One load per account at a time. */
