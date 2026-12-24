@@ -231,7 +231,7 @@ describe("OverviewLoader", () => {
       const fast = makeLoader({ answerWaitMs: 20 });
       const now = new Date();
       const { instances } = await fast.overview(now);
-      const instance = instances.find((i) => i.account === "1111111" && i.openPositions > 0);
+      const instance = instances.find((i) => i.account === "1111111" && (i.openPositions ?? 0) > 0);
       const { stats, release } = hangStats();
       const later = new Date(now.getTime() + 60_000);
       let known: number | undefined | "waiting" = "waiting";
