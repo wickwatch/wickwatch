@@ -1,4 +1,4 @@
-import type { BrokerAdapter, Credentials, Deal } from "@wickwatch/core";
+import { groupBy, type BrokerAdapter, type Credentials, type Deal } from "@wickwatch/core";
 import type { FastifyBaseLogger } from "fastify";
 import type { Insertable, Selectable } from "kysely";
 import { findAccountId, type AccountDirectory } from "../accounts";
@@ -14,8 +14,8 @@ export interface DealCoverage {
   /** Every deal between these times is stored. */
   from: Date;
   to: Date;
-  /** Nothing older is left at the broker. */
-  complete: boolean;
+  /** When the older history was last read to its start; missing before. */
+  walkedAt?: Date;
 }
 
 export interface DealStoreOptions {
@@ -50,10 +50,10 @@ export class DealStore {
 
   /** Stores an answer and extends the covered time by its range, unless a gap lies between. */
   async record(accountId: number, from: Date, to: Date, deals: Deal[], asked: Date): Promise<void> {
-    const rows = toRows(accountId, deals);
+    const answer = toRows(accountId, deals);
     await this.options.db.transaction().execute(async (trx) => {
-      const first = rows[0]?.time;
-      const last = rows.at(-1)?.time;
+      const first = answer[0]?.time;
+      const last = answer.at(-1)?.time;
       if (first !== undefined && last !== undefined) {
         const stored = await trx
           .selectFrom("deals")
@@ -63,6 +63,7 @@ export class DealStore {
           .where("time", "<=", last)
           .execute();
         const known = new Map(stored.map((row) => [keyOf(row), row]));
+        const rows = numberFills(answer, stored);
         // Most answers repeat what is stored: only what is new or says more is written.
         const changed = rows.flatMap((row) => {
           const old = known.get(keyOf(row));
@@ -88,7 +89,7 @@ export class DealStore {
       if (!covered) {
         await trx
           .insertInto("deal_coverage")
-          .values({ account_id: accountId, covered_from: start, covered_to: end })
+          .values({ account_id: accountId, covered_from: start, covered_to: end, walked_at: null })
           .execute();
       } else if (start <= covered.covered_to && end >= covered.covered_from) {
         const covered_from = start < covered.covered_from ? start : covered.covered_from;
@@ -110,14 +111,19 @@ export class DealStore {
       .selectAll()
       .where("account_id", "=", accountId)
       .executeTakeFirst();
-    return row && { from: new Date(row.covered_from), to: new Date(row.covered_to), complete: row.complete === 1 };
+    if (!row) return undefined;
+    return {
+      from: new Date(row.covered_from),
+      to: new Date(row.covered_to),
+      ...(row.walked_at !== null ? { walkedAt: new Date(row.walked_at) } : {}),
+    };
   }
 
-  /** The broker has no deals older than those covered. */
-  async markComplete(accountId: number): Promise<void> {
+  /** The older history was read to its start. */
+  async markWalked(accountId: number): Promise<void> {
     await this.options.db
       .updateTable("deal_coverage")
-      .set({ complete: 1 })
+      .set({ walked_at: this.now().toISOString() })
       .where("account_id", "=", accountId)
       .execute();
   }
@@ -174,47 +180,68 @@ const COLUMNS = [
 
 const keyOf = (row: Pick<Row, "time" | "deal_id" | "fill">) => JSON.stringify([row.time, row.deal_id, row.fill]);
 
-/** Oldest first. An adapter may name several fills of one order by the same id: those of the same time are counted. */
+/** Oldest first; `fill` is set by numberFills. */
 function toRows(accountId: number, deals: Deal[]): Row[] {
-  const fills = new Map<string, number>();
   return deals
-    .map((deal) => {
-      const time = new Date(deal.time).toISOString();
-      const same = JSON.stringify([time, deal.id]);
-      const fill = fills.get(same) ?? 0;
-      fills.set(same, fill + 1);
-      return {
-        account_id: accountId,
-        deal_id: deal.id,
-        time,
-        fill,
-        position_id: deal.positionId,
-        symbol: deal.symbol,
-        side: deal.side,
-        volume: deal.volume,
-        price: deal.price,
-        pnl: deal.pnl,
-        commission: deal.commission ?? null,
-        swap: deal.swap ?? null,
-        label: deal.label ?? null,
-        entry_price: deal.entryPrice ?? null,
-        initial_stop_loss: deal.initialStopLoss ?? null,
-        opened_at: deal.openedAt ?? null,
-      };
-    })
+    .map((deal) => ({
+      account_id: accountId,
+      deal_id: deal.id,
+      time: new Date(deal.time).toISOString(),
+      fill: 0,
+      position_id: deal.positionId,
+      symbol: deal.symbol,
+      side: deal.side,
+      volume: deal.volume,
+      price: deal.price,
+      pnl: deal.pnl,
+      commission: deal.commission ?? null,
+      swap: deal.swap ?? null,
+      label: deal.label ?? null,
+      entry_price: deal.entryPrice ?? null,
+      initial_stop_loss: deal.initialStopLoss ?? null,
+      opened_at: deal.openedAt ?? null,
+    }))
     .sort((a, b) => a.time.localeCompare(b.time));
 }
 
-/** The newer row, with what it leaves out (e.g. the initial stop when the broker did not answer that query) kept. */
+const sameDeal = (row: Row) => JSON.stringify([row.time, row.deal_id]);
+
+/**
+ * An adapter may name several fills of one order by the same id and time: each gets the number of the stored fill with
+ * its volume and price, whatever the order or completeness of the answer, or else the next free number. A single deal
+ * is the single one stored, also when the broker corrected it.
+ */
+function numberFills(answer: Row[], stored: Row[]): Row[] {
+  const known = groupBy(stored, sameDeal);
+  return [...groupBy(answer, sameDeal)].flatMap(([key, rows]) => {
+    const left = [...(known.get(key) ?? [])];
+    const single = rows.length === 1 && left.length === 1 ? left[0] : undefined;
+    if (single) return rows.map((row) => ({ ...row, fill: single.fill }));
+    let next = Math.max(-1, ...left.map((row) => row.fill)) + 1;
+    return rows.map((row) => {
+      const at = left.findIndex((old) => old.volume === row.volume && old.price === row.price);
+      const [match] = at < 0 ? [] : left.splice(at, 1);
+      return { ...row, fill: match ? match.fill : next++ };
+    });
+  });
+}
+
+/**
+ * The newer row, with what it leaves out (e.g. the initial stop when the broker did not answer that query) kept. Of two
+ * opening times the earlier one is right, and its stop with it: an adapter that looks back only so far from a short
+ * range may take a later order of the position for its opening.
+ */
 function merge(old: Row, row: Row): Insertable<DealsTable> & Row {
+  const differ = old.opened_at !== null && row.opened_at !== null && old.opened_at !== row.opened_at;
+  const opening = differ && (old.opened_at ?? "") < (row.opened_at ?? "") ? old : row;
   return {
     ...row,
     commission: row.commission ?? old.commission,
     swap: row.swap ?? old.swap,
     label: row.label ?? old.label,
     entry_price: row.entry_price ?? old.entry_price,
-    initial_stop_loss: row.initial_stop_loss ?? old.initial_stop_loss,
-    opened_at: row.opened_at ?? old.opened_at,
+    initial_stop_loss: differ ? opening.initial_stop_loss : (row.initial_stop_loss ?? old.initial_stop_loss),
+    opened_at: opening.opened_at ?? old.opened_at,
   };
 }
 

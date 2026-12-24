@@ -353,8 +353,8 @@ export interface DealCoverageTable {
   account_id: number;
   covered_from: string;
   covered_to: string;
-  /** 1 when the broker has no older deals. */
-  complete: Generated<number>;
+  /** When the older history was last read to its start; null before. Read again now and then, see deal-history.ts. */
+  walked_at: string | null;
 }
 
 export interface Database {
