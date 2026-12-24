@@ -16,7 +16,7 @@ export const instanceAlgos: Migration = {
       .addColumn("since", "text", (c) => c.notNull())
       .execute();
     // So far only the time a configuration was saved is known, not when it was applied. One saved but not applied yet
-    // is put right by the instance keeper (syncAlgos).
+    // is put right by the instance keeper (syncAlgos) from the last start of the container on.
     await sql`
       INSERT INTO instance_algos (account_id, instance, algo_id, algo_name, since)
       SELECT account_id, name, algo_id, algo_name, created_at FROM (

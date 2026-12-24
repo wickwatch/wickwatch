@@ -91,7 +91,7 @@ describe("StatisticsView", () => {
     expect(wrapper.text()).toMatch(/could not ask the broker about Main · 1111111 since .*2026/);
     expect(wrapper.text()).toContain("fewer than 30");
     expect(wrapper.find('[role="status"]').text()).toMatch(
-      /95 trades.*about Paused · 2222222 since .* because of a pause.*Warning.*still missing/s,
+      /95 trades.*about Paused · 2222222 on .* because of a pause.*Warning.*still missing/s,
     );
   });
 

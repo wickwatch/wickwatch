@@ -1133,9 +1133,11 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
             // Gone: an instance created again under its name is not one the global pause stopped.
             app.pause.release({ ref: name, run: false });
           }
-          await db.deleteFrom("instances").where("id", "=", instance.id).execute();
-          // Its trades keep their algo; a bot set up elsewhere under this name does not take it over.
-          await noteAlgo(db, { accountId: instance.account.id, instance: name, algo: null, since: new Date() });
+          await db.transaction().execute(async (trx) => {
+            await trx.deleteFrom("instances").where("id", "=", instance.id).execute();
+            // Its trades keep their algo; a bot set up elsewhere under this name does not take it over.
+            await noteAlgo(trx, { accountId: instance.account.id, instance: name, algo: null, since: new Date() });
+          });
           return { versions: instance.config.version, containerRemoved };
         },
         (details) => details,

@@ -159,7 +159,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
 
     <p v-if="error" class="tone-negative" role="alert">{{ $t(error) }}</p>
     <!-- Says that new figures have arrived and what they miss; what changes in the table is not announced. -->
-    <div class="notices" role="status">
+    <div class="notices" role="status" aria-atomic="false">
       <p class="visually-hidden">
         {{ loading || !data ? "" : $t("statistics.loaded", { count: data.total.trades }, data.total.trades) }}
       </p>
