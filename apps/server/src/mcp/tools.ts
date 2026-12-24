@@ -73,7 +73,7 @@ export function wickwatchTools(deps: ToolDeps): McpTool[] {
       name: "get_alerts",
       title: "Alerts",
       description:
-        "Current alerts: stopped, crashed or disconnected instances, broker errors, challenge limits and breaches, " +
+        "Current alerts: stopped, crashed, disconnected or silent instances, broker errors, challenge limits and breaches, " +
         "an unsynchronised clock. `subject` is the instance name or account number.",
       input: Type.Object({}),
       run: async () => (await overview.overview()).alerts,
