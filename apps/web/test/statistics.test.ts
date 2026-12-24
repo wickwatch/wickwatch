@@ -39,7 +39,11 @@ const STATS: Statistics = {
     ],
     symbol: [],
     account: [{ ...group("Main", 40, [money("USD", 1)]), account: "1111111" }],
-    weekday: [group("1", 40, [money("USD", 1)]), group("0", 40, [money("USD", 9)]), group(undefined, 3, [money("USD", -5)])],
+    weekday: [
+      group("1", 40, [money("USD", 1)]),
+      group("0", 40, [money("USD", 9)]),
+      group(undefined, 3, [money("USD", -5)]),
+    ],
     hour: [group("9", 40, [money("USD", 1)])],
   },
   bots: bots.map(({ key, name }) => ({ key, name: name! })),
