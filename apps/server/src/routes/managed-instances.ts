@@ -560,7 +560,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
       const since = new Date();
       let runtime = replaced ? await adapters.runtime.update(name, spec) : await adapters.runtime.create(spec);
       await db.updateTable("instances").set({ image: launched.image }).where("name", "=", name).execute();
-      await noteAlgo(db, { accountId: entry.id, instance: name, algo: config.algo.name, since });
+      await noteAlgo(db, { accountId: entry.id, instance: name, algo: { id: algo.id, name: algo.name }, since });
       const started = options.start && runtime.status !== "running";
       if (started) {
         await adapters.runtime.start(name);
@@ -1134,6 +1134,8 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
             app.pause.release({ ref: name, run: false });
           }
           await db.deleteFrom("instances").where("id", "=", instance.id).execute();
+          // Its trades keep their algo; a bot set up elsewhere under this name does not take it over.
+          await noteAlgo(db, { accountId: instance.account.id, instance: name, algo: null, since: new Date() });
           return { versions: instance.config.version, containerRemoved };
         },
         (details) => details,

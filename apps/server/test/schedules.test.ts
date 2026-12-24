@@ -271,7 +271,12 @@ describe("scheduler", () => {
     // The keeper's list was taken before the scheduler's stop went through.
     const running = { list: async () => [{ ref: "bot-a", labels: {}, status: "running", restartCount: 0 }] };
     await scheduler().check();
-    await new InstanceKeeper({ db: t.db, runtime: running as unknown as RuntimeAdapter, log: t.app.log }).check();
+    await new InstanceKeeper({
+      labelPrefix: "wickwatch",
+      db: t.db,
+      runtime: running as unknown as RuntimeAdapter,
+      log: t.app.log,
+    }).check();
     expect(await row()).toMatchObject({ should_run: 0, paused_until: "2026-10-25T22:00:00.000Z" });
   });
 

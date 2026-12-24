@@ -246,7 +246,7 @@ describe("managed instances", () => {
     expect(await noted()).toEqual([row]);
     await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1" });
     expect((await inject("DELETE", "/managed-instances/x1", { confirm: "x1" })).statusCode).toBe(204);
-    expect(await noted()).toEqual([row]);
+    expect(await noted()).toEqual([row, { instance: "x1", algo_name: null }]);
   });
 
   it("ends the account's quiet time when a deploy starts the instance its schedule held", async () => {

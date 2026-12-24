@@ -281,6 +281,7 @@ export const algoRoutes: FastifyPluginAsyncTypebox<{ db: Db; adapters: Adapters;
             .set({ algo_name: name, algo_version: version })
             .where("algo_id", "=", row.id)
             .execute();
+          await trx.updateTable("instance_algos").set({ algo_name: name }).where("algo_id", "=", row.id).execute();
           if (name === row.name) return { templates: 0, settings: false };
           const left = await trx.selectFrom("algos").select("id").where("name", "=", row.name).executeTakeFirst();
           if (left) return { templates: 0, settings: false };

@@ -237,6 +237,7 @@ export async function buildApp({
     runtime: adapters.runtime,
     brokerId: adapters.broker.id,
     labelPrefix,
+    pause,
     prefix: api,
   });
   await app.register(credentialRoutes, { db, cipher, adapters, prefix: api });

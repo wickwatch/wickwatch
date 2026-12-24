@@ -120,7 +120,10 @@ const older = computed(() =>
     .join(", "),
 );
 const behind = computed(
-  () => data.value?.incomplete.flatMap((a) => (a.until ? [{ account: accountLabel(a), until: a.until }] : [])) ?? [],
+  () =>
+    data.value?.incomplete.flatMap((a) =>
+      a.until ? [{ account: accountLabel(a), until: a.until, paused: a.paused }] : [],
+    ) ?? [],
 );
 const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < FEW_TRADES));
 </script>
@@ -155,14 +158,21 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
     </div>
 
     <p v-if="error" class="tone-negative" role="alert">{{ $t(error) }}</p>
-    <AppBanner v-for="b in behind" :key="b.account" tone="warning">{{
-      $t("statistics.behind", { account: b.account, since: formatDateTime(locale, b.until) })
-    }}</AppBanner>
-    <AppBanner v-if="older" tone="neutral">{{ $t("statistics.older", { accounts: older }) }}</AppBanner>
-    <!-- Says that new figures have arrived; what changes in the table is not announced. -->
-    <p class="visually-hidden" role="status">
-      {{ loading || !data ? "" : $t("statistics.loaded", { count: data.total.trades }, data.total.trades) }}
-    </p>
+    <!-- Says that new figures have arrived and what they miss; what changes in the table is not announced. -->
+    <div class="notices" role="status">
+      <p class="visually-hidden">
+        {{ loading || !data ? "" : $t("statistics.loaded", { count: data.total.trades }, data.total.trades) }}
+      </p>
+      <template v-for="b in behind" :key="b.account">
+        <AppBanner v-if="b.paused" tone="neutral">{{
+          $t("statistics.behindPaused", { account: b.account, since: formatDateTime(locale, b.until) })
+        }}</AppBanner>
+        <AppBanner v-else tone="warning" :title="$t('alert.level.warning')">{{
+          $t("statistics.behind", { account: b.account, since: formatDateTime(locale, b.until) })
+        }}</AppBanner>
+      </template>
+      <AppBanner v-if="older" tone="neutral">{{ $t("statistics.older", { accounts: older }) }}</AppBanner>
+    </div>
     <AppSpinner v-if="loading && !data" />
     <section v-else-if="data" class="panel card" :aria-label="$t('statistics.title')" :aria-busy="loading">
       <div class="buttons" role="group" :aria-label="$t('statistics.groupBy')">
@@ -353,6 +363,15 @@ tbody th {
   display: inline-block;
   width: 1em;
   text-align: left;
+}
+
+.notices {
+  display: grid;
+  gap: var(--ww-space-3);
+}
+
+.notices:not(:has(.banner)) {
+  display: contents;
 }
 
 .notes {

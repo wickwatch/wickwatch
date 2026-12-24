@@ -59,7 +59,9 @@ export const Statistics = Type.Object({
       displayName: Type.String(),
       /** Older trades are not loaded yet, e.g. of a paused account. */
       older: Type.Boolean(),
-      /** Set when the broker could not be asked for days: trades since then are missing. */
+      /** The broker is not asked on purpose, as the account or wickwatch is paused. */
+      paused: Type.Boolean(),
+      /** Set when the broker was not asked for days: trades since then are missing. */
       until: Type.Optional(IsoTime),
     }),
   ),

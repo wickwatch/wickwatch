@@ -357,13 +357,15 @@ export interface DealCoverageTable {
   walked_at: string | null;
 }
 
-/** From when on an instance ran an algo; a row per change of the algo, kept when the instance is deleted. */
+/** From when on an instance ran an algo version; a row per change, kept when the instance is deleted. */
 export interface InstanceAlgosTable {
   id: Generated<number>;
   account_id: number;
   /** Instance name. */
   instance: string;
-  algo_name: string;
+  algo_id: number | null;
+  /** Null from when the instance was deleted. */
+  algo_name: string | null;
   since: string;
 }
 

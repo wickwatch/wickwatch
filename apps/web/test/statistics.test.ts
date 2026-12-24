@@ -30,8 +30,8 @@ const STATS: Statistics = {
     account: [{ ...group("Main", 40, [money("USD", 1)]), account: "1111111" }],
   },
   incomplete: [
-    { number: "2222222", displayName: "Paused", older: true },
-    { number: "1111111", displayName: "Main", older: false, until: "2026-12-01T12:00:00.000Z" },
+    { number: "2222222", displayName: "Paused", older: true, paused: true, until: "2026-11-01T12:00:00.000Z" },
+    { number: "1111111", displayName: "Main", older: false, paused: false, until: "2026-12-01T12:00:00.000Z" },
   ],
 };
 const ACCOUNTS = [
@@ -90,7 +90,9 @@ describe("StatisticsView", () => {
     expect(wrapper.text()).toContain("still missing for: Paused · 2222222.");
     expect(wrapper.text()).toMatch(/could not ask the broker about Main · 1111111 since .*2026/);
     expect(wrapper.text()).toContain("fewer than 30");
-    expect(wrapper.find('[role="status"]').text()).toBe("95 trades");
+    expect(wrapper.find('[role="status"]').text()).toMatch(
+      /95 trades.*about Paused · 2222222 since .* because of a pause.*Warning.*still missing/s,
+    );
   });
 
   it("sorts by a column, and the other way round on the second click", async () => {

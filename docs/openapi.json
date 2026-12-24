@@ -6561,7 +6561,8 @@
                         "required": [
                           "number",
                           "displayName",
-                          "older"
+                          "older",
+                          "paused"
                         ],
                         "properties": {
                           "number": {
@@ -6571,6 +6572,9 @@
                             "type": "string"
                           },
                           "older": {
+                            "type": "boolean"
+                          },
+                          "paused": {
                             "type": "boolean"
                           },
                           "until": {

@@ -562,7 +562,8 @@
     "none": "Keine geschlossenen Trades in diesem Zeitraum.",
     "older": "Ältere Trades fehlen noch für: {accounts}. Sie werden im Hintergrund geladen, bei einem pausierten Konto, sobald es fortgesetzt wird.",
     "behind": "wickwatch konnte den Broker seit {since} nicht zu {account} fragen: Danach geschlossene Trades fehlen.",
-    "loaded": "{count} Trade | {count} Trades"
+    "loaded": "{count} Trade | {count} Trades",
+    "behindPaused": "Der Broker wird seit {since} wegen einer Pause nicht zu {account} gefragt: Danach geschlossene Trades werden geladen, sobald sie endet."
   },
   "trade": {
     "opened": "Eröffnet",

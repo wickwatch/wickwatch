@@ -101,23 +101,25 @@ describe("GET /statistics", () => {
 
   it("counts a trade for the algo its instance ran when it opened, also for a name used again", async () => {
     const ran = (algo: string, days: number) =>
-      noteAlgo(t.db, { accountId, instance: "bot-a", algo, since: daysAgo(days) });
+      noteAlgo(t.db, { accountId, instance: "bot-a", algo: { id: null, name: algo }, since: daysAgo(days) });
     await ran("First-v1.0", 50);
     await ran("First-v1.0", 40);
     await ran("First-v1.1", 30);
     await ran("Second", 10);
-    expect(await t.db.selectFrom("instance_algos").select("id").execute()).toHaveLength(3);
+    // Deleted: a bot set up elsewhere under its name counts by the instance.
+    await noteAlgo(t.db, { accountId, instance: "bot-a", algo: null, since: daysAgo(4) });
+    expect(await t.db.selectFrom("instance_algos").select("id").execute()).toHaveLength(4);
     await store.record(
       accountId,
       daysAgo(90),
       new Date(),
       // Before the first one, under the first two, opened before and closed after the change, and after it.
-      [deal(60), deal(40), deal(20), deal(9, { openedAt: daysAgo(11).toISOString() }), deal(5)],
+      [deal(60), deal(40), deal(20), deal(9, { openedAt: daysAgo(11).toISOString() }), deal(5), deal(3)],
       new Date(),
     );
     const { body } = await get("?account=1111111");
     expect(body.groups.bot.map((g) => [g.name, g.stats.trades])).toEqual([
-      ["bot-a", 1],
+      ["bot-a", 2],
       ["First", 3],
       ["Second", 1],
     ]);
@@ -129,8 +131,17 @@ describe("GET /statistics", () => {
     await store.markWalked(accountId);
     const incomplete = async () => (await get("?account=1111111")).body.incomplete;
     expect(await incomplete()).toEqual([
-      { number: "1111111", displayName: expect.any(String) as string, older: false, until: stale.toISOString() },
+      {
+        number: "1111111",
+        displayName: expect.any(String) as string,
+        older: false,
+        paused: false,
+        until: stale.toISOString(),
+      },
     ]);
+    const holds = vi.spyOn(t.app.pause, "holds").mockReturnValue(true);
+    expect(await incomplete()).toMatchObject([{ paused: true, until: stale.toISOString() }]);
+    holds.mockRestore();
     const stats = { balance: 1, equity: 1, time: stale.toISOString() };
     await t.db
       .updateTable("accounts")

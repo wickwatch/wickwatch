@@ -10,6 +10,7 @@ import {
 import type { AccountDirectory } from "../accounts";
 import type { Db } from "../db";
 import type { DealStore } from "./deal-store";
+import type { GlobalPauseService } from "./global-pause";
 import { loadAlgoTimes } from "./instance-algos";
 import { loadOverrides, loadRemembered } from "./overrides";
 
@@ -24,6 +25,7 @@ export interface StatisticsDeps {
   runtime: RuntimeAdapter;
   brokerId: string;
   labelPrefix: string;
+  pause: Pick<GlobalPauseService, "holds">;
 }
 
 /**
@@ -31,7 +33,7 @@ export interface StatisticsDeps {
  * broker is not asked, so it works for paused accounts, too; the runtime is, as its instances decide whose trades they are.
  */
 export async function loadStatistics(
-  { db, accounts, deals: store, runtime, brokerId, labelPrefix }: StatisticsDeps,
+  { db, accounts, deals: store, runtime, brokerId, labelPrefix, pause }: StatisticsDeps,
   { days, account }: { days?: number | undefined; account?: string | undefined },
   now = new Date(),
 ): Promise<Statistics | undefined> {
@@ -86,8 +88,9 @@ export async function loadStatistics(
       const end = entry.paused ? Math.min(now.getTime(), Date.parse(entry.paused.since)) : now.getTime();
       const behind = covered !== undefined && end - covered.to.getTime() > BEHIND_MS;
       if (!older && !behind) return [];
+      const { number, displayName } = entry;
       const until = behind ? { until: toIsoTime(covered.to) } : {};
-      return [{ number: entry.number, displayName: entry.displayName, older, ...until }];
+      return [{ number, displayName, older, paused: entry.paused !== undefined || pause.holds(number), ...until }];
     }),
   };
 }

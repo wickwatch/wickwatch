@@ -562,7 +562,8 @@
     "none": "No closed trades in this time range.",
     "older": "Older trades are still missing for: {accounts}. They are loaded in the background; for a paused account once it is resumed.",
     "behind": "wickwatch could not ask the broker about {account} since {since}: trades closed after that are missing.",
-    "loaded": "{count} trade | {count} trades"
+    "loaded": "{count} trade | {count} trades",
+    "behindPaused": "The broker has not been asked about {account} since {since} because of a pause: trades closed after that are loaded once it ends."
   },
   "trade": {
     "opened": "Opened",

@@ -146,7 +146,13 @@ try {
   });
   // Starts managed instances again that a host or Docker restart ended (see the class for the rules).
   const paused = () => app.pause.active();
-  const keeper = new InstanceKeeper({ db, runtime: app.adapters.runtime, log: app.log, paused });
+  const keeper = new InstanceKeeper({
+    db,
+    runtime: app.adapters.runtime,
+    log: app.log,
+    paused,
+    labelPrefix: config.labelPrefix,
+  });
   const scheduler = new Scheduler({
     db,
     runtime: app.adapters.runtime,
