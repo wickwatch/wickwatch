@@ -170,6 +170,7 @@ async function remove() {
             <h1 class="mono">{{ name }}</h1>
             <StatusBadge
               :instance="status"
+              :stop-failed="!!data?.instance.stopFailedSince"
               :connection-lost="!!data?.instance.connectionLostSince"
               :silent="!!data?.instance.silentSince"
               :not-created="!data && !!managed && !managed.deployment"

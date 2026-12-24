@@ -58,7 +58,7 @@ Docker's `on-failure` restarts a bot that crashed, but not one that ended cleanl
 
 - An instance that is running is meant to run. wickwatch takes running instances over only at its first check after it started (e.g. ones started while it was down); later it changes "meant to run" only through its own actions.
 - Start, restart and applying a configuration with start set it; stop, the emergency stop and the loss guard clear it before stopping the container.
-- A stop is noted until the instance was seen down. While it still runs, wickwatch stops it again (`instance.stop_retry`), also after its own restart; such an instance is not taken over as meant to run.
+- A stop by hand, by the emergency stop, the loss guard or a schedule is noted until the instance was seen down. While it still runs, wickwatch stops it again (`instance.stop_retry`), also after its own restart; such an instance is not taken over as meant to run, and neither a deploy without start nor the end of a pause cancels the stop. A stop by a log rule or by **Pause everything** is not repeated.
 - An instance that ended cleanly while meant to run is started again and audit-logged (`instance.autostart`).
 - An instance that stopped itself (the broker adapter recognises it in the log, for cTrader "cBot stopped itself") is no longer meant to run and stays stopped, e.g. after its own daily loss rule. See [`BOT-CONTRACT.md`](BOT-CONTRACT.md).
 - An instance that ends again within 10 minutes of an automatic start is left stopped (`instance.autostart_gave_up`), so a broken configuration does not loop.

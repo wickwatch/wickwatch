@@ -23,6 +23,7 @@
     "stale": "Daten veraltet",
     "unknown": "Unbekannt",
     "connectionLost": "Verbindung verloren",
+    "stopFailed": "Stopp fehlgeschlagen",
     "silent": "Kein Lebenszeichen",
     "notCreated": "Kein Container",
     "paused": "Pausiert"
@@ -400,6 +401,7 @@
       "instance_error": "{subject} läuft wieder",
       "instance_disconnected": "{subject} ist wieder mit dem Broker verbunden",
       "instance_silent": "{subject} gibt wieder Lebenszeichen",
+      "instance_stop_failed": "Der fehlgeschlagene Stopp von {subject} ist erledigt: Die Instanz steht oder wurde wieder gestartet",
       "account_error": "Konto {subject} ist wieder erreichbar",
       "challenge_limit": "Konto {subject}: {rule} wieder unter der Warnschwelle",
       "challenge_inactive": "Konto {subject} hat wieder gehandelt",

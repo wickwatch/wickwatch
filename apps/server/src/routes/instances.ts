@@ -8,7 +8,7 @@ import type { Db } from "../db";
 import { actor, requireAdmin } from "../plugins/auth";
 import { ErrorBody } from "../plugins/errors";
 import { auditOutcome } from "../services/audit";
-import { dropPendingStop, endPause, setShouldRun } from "../services/instance-keeper";
+import { endPause, startOnPurpose, setShouldRun } from "../services/instance-keeper";
 import type { DealHistory } from "../services/deal-history";
 import { LOG_SEARCH_LIMIT, searchLog, type LogReader } from "../services/log-archive";
 import type { LogTracker } from "../services/log-tracker";
@@ -222,9 +222,10 @@ export const instanceRoutes: FastifyPluginAsyncTypebox<InstanceRouteOptions> = a
         // Before stopping, so the instance keeper does not see it ended while still "meant to run". What the user does
         // ends a schedule's pause: started by hand it runs on, stopped by hand it stays stopped.
         await endPause(db, ref);
-        if (action === "stop") await setShouldRun(db, ref, false, true);
-        else await dropPendingStop(db, ref);
-        await adapters.runtime[action](ref);
+        if (action === "stop") {
+          await setShouldRun(db, ref, false, true);
+          await adapters.runtime.stop(ref);
+        } else await startOnPurpose(db, ref, () => adapters.runtime[action](ref));
         // A bot without a managed row the global pause stopped: resume leaves it as the user left it. Only once the
         // action went through: one that failed leaves it to resume, which names it if it cannot start it either. A
         // pause that read the runtime after the action was done keeps it.

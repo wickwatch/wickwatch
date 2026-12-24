@@ -162,16 +162,14 @@ function overviewWith(input: OverviewInput, attributor: Attributor): Overview {
     );
     const byUser = input.stoppedByUser?.has(instance.ref) ?? false;
     // A stop on purpose is no crash, whatever exit code the bot ends with (the cTrader CLI ends with 1).
-    const pending = input.stopPending?.get(instance.ref);
-    const stopFailed =
-      pending !== undefined && mayTrade(instance) && input.time.getTime() - Date.parse(pending) >= STOP_FAILED_MS;
+    const stopFailed = stopFailedSince(instance, input.stopPending?.get(instance.ref), input.time);
     const status = byUser && summary.status === "error" && !stopFailed ? "stopped" : summary.status;
     const paused = shownPause(status, input.paused?.get(instance.ref));
     return {
       ...summary,
       status,
       ...(byUser ? { stoppedByUser: true } : {}),
-      ...(stopFailed ? { stopFailedSince: pending } : {}),
+      ...(stopFailed ? { stopFailedSince: stopFailed } : {}),
       ...(paused ? { paused } : {}),
     };
   });
@@ -274,6 +272,14 @@ function accountState(account: AccountSnapshot, total: number, running: number):
 
 /** An instance still up this long after it was to be stopped counts as not stopped: some bots shut down slowly. */
 const STOP_FAILED_MS = 60_000;
+
+/** Since when an instance was to be stopped (`pending`), if it should be down by now but may still trade. */
+export const stopFailedSince = (
+  instance: RuntimeInstance,
+  pending: string | null | undefined,
+  now: Date,
+): string | undefined =>
+  pending && mayTrade(instance) && now.getTime() - Date.parse(pending) >= STOP_FAILED_MS ? pending : undefined;
 
 /** A crash stays an alert for this long after the latest one, so a bot that keeps failing stays visible. */
 export const CRASH_ALERT_MS = 60 * 60 * 1000;

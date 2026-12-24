@@ -3,6 +3,7 @@ import {
   buildInstanceDetail,
   markSilent,
   readLabels,
+  stopFailedSince,
   type InstanceDetail,
   type InstanceDetailInput,
 } from "@wickwatch/core";
@@ -54,7 +55,7 @@ export async function loadInstanceDetail(
     loadRemembered(db, adapters.broker.id),
     db
       .selectFrom("instances")
-      .select(["paused_until", "pause_reasons", "on_silence"])
+      .select(["paused_until", "pause_reasons", "on_silence", "stop_pending"])
       .where("name", "=", ref)
       .executeTakeFirst(),
   ]);
@@ -74,7 +75,12 @@ export async function loadInstanceDetail(
     ...(account ? { account } : {}),
   });
   const paused = shownPause(instance.status, row && pauseOf(row));
-  const summary = paused ? { ...detail.instance, paused } : detail.instance;
+  const stopFailed = stopFailedSince(instance, row?.stop_pending, now);
+  const summary = {
+    ...detail.instance,
+    ...(paused ? { paused } : {}),
+    ...(stopFailed ? { stopFailedSince: stopFailed } : {}),
+  };
   if (!marketHours || !entry) return { ...detail, instance: summary };
   const [withHours = summary] = markSilent(
     marketHours.attach([summary], [entry]),

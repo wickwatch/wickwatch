@@ -85,6 +85,7 @@ const log = useLogStream(() =>
           <td>
             <StatusBadge
               :instance="instance.status"
+              :stop-failed="!!instance.stopFailedSince"
               :connection-lost="!!instance.connectionLostSince"
               :silent="!!instance.silentSince"
               :paused="!!instance.paused"

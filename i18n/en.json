@@ -23,6 +23,7 @@
     "stale": "Data outdated",
     "unknown": "Unknown",
     "connectionLost": "Connection lost",
+    "stopFailed": "Stop failed",
     "silent": "No sign of life",
     "notCreated": "No container",
     "paused": "Paused"
@@ -400,6 +401,7 @@
       "instance_error": "{subject} is running again",
       "instance_disconnected": "{subject} is connected to the broker again",
       "instance_silent": "{subject} gives signs of life again",
+      "instance_stop_failed": "The failed stop of {subject} is settled: it is down or was started again",
       "account_error": "Account {subject} is reachable again",
       "challenge_limit": "Account {subject}: {rule} is below the warning level again",
       "challenge_inactive": "Account {subject} has traded again",

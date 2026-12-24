@@ -1,5 +1,6 @@
 import {
   emergencyStopAccount,
+  isAdapterError,
   mayTrade,
   type EmergencyStopOptions,
   type EmergencyStopReport,
@@ -8,8 +9,10 @@ import {
 } from "@wickwatch/core";
 import { isUp } from "@wickwatch/core/rules";
 import type { FastifyBaseLogger } from "fastify";
+import type { ExpressionBuilder } from "kysely";
 import type { AccountEntry } from "../accounts";
 import type { Db } from "../db";
+import type { Database } from "../db/schema";
 import { audit } from "./audit";
 
 const INTERVAL_MS = 15_000;
@@ -23,7 +26,9 @@ const LOG_TAIL = 15;
 /**
  * Marks a managed instance as meant to run or not; no-op for instances wickwatch does not manage. `byUser`: the user
  * stopped it (or chose not to start it), so its being stopped raises no alert. Any other stop, e.g. a bot that stopped
- * itself, and every start clear that again. A stop by the user is noted until the instance was seen down.
+ * itself, and every start clear that again. A stop by the user is noted (`stop_pending`) until the instance was seen
+ * down. While one is noted, nothing marks the instance as meant to run: a start on purpose drops the note first
+ * (`startOnPurpose`), so one found afterwards is from a later stop.
  */
 export async function setShouldRun(
   db: Db,
@@ -35,18 +40,45 @@ export async function setShouldRun(
   if (!list.length) return;
   await db
     .updateTable("instances")
-    .set({
-      should_run: shouldRun ? 1 : 0,
-      stopped_by_user: !shouldRun && byUser ? 1 : 0,
-      stop_pending: !shouldRun && byUser ? new Date().toISOString() : null,
-    })
+    .set({ should_run: shouldRun ? 1 : 0, stopped_by_user: !shouldRun && byUser ? 1 : 0 })
+    .$if(!shouldRun && byUser, (q) => q.set(notePendingStop()))
     .where("name", "in", list)
+    .$if(shouldRun, (q) => q.where("stop_pending", "is", null))
     .execute();
 }
 
-/** Before an instance is started on purpose: a stop that failed earlier is not tried again. */
-export async function dropPendingStop(db: Db, name: string): Promise<void> {
-  await db.updateTable("instances").set({ stop_pending: null }).where("name", "=", name).execute();
+/** For `set`: notes a stop on purpose, keeping the time of one still pending, so repeating it does not delay the alert. */
+export const notePendingStop =
+  (now = new Date()) =>
+  (eb: ExpressionBuilder<Database, "instances">) => ({
+    stop_pending: eb.fn.coalesce("stop_pending", eb.val(now.toISOString())),
+  });
+
+/**
+ * Starts an instance on purpose: a stop that failed earlier is not tried again. If the start fails, that stop is
+ * pending again, as the instance may still run from before.
+ */
+export async function startOnPurpose<T>(db: Db, name: string, start: () => Promise<T>): Promise<T> {
+  const row = await db.selectFrom("instances").select("stop_pending").where("name", "=", name).executeTakeFirst();
+  const pending = row?.stop_pending;
+  if (!pending) return start();
+  await db
+    .updateTable("instances")
+    .set({ stop_pending: null })
+    .where("name", "=", name)
+    .where("stop_pending", "=", pending)
+    .execute();
+  try {
+    return await start();
+  } catch (error) {
+    await db
+      .updateTable("instances")
+      .set({ stop_pending: pending })
+      .where("name", "=", name)
+      .where("stop_pending", "is", null)
+      .execute();
+    throw error;
+  }
 }
 
 /**
@@ -76,11 +108,11 @@ export async function stopAccount(
     .set({
       should_run: 0,
       stopped_by_user: 1,
-      stop_pending: new Date().toISOString(),
       paused_until: null,
       pause_reasons: null,
       held_by_pause: 0,
     })
+    .set(notePendingStop())
     .where("account_id", "=", entry.id)
     .execute();
   return emergencyStopAccount({ ...options, account: entry.number, credentials: await entry.credentials() });
@@ -101,8 +133,8 @@ export async function stopAccount(
  * - ended cleanly otherwise, while meant to run: started again, audited; if it ends again within ten minutes of an
  *   automatic start, wickwatch gives up and records that instead of looping.
  *
- * Also stops instances again whose stop failed (`stop_pending`), before anything else and during the global pause too: a
- * bot that runs on after an emergency stop may trade. The overview raises an alert meanwhile.
+ * Also stops instances again whose stop failed (`stop_pending`), during the global pause too: a bot that runs on after
+ * an emergency stop may trade. The overview raises an alert meanwhile.
  *
  * An instance in the runtime's "error" state (a real crash, e.g. an exit code other than a stop signal's) is left to
  * the restart policy.
@@ -113,6 +145,10 @@ export class InstanceKeeper {
   private readonly autostartedAt = new Map<string, number>();
   /** Running instances are taken over only once, see the class comment. */
   private tookOver = false;
+  /** By name, the pending stop whose instance was down at the latest check. */
+  private readonly seenDown = new Map<string, string>();
+  /** Instances being stopped again right now. */
+  private readonly stopping = new Set<string>();
 
   constructor(
     private readonly opts: {
@@ -136,11 +172,14 @@ export class InstanceKeeper {
   }
 
   async check(): Promise<void> {
-    if (this.running) return;
+    // Side by side: a stop that hangs holds up neither the automatic starts nor the stops of other instances.
+    await Promise.all([this.retryStops(), this.keepRunning()]);
+  }
+
+  private async keepRunning(): Promise<void> {
+    if (this.running || this.opts.paused?.()) return;
     this.running = true;
     try {
-      await this.retryStops();
-      if (this.opts.paused?.()) return;
       await this.checkOnce();
     } catch (error) {
       this.opts.log.warn({ err: error }, "Instance keeper check failed");
@@ -151,44 +190,65 @@ export class InstanceKeeper {
 
   private async retryStops(): Promise<void> {
     const { db, runtime, log } = this.opts;
-    // Read before the runtime: one seen down then went down after its stop was asked for.
-    const rows = await db
-      .selectFrom("instances")
-      .select(["name", "stop_pending"])
-      .where("stop_pending", "is not", null)
-      .execute();
-    if (!rows.length) return;
-    let instances: RuntimeInstance[];
     try {
-      instances = await runtime.list();
-    } catch {
+      const rows = await db
+        .selectFrom("instances")
+        .select(["name", "stop_pending"])
+        .where("stop_pending", "is not", null)
+        .execute();
+      if (!rows.length) return;
+      const byRef = new Map((await runtime.list()).map((i) => [i.ref, i]));
+      await Promise.all(
+        rows.map(async ({ name, stop_pending: since }) => {
+          if (since) await this.retryStop(name, since, byRef.get(name));
+        }),
+      );
+    } catch (error) {
+      log.warn({ err: error }, "Checking the instances still to be stopped failed; trying again next check");
+    }
+  }
+
+  private async retryStop(name: string, since: string, instance: RuntimeInstance | undefined): Promise<void> {
+    const { db, runtime, log } = this.opts;
+    if (instance && !mayTrade(instance)) return this.down(name, since);
+    if (instance) this.seenDown.delete(name);
+    const now = (this.opts.now ?? Date.now)();
+    if (now - Date.parse(since) < STOP_RETRY_AFTER_MS || this.stopping.has(name)) return;
+    // Started on purpose meanwhile.
+    const row = await db.selectFrom("instances").select("stop_pending").where("name", "=", name).executeTakeFirst();
+    if (row?.stop_pending !== since) return;
+    this.stopping.add(name);
+    try {
+      await runtime.stop(name);
+    } catch (error) {
+      if (isAdapterError(error) && error.code === "not_found") await this.down(name, since);
+      else log.error({ err: error, instance: name }, "Instance is to be stopped but may still run; trying again");
+      return;
+    } finally {
+      this.stopping.delete(name);
+    }
+    log.info({ instance: name }, "Instance whose stop had failed was stopped");
+    await audit(db, { action: "instance.stop_retry", target: name, details: { ok: true } });
+    // The runtime leaves out an instance it could not read, so a missing one counts as down only by its stop.
+    if (!instance) await this.down(name, since);
+  }
+
+  /**
+   * The stop is done once the instance was down at two checks in a row: one being restarted or replaced is down for a
+   * moment, too, and comes up again.
+   */
+  private async down(name: string, since: string): Promise<void> {
+    if (this.seenDown.get(name) !== since) {
+      this.seenDown.set(name, since);
       return;
     }
-    const byRef = new Map(instances.map((i) => [i.ref, i]));
-    const now = (this.opts.now ?? Date.now)();
-    for (const { name, stop_pending: since } of rows) {
-      const instance = byRef.get(name);
-      if (!instance || !mayTrade(instance)) {
-        await db
-          .updateTable("instances")
-          .set({ stop_pending: null })
-          .where("name", "=", name)
-          .where("stop_pending", "=", since)
-          .execute();
-        continue;
-      }
-      if (!since || now - Date.parse(since) < STOP_RETRY_AFTER_MS) continue;
-      // Started on purpose meanwhile, e.g. while another one was being stopped.
-      const row = await db.selectFrom("instances").select("stop_pending").where("name", "=", name).executeTakeFirst();
-      if (row?.stop_pending !== since) continue;
-      try {
-        await runtime.stop(name);
-        log.info({ instance: name }, "Instance whose stop had failed was stopped");
-        await audit(db, { action: "instance.stop_retry", target: name, details: { ok: true } });
-      } catch (error) {
-        log.error({ err: error, instance: name }, "Instance is to be stopped but still runs; trying again next check");
-      }
-    }
+    this.seenDown.delete(name);
+    await this.opts.db
+      .updateTable("instances")
+      .set({ stop_pending: null })
+      .where("name", "=", name)
+      .where("stop_pending", "=", since)
+      .execute();
   }
 
   private async checkOnce(): Promise<void> {

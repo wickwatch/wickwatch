@@ -1,7 +1,7 @@
 import type { RuntimeAdapter, RuntimeInstance, ScheduleRules } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbAccountDirectory } from "../src/accounts";
-import { endPause, InstanceKeeper, setShouldRun, stopAccount } from "../src/services/instance-keeper";
+import { endPause, InstanceKeeper, setShouldRun, startOnPurpose, stopAccount } from "../src/services/instance-keeper";
 import { NewsCalendar, parseCalendar } from "../src/services/news-calendar";
 import { Scheduler } from "../src/services/scheduler";
 import { loginAs, startApp, type TestApp } from "./helpers";
@@ -188,8 +188,10 @@ describe("scheduler", () => {
     await scheduler().check();
     // Started by hand during the pause (as the route does): it runs on, and is not stopped again in this pause.
     await endPause(t.db, "bot-a");
+    await startOnPurpose(t.db, "bot-a", async () => {
+      status = "running";
+    });
     await setShouldRun(t.db, "bot-a", true);
-    status = "running";
     await scheduler().check();
     expect(calls).toEqual(["stop bot-a"]);
     now = new Date("2026-10-26T08:00:00Z");
@@ -341,6 +343,41 @@ describe("paused instances", () => {
     expect(overview.instances.find((i) => i.ref === "alpha-ger40-a")?.paused).toBeUndefined();
     const detail = (await inject("GET", "/instances/beta-us500-own")).json<{ instance: { paused?: unknown } }>();
     expect(detail.instance.paused).toEqual(pause);
+  });
+});
+
+describe("schedules and a stop that failed", () => {
+  const stopPending = async () =>
+    (await t.db.selectFrom("instances").select("stop_pending").where("name", "=", "bot-a").executeTakeFirstOrThrow())
+      .stop_pending;
+
+  it("leave a bot alone that is still to be stopped, so the end of the pause does not start it", async () => {
+    await withSchedule();
+    await setShouldRun(t.db, "bot-a", false, true);
+    now = new Date("2026-10-23T20:00:00Z");
+    await scheduler().check();
+    expect(await row()).toMatchObject({ paused_until: null, stopped_by_user: 1 });
+    now = new Date("2026-10-25T23:00:00Z");
+    await scheduler().check();
+    expect(calls).toEqual([]);
+    expect(await stopPending()).not.toBeNull();
+  });
+
+  it("keep a bot stopped that is stopped while the end of the pause starts it", async () => {
+    await withSchedule();
+    now = new Date("2026-10-23T20:00:00Z");
+    await scheduler().check();
+    expect(await stopPending()).not.toBeNull();
+    now = new Date("2026-10-25T23:00:00Z");
+    const start = vi.spyOn(runtime, "start").mockImplementationOnce(async () => {
+      expect(await stopPending()).toBeNull();
+      await endPause(t.db, "bot-a");
+      await setShouldRun(t.db, "bot-a", false, true);
+    });
+    await scheduler().check();
+    start.mockRestore();
+    expect(await row()).toMatchObject({ should_run: 0, stopped_by_user: 1, paused_until: null });
+    expect(await stopPending()).not.toBeNull();
   });
 });
 

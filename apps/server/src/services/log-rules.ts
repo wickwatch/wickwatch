@@ -11,7 +11,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { Db } from "../db";
 import { auditOutcome } from "./audit";
 import { latestConfigIds } from "./instance-configs";
-import { setShouldRun } from "./instance-keeper";
+import { notePendingStop, setShouldRun } from "./instance-keeper";
 import { LogFollower } from "./log-tracker";
 import { logRulesOf } from "./parameter-checks";
 
@@ -404,9 +404,12 @@ export class LogRules {
       if (!(await this.isHeld(target))) return;
       await db
         .updateTable("instances")
-        .set({ stop_pending: this.now().toISOString() })
+        .set(notePendingStop(this.now()))
         .where("id", "=", target.id)
-        .execute();
+        .execute()
+        .catch((error: unknown) => {
+          log.error({ err: error, instance: target.name }, "Noting the pending stop failed");
+        });
       // Gone when it was deleted meanwhile.
       if ((await runtime.list()).some((i) => i.ref === target.name)) await runtime.stop(target.name);
     } catch (error) {

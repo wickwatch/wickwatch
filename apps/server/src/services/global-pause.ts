@@ -462,6 +462,7 @@ export class GlobalPauseService {
             .select([
               "instances.name as name",
               "instances.paused_until as paused_until",
+              "instances.stop_pending as stop_pending",
               "accounts.number",
               "accounts.adapter",
             ])
@@ -475,11 +476,14 @@ export class GlobalPauseService {
         const trading = new Set(instances.filter(mayTrade).map((i) => i.ref));
         const up = new Set(instances.filter((i) => isUp(i.status)).map((i) => i.ref));
         const managed = new Set(rows.map((r) => r.name));
-        // A schedule's pause keeps its own: the scheduler starts it when that ends, after this one.
+        // A schedule's pause keeps its own: the scheduler starts it when that ends, after this one. One whose stop
+        // failed was stopped on purpose: not started on resume.
         const held = rows
-          .filter((r) => up.has(r.name) && r.paused_until === null && !haltedRows.has(r.name))
+          .filter(
+            (r) => up.has(r.name) && r.paused_until === null && r.stop_pending === null && !haltedRows.has(r.name),
+          )
           .map((r) => r.name);
-        // Managed and trading although not held: running unhealthy, or its schedule's stop failed (that mark stays).
+        // Managed and trading although not held: running unhealthy, or an earlier stop failed (that mark stays).
         const alsoStopped = [...trading].filter(
           (ref) => !held.includes(ref) && managed.has(ref) && !haltedRows.has(ref),
         );

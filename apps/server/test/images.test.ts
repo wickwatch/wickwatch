@@ -113,6 +113,36 @@ describe("platform image", () => {
   const deployedImage = async (name: string) =>
     (await inject("GET", `/managed-instances/${name}`)).json<{ deployment?: { image?: string } }>().deployment?.image;
 
+  it("keeps a failed stop pending on a deploy without start, and drops it on one with start", async () => {
+    await createInstance("x1", "GER40");
+    await inject("POST", "/instances/x1/start");
+    const since = new Date(Date.now() - 120_000).toISOString();
+    await t.db
+      .updateTable("instances")
+      .set({ should_run: 0, stopped_by_user: 1, stop_pending: since })
+      .where("name", "=", "x1")
+      .execute();
+    const row = () =>
+      t.db
+        .selectFrom("instances")
+        .select(["should_run", "stop_pending"])
+        .where("name", "=", "x1")
+        .executeTakeFirstOrThrow();
+    const detail = async () =>
+      (await inject("GET", "/instances/x1")).json<{ instance: { status: string; stopFailedSince?: string } }>()
+        .instance;
+
+    expect((await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1" })).statusCode).toBe(200);
+    expect(await row()).toEqual({ should_run: 0, stop_pending: since });
+    // The instance page says so, too.
+    expect(await detail()).toMatchObject({ status: "running", stopFailedSince: since });
+
+    const started = await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1", start: true });
+    expect(started.statusCode).toBe(200);
+    expect(await row()).toEqual({ should_run: 1, stop_pending: null });
+    expect((await detail()).stopFailedSince).toBeUndefined();
+  });
+
   it("shows the image in use, and versions only after a check", async () => {
     expect((await inject("GET", "/platform")).json()).toEqual({
       platform: { image: `${DEMO}:1.0.0`, repository: DEMO, versions: [] },

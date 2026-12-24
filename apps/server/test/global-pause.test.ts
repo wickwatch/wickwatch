@@ -146,6 +146,20 @@ describe("global pause", () => {
     expect(pause.holds(accountNumber)).toBe(false);
   });
 
+  it("stops a bot whose emergency stop had failed, but does not start it on resume", async () => {
+    await t.db
+      .updateTable("instances")
+      .set({ should_run: 0, stopped_by_user: 1, stop_pending: "2026-12-05T07:59:00.000Z" })
+      .where("name", "=", "bot-a")
+      .execute();
+    const pause = service();
+    expect((await pause.pause({}, { userId: undefined }))?.stopped).toEqual(["bot-a"]);
+    expect((await rows())[0]).toMatchObject({ name: "bot-a", held_by_pause: 0, paused_until: null });
+    await pause.resume({ userId: undefined });
+    expect((await rows())[0]).toMatchObject({ should_run: 0, stopped_by_user: 1, paused_until: null });
+    expect(calls).toEqual(["stop bot-a"]);
+  });
+
   it("also stops a running bot it does not manage, starts it on resume, and counts its account as busy", async () => {
     status["loose-bot"] = "running";
     labels["loose-bot"] = buildLabels("wickwatch", { account: accountNumber });

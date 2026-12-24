@@ -128,7 +128,7 @@ wickwatch watches the account every minute. The hard daily stop still belongs in
 
 **Emergency stop** (on the account card and page, when there is something to stop) stops all instances of the account, cancels all its orders and closes all its positions, manual ones too. It asks for confirmation and is written to the audit log.
 
-If a bot could not be stopped (by you, an emergency stop, the protection or a schedule), wickwatch tries again every 15 seconds until it is down or you start it on purpose, also after a restart of wickwatch. While it still runs a minute later, the alert "was to be stopped … but still runs" says so. If that does not go away, stop the container on the server. A position the bot opened after the emergency stop stays open: run the emergency stop again then. Bots from your own compose file are tried only once.
+If a bot could not be stopped (by you, an emergency stop, the protection or a schedule), wickwatch tries again every 15 seconds until it is down or you start it on purpose, also after a restart of wickwatch. While it still runs a minute later, the alert "was to be stopped … but still runs" says so. If that does not go away, stop the container on the server. A position the bot opened after the emergency stop stays open: run the emergency stop again then. Stops by a log rule or by **Pause everything** are tried only once, and so are those of bots from your own compose file.
 
 With **Protection** switched on in the challenge profile, wickwatch runs the same emergency stop by itself when a loss limit reaches the chosen share, at most once per trading day. An alert says when and why. The instances stay stopped until you start them again, also after a restart of the server or Docker.
 
