@@ -7,6 +7,13 @@ catalog:
   "@types/node": ^24.19.5
   vitest: ^5.1.1
 
+# Parents that still ask for versions with known vulnerabilities; drop an entry once its parent has moved on.
+overrides:
+  "@fastify/swagger-ui>@fastify/static": ^11.0.0
+  "postcss-html>htmlparser2": ^12.0.0
+  "js-beautify>glob": ^14.0.9
+  "editorconfig>minimatch": ^11.0.22
+
 allowBuilds:
   # Ships prebuilt binaries; building from source is not needed.
   better-sqlite3: false
