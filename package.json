@@ -33,7 +33,7 @@
     "prettier": "^3.10.3",
     "stylelint": "^18.2.0",
     "typescript": "catalog:",
-    "typescript-eslint": "^8.75.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "catalog:",
     "vue-eslint-parser": "^10.5.1"
   }
