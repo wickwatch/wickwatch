@@ -247,6 +247,32 @@ describe("log rules that leave open positions alone", () => {
     expect(h.runtime.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("are not restarted by another rule or for silence while a stop rule waits, and count each wait anew", async () => {
+    await saveRules(
+      rule({ pattern: "hang", action: "restart" }),
+      rule({ pattern: "fatal", action: "stop", withOpenPosition: false }),
+    );
+    await inject("PUT", "/managed-instances/bot-a/silence", { reaction: "restart", withOpenPosition: true });
+    const positions = vi.fn(async (): Promise<number | undefined> => undefined);
+    const h = harness(positions, async () => new Set(["bot-a"]));
+    h.write([1, "hang"], [2, "fatal"]);
+    await h.checkAt(5);
+    await h.checkAt(70);
+    expect(h.runtime.restart).not.toHaveBeenCalled();
+    positions.mockResolvedValue(0);
+    await h.checkAt(130);
+    expect(h.runtime.stop).toHaveBeenCalledTimes(1);
+    expect(h.runtime.restart).not.toHaveBeenCalled();
+
+    // Much later, the broker slow again: its own ten minutes.
+    positions.mockResolvedValue(undefined);
+    h.write([4000, "fatal"]);
+    await h.checkAt(4005);
+    positions.mockResolvedValue(0);
+    await h.checkAt(4070);
+    expect(h.runtime.stop).toHaveBeenCalledTimes(2);
+  });
+
   it("do not keep back another rule while they wait", async () => {
     await saveRules(
       rule({ pattern: "fatal", action: "restart", withOpenPosition: false }),

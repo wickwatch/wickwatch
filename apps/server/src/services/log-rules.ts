@@ -64,7 +64,15 @@ interface Action extends Pick<LogRule, "action" | "withOpenPosition" | "cooldown
   pattern: string;
 }
 
-/** A query of an instance's open positions; its answer decides once. */
+/** A line seen that matches a rule. */
+interface Match {
+  /** When the rule acts (ms), unless its recovery line comes first. */
+  at: number;
+  /** Since when it waits for the open positions (ms). */
+  since?: number;
+}
+
+/** A query of an instance's open positions; an open or unknown one holds the instance back until the next query. */
 interface PositionQuery {
   /** When (ms). */
   asked: number;
@@ -91,12 +99,10 @@ export class LogRules {
   private timer: ReturnType<typeof setInterval> | undefined;
   private running = false;
   private readonly follower: LogFollower;
-  /** Per instance, when each rule whose line was seen acts unless its recovery line comes first, by ruleKey. */
-  private readonly waiting = new Map<string, Map<string, number>>();
+  /** Per instance, the rules whose line was seen and that did not act yet, by ruleKey. */
+  private readonly waiting = new Map<string, Map<string, Match>>();
   /** Per instance, the last query of its open positions, by log rules and for silence on their own. */
   private readonly positions = new Map<string, PositionQuery>();
-  /** By instance and rule, since when a rule waits for the open positions. */
-  private readonly undecided = new Map<string, number>();
   /** By name, instances still to be stopped again after a restart, as stopping them failed. */
   private readonly toStop = new Map<string, Pick<Target, "id" | "name">>();
   private silenceChecked: number | undefined;
@@ -162,7 +168,7 @@ export class LogRules {
     const silent = await this.options.silent();
     let again = false;
     for (const row of rows) {
-      if (!silent.has(row.name)) continue;
+      if (!silent.has(row.name) || this.stopUndecided(row.name)) continue;
       const action: Action = {
         key: SILENCE_RULE,
         pattern: "",
@@ -194,52 +200,59 @@ export class LogRules {
   }
 
   private async apply(target: Target, lines: LogLine[]): Promise<void> {
-    const waiting = this.waiting.get(target.name) ?? new Map<string, number>();
+    const waiting = this.waiting.get(target.name) ?? new Map<string, Match>();
     this.waiting.set(target.name, waiting);
     const rules = target.rules.map((rule) => ({ rule, key: ruleKey(rule), ...logRuleMatchers(rule) }));
     // A rule removed meanwhile does not act.
     for (const key of waiting.keys()) if (!rules.some((r) => r.key === key)) waiting.delete(key);
     const now = this.now();
-    const due: { rule: LogRule; at: number }[] = [];
+    const due: (Match & { rule: LogRule })[] = [];
     for (const line of lines) {
       if (line.time < this.since) continue;
       for (const { rule, key, matches, recovers } of rules) {
         if (waiting.has(key) && recovers(line.text)) waiting.delete(key);
         else if (matches(line.text) && !waiting.has(key)) {
           if (rule.recoveryPattern === undefined) due.push({ rule, at: now.getTime() });
-          else waiting.set(key, Date.parse(line.time) + rule.waitSeconds * 1000);
+          else waiting.set(key, { at: Date.parse(line.time) + rule.waitSeconds * 1000 });
         }
       }
     }
     for (const { rule, key } of rules) {
-      const at = waiting.get(key);
-      if (at === undefined || at > now.getTime()) continue;
+      const match = waiting.get(key);
+      if (!match || match.at > now.getTime()) continue;
       waiting.delete(key);
-      due.push({ rule, at });
+      due.push({ rule, ...match });
     }
-    for (const { rule, at } of due) {
+    // Stopping comes first: a restart would start a bot again that is to stay down.
+    due.sort((a, b) => Number(b.rule.action === "stop") - Number(a.rule.action === "stop"));
+    for (const { rule, ...match } of due) {
       const key = ruleKey(rule);
-      const undecided = `${target.name}\u0000${key}`;
+      if (rule.action === "restart" && this.stopUndecided(target.name)) {
+        waiting.set(key, match);
+        continue;
+      }
       const acted = await this.act(target, { ...rule, key }, now);
       if (acted === "later") {
-        const since = this.undecided.get(undecided) ?? now.getTime();
-        if (now.getTime() - since < POSITION_GIVE_UP_MS) {
-          this.undecided.set(undecided, since);
-          waiting.set(key, at);
-          continue;
+        const since = match.since ?? now.getTime();
+        if (now.getTime() - since < POSITION_GIVE_UP_MS) waiting.set(key, { ...match, since });
+        else {
+          this.options.log.warn(
+            { instance: target.name, pattern: rule.pattern },
+            "Log rule not applied: open positions unknown",
+          );
         }
-        this.options.log.warn(
-          { instance: target.name, pattern: rule.pattern },
-          "Log rule not applied: open positions unknown",
-        );
       }
-      this.undecided.delete(undecided);
       // One action per check: after a restart or stop the rules start over with the new log.
       if (acted === true) {
         this.waiting.delete(target.name);
         return;
       }
     }
+  }
+
+  /** Whether a rule that stops the instance waits for its open positions; it is not restarted meanwhile. */
+  private stopUndecided(name: string): boolean {
+    return [...(this.waiting.get(name) ?? [])].some(([key, m]) => key.startsWith("stop:") && m.since !== undefined);
   }
 
   /**
@@ -344,11 +357,13 @@ export class LogRules {
     const now = this.now().getTime();
     const age = (time: number) => now - time;
     let query = this.positions.get(key);
+    // An open or unknown answer already used holds back until POSITION_RECHECK_MS.
+    const holds = query?.used && query.answer?.open !== 0;
     const stale =
       query &&
-      !query.used &&
+      !holds &&
       (query.answer ? age(query.answer.at) > POSITION_FRESH_MS : age(query.asked) > POSITION_LOST_MS);
-    if (!query || stale || (query.used && age(query.asked) >= POSITION_RECHECK_MS)) {
+    if (!query || stale || (holds && age(query.asked) >= POSITION_RECHECK_MS)) {
       const started: PositionQuery = { asked: now, used: false };
       const done = this.options
         .openPositions(name)
@@ -365,7 +380,7 @@ export class LogRules {
     }
     if (!query.answer) return "later";
     const { open } = query.answer;
-    if (query.used) return open === undefined ? "later" : "held";
+    if (query.used && open !== 0) return open === undefined ? "later" : "held";
     query.used = true;
     if (open === undefined) this.options.log.warn({ instance: name }, "Open positions unknown, asked again later");
     return open ?? "later";
