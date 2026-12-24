@@ -4,6 +4,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+### Security
+- Transitive dependencies with known vulnerabilities updated: the API docs at `/api/docs` no longer bring their own older glob and minimatch; domutils in the dev tooling.
+
 ## 0.14.0 – 2026-12-24
 
 ### Added
