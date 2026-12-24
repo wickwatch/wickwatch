@@ -223,6 +223,7 @@ describe("schedules of an instance", () => {
       createdAt: "2026-09-21T10:00:00.000Z",
       scheduleIds: [4],
       logRules: true,
+      silence: { reaction: "alert" as const, withOpenPosition: false },
       algoLogRules: [],
       config: {
         version: 1,
@@ -248,6 +249,54 @@ describe("schedules of an instance", () => {
     const put = fetchMock.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === "PUT");
     expect((put?.[0] as URL).pathname).toMatch(/managed-instances\/alpha-ger40\/schedules$/);
     expect(JSON.parse(String((put?.[1] as RequestInit).body))).toEqual({ scheduleIds: [4, 6] });
+    wrapper.unmount();
+  });
+});
+
+describe("sign of life settings of an instance", () => {
+  it("offer the open position only for a restart, and are saved together", async () => {
+    fetchMock.mockImplementation((input: URL) =>
+      Promise.resolve(input.pathname.endsWith("/silence") ? new Response(null, { status: 204 }) : Response.json([])),
+    );
+    await router.push("/instances/alpha-ger40/config");
+    const managed = {
+      id: 3,
+      name: "alpha-ger40",
+      account: { id: 7, number: "1111111", displayName: "Prop A" },
+      createdAt: "2026-09-21T10:00:00.000Z",
+      scheduleIds: [],
+      logRules: true,
+      silence: { reaction: "alert" as const, withOpenPosition: false },
+      algoLogRules: [],
+      config: {
+        version: 1,
+        algo: { id: 1, name: "alpha", version: "1" },
+        symbol: "GER40",
+        period: "M5",
+        parameters: {},
+        attribution: { mode: "auto" as const },
+        createdAt: "2026-09-21T10:00:00.000Z",
+      },
+      history: [],
+    };
+    const wrapper = mount(InstanceConfigTab, { props: { managed }, global: { plugins: [i18n, router] } });
+    await flushPromises();
+    const form = wrapper.find("form.silence");
+    expect(form.find("input[type=checkbox]").exists()).toBe(false);
+    expect(form.find("button").attributes("disabled")).toBeDefined();
+    await form.find("select").setValue("restart");
+    // Another setting was saved and the instance loaded again: the unsaved choice stays.
+    await wrapper.setProps({
+      managed: { ...managed, logRules: false, scheduleIds: [], silence: { ...managed.silence } },
+    });
+    expect(form.find<HTMLSelectElement>("select").element.value).toBe("restart");
+    await form.find("input[type=checkbox]").setValue(true);
+    await form.trigger("submit");
+    await flushPromises();
+    const put = fetchMock.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === "PUT");
+    expect((put?.[0] as URL).pathname).toMatch(/managed-instances\/alpha-ger40\/silence$/);
+    expect(JSON.parse(String((put?.[1] as RequestInit).body))).toEqual({ reaction: "restart", withOpenPosition: true });
+    expect(wrapper.emitted("changed")).toHaveLength(1);
     wrapper.unmount();
   });
 });

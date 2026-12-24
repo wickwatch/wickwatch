@@ -58,13 +58,13 @@ All tools only read and give the same data as the REST API for the token's role.
 | `connectionLostSince` | It runs, but logged that its broker connection is lost, at this time. `status` still says `running`. |
 | `crashes` | Errors the algo threw since it started, while it kept running: count, time and log line of the latest. |
 | `alive` | The latest sign of life the bot logged (`at`) and how many seconds may pass until the next (`every`), and when the connection was lost since (`offline`, not counted as silence); missing for bots that log none ([BOT-CONTRACT.md](BOT-CONTRACT.md#recommendations-for-bots-you-write)). |
-| `silentSince` | It runs, but gave no sign of life since then (its latest one), although its market is open and another one was due. |
+| `silentSince` | It runs, but gave no sign of life since then (its latest one), although its market is open and another one was due. Missing when the instance's **Sign of life** setting is "Do nothing". |
 | `stoppedByUser` | Stopped on purpose through wickwatch (stop, emergency stop, loss guard, a schedule's pause); such a stop raises no alert. |
 | `paused` | Its schedule holds it stopped, with `until` and `reasons`; wickwatch starts it again afterwards. |
 | `restartCount` | How often the runtime restarted it. |
 | `marketHours` | When its symbol can be traded, by the broker's weekly schedule: sessions in seconds from Sunday 00:00 UTC, or `alwaysOpen`. Holidays are not in it; missing while unknown. |
 
-So "running and fine" is `status` `running` without `connectionLostSince`, `crashes` and `silentSince`. `get_alerts` lists the instances that are not: `instance_stopped`, `instance_error`, `instance_disconnected`, `instance_crashed` (for an hour after the error) and `instance_silent`, with the instance name as `subject`. What a log rule did comes as `instance_log_rule_…`.
+So "running and fine" is `status` `running` without `connectionLostSince`, `crashes` and `silentSince`. `get_alerts` lists the instances that are not: `instance_stopped`, `instance_error`, `instance_disconnected`, `instance_crashed` (for an hour after the error) and `instance_silent`, with the instance name as `subject`. What a log rule did comes as `instance_log_rule_…`, the restart of a silent instance (or why there was none) as `instance_silence_…`.
 
 An unknown account or instance, or an invalid argument, comes back as a tool error (e.g. `Error: not_found`), so the model can correct itself. A viewer token does not see `get_audit_log` at all.
 

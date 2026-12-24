@@ -1,4 +1,4 @@
-import type { LogRuleEvent } from "@wickwatch/core";
+import type { LogRuleEvent, SilenceSettings } from "@wickwatch/core";
 import type { Generated } from "kysely";
 
 // Table types for Kysely. Timestamps are ISO 8601 strings in UTC.
@@ -166,6 +166,10 @@ export interface InstancesTable {
   pause_reasons: string | null;
   /** 1 when the log rules of its algo do not apply to it. */
   log_rules_off: Generated<number>;
+  /** What happens when it gives no sign of life any more. */
+  on_silence: Generated<SilenceSettings["reaction"]>;
+  /** 1 when a silent instance is restarted also with an open position. */
+  on_silence_with_position: Generated<number>;
   /** Image it was last deployed on; null before (it then keeps the one it runs on, else the platform's). */
   image: string | null;
   /** 1 while the global pause holds it stopped; resuming starts exactly these again. */
@@ -183,9 +187,9 @@ export interface SettingsTable {
 export interface LogRuleActionsTable {
   id: Generated<number>;
   instance_id: number;
-  /** The rule across saves: its action and pattern (services/log-rules.ts ruleKey). */
+  /** The rule across saves: its action and pattern (services/log-rules.ts ruleKey), or SILENCE_RULE. */
   rule: string;
-  /** Shown in the alert. */
+  /** Shown in the alert; empty for SILENCE_RULE. */
   pattern: string;
   variant: LogRuleEvent["variant"];
   at: string;

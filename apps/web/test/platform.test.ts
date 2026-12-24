@@ -18,6 +18,7 @@ const instance = (name: string, image: string): ManagedInstance =>
     deployment: { status: "running", managed: true, configVersion: 1, image },
     scheduleIds: [],
     logRules: true,
+    silence: { reaction: "alert" as const, withOpenPosition: false },
   }) as ManagedInstance;
 let fetchMock: ReturnType<typeof vi.fn>;
 const calls = () =>

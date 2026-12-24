@@ -70,6 +70,15 @@ describe("OverviewLoader", () => {
     const alert = { level: "error", code: "instance_silent", subject: "alpha-ger40-a", params: { since: alive.at } };
     expect(await silentWith(true)).toEqual([[alert], [alert]]);
     expect(await silentWith(false)).toEqual([[], []]);
+
+    // Not for an instance whose silence is of no interest.
+    const account = await t.db.selectFrom("accounts").select("id").limit(1).executeTakeFirstOrThrow();
+    await t.db
+      .insertInto("instances")
+      .values({ name: "alpha-ger40-a", account_id: account.id, created_at: now.toISOString(), on_silence: "off" })
+      .onConflict((c) => c.column("name").doUpdateSet({ on_silence: "off" }))
+      .execute();
+    expect(await silentWith(true)).toEqual([[], []]);
   });
 
   it("remembers the owner of a position first seen open and keeps it, whatever the rules say later", async () => {
@@ -216,6 +225,47 @@ describe("OverviewLoader", () => {
       });
       // The answer, asked shortly before, is used without asking again.
       expect(stats).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for the current open positions of an instance, and has none when the broker fails", async () => {
+      const fast = makeLoader({ answerWaitMs: 20 });
+      const now = new Date();
+      const { instances } = await fast.overview(now);
+      const instance = instances.find((i) => i.account === "1111111" && (i.openPositions ?? 0) > 0);
+      const { stats, release } = hangStats();
+      const later = new Date(now.getTime() + 60_000);
+      let known: number | undefined | "waiting" = "waiting";
+      const asked = fast.openPositions(instance?.ref ?? "", later).then((open) => (known = open));
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(known).toBe("waiting");
+      release();
+      expect(await asked).toBe(instance?.openPositions);
+
+      // Asked for anew each time, also when an answer is only a second old or a query from before still runs.
+      const calls = stats.mock.calls.length;
+      const soon = new Date(later.getTime() + 1000);
+      expect(await fast.openPositions(instance?.ref ?? "", soon)).toBe(instance?.openPositions);
+      expect(stats).toHaveBeenCalledTimes(calls + 1);
+      let fail = () => {};
+      const failing = new Promise<void>((resolve) => (fail = resolve));
+      stats.mockImplementationOnce(async () => {
+        await failing;
+        throw new AdapterError("timeout", "no answer");
+      });
+      const page = fast.accountDetail("1111111", new Date(later.getTime() + 60_000));
+      await vi.waitFor(() => {
+        expect(stats).toHaveBeenCalledTimes(calls + 2);
+      });
+      const newer = fast.openPositions(instance?.ref ?? "", new Date(later.getTime() + 61_000));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      fail();
+      expect(await newer).toBe(instance?.openPositions);
+      await page;
+      expect(stats).toHaveBeenCalledTimes(calls + 3);
+
+      stats.mockRejectedValue(new AdapterError("timeout", "no answer"));
+      expect(await fast.openPositions(instance?.ref ?? "", new Date(later.getTime() + 120_000))).toBeUndefined();
+      expect(await fast.openPositions("nope", later)).toBeUndefined();
     });
 
     it("does not wait again after a timeout, shows it with its time, and the new answer once there", async () => {

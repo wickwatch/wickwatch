@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import type { Algo, InstanceConfig, ParameterSchema, ParameterTemplate, Schedule } from "@wickwatch/core";
+import type {
+  Algo,
+  InstanceConfig,
+  ParameterSchema,
+  ParameterTemplate,
+  Schedule,
+  SilenceSettings,
+} from "@wickwatch/core";
 import { validateParameters } from "@wickwatch/core/parameters";
 import { isUp, splitImage } from "@wickwatch/core/rules";
 import { computed, onMounted, ref, watch } from "vue";
@@ -46,7 +53,8 @@ const saved = computed(() => (typeof route.query["saved"] === "string" ? route.q
 const schedules = ref<Schedule[]>([]);
 const chosen = ref<number[]>([]);
 const own = () => props.managed?.scheduleIds ?? [];
-watch(own, (ids) => (chosen.value = [...ids]), { immediate: true });
+// By value: every reload brings new objects, and saving one setting must not discard an unsaved change to another.
+watch([() => props.managed?.name, () => own().join()], () => (chosen.value = [...own()]), { immediate: true });
 const sameSchedules = computed(
   () => chosen.value.length === own().length && chosen.value.every((id) => own().includes(id)),
 );
@@ -57,6 +65,21 @@ const scheduleNames = computed(
       .map((s) => s.name)
       .join(", ") || t("schedules.noneChosen"),
 );
+
+/** The edited settings for a silent instance; `managed.silence` are the saved ones. */
+const silence = ref<SilenceSettings>({ reaction: "alert", withOpenPosition: false });
+watch(
+  [() => props.managed?.name, () => props.managed?.silence.reaction, () => props.managed?.silence.withOpenPosition],
+  () => {
+    const saved = props.managed?.silence;
+    if (saved) silence.value = { ...saved };
+  },
+  { immediate: true },
+);
+const sameSilence = computed(() => {
+  const saved = props.managed?.silence;
+  return saved?.reaction === silence.value.reaction && saved.withOpenPosition === silence.value.withOpenPosition;
+});
 
 const logRules = computed(() => props.managed?.algoLogRules ?? []);
 
@@ -81,6 +104,19 @@ function setLogRules(enabled: boolean) {
       emit("changed");
     },
     { as: "logRules", done: () => t(enabled ? "logRules.instanceOn" : "logRules.instanceOff", { name }) },
+  );
+}
+
+function saveSilence() {
+  const name = props.managed?.name;
+  if (name === undefined) return;
+  const settings = { ...silence.value };
+  void run(
+    async () => {
+      await api.setInstanceSilence(name, settings);
+      emit("changed");
+    },
+    { as: "silence", done: () => t("silence.saved", { name }) },
   );
 }
 
@@ -349,8 +385,10 @@ function changes(index: number): string[] {
               <input v-model="chosen" type="checkbox" :value="s.id" /> {{ s.name }}
             </label>
             <button
+              id="schedules-save"
               type="button"
               class="btn btn--small"
+              aria-labelledby="schedules-save schedules-title"
               :disabled="busy || sameSchedules"
               :aria-busy="deploying === 'schedule'"
               @click="saveSchedules"
@@ -382,6 +420,39 @@ function changes(index: number): string[] {
             {{ $t("logRules.apply", { algo: managed.config.algo.name }) }}
           </label>
         </template>
+      </section>
+
+      <section class="panel card" aria-labelledby="silence-title">
+        <h2 id="silence-title">{{ $t("silence.title") }}</h2>
+        <p class="muted card__hint">{{ $t("silence.hint") }}</p>
+        <form class="silence" @submit.prevent="saveSilence">
+          <label class="field">
+            {{ $t("silence.reaction") }}
+            <select v-model="silence.reaction" class="input" :disabled="!isAdmin || busy">
+              <option value="off">{{ $t("silence.reactions.off") }}</option>
+              <option value="alert">{{ $t("silence.reactions.alert") }}</option>
+              <option value="restart">{{ $t("silence.reactions.restart") }}</option>
+            </select>
+          </label>
+          <template v-if="silence.reaction === 'restart'">
+            <label class="check">
+              <input v-model="silence.withOpenPosition" type="checkbox" :disabled="!isAdmin || busy" />
+              {{ $t("silence.withOpenPosition") }}
+            </label>
+            <p class="muted card__hint">{{ $t("silence.restartHint") }}</p>
+          </template>
+          <button
+            v-if="isAdmin"
+            id="silence-save"
+            type="submit"
+            aria-labelledby="silence-save silence-title"
+            class="btn btn--small"
+            :disabled="busy || sameSilence"
+            :aria-busy="deploying === 'silence'"
+          >
+            {{ $t("action.save") }}
+          </button>
+        </form>
       </section>
 
       <section class="panel card" aria-labelledby="current-title">
@@ -558,6 +629,17 @@ p {
   .card__head .btn {
     width: 100%;
   }
+}
+
+.card h2 {
+  margin: 0;
+}
+
+.silence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ww-space-3);
+  align-items: flex-start;
 }
 
 .facts {

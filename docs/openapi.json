@@ -3016,6 +3016,30 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "instance_silence_restarted"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silence_failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silence_limit"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silence_open_position"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "account_error"
                                 ]
                               },
@@ -4083,6 +4107,30 @@
                                 "type": "string",
                                 "enum": [
                                   "instance_log_rule_open_position"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silence_restarted"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silence_failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silence_limit"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silence_open_position"
                                 ]
                               },
                               {
@@ -15372,7 +15420,8 @@
                       "createdAt",
                       "config",
                       "scheduleIds",
-                      "logRules"
+                      "logRules",
+                      "silence"
                     ],
                     "properties": {
                       "id": {
@@ -15584,6 +15633,40 @@
                       },
                       "logRules": {
                         "type": "boolean"
+                      },
+                      "silence": {
+                        "type": "object",
+                        "required": [
+                          "reaction",
+                          "withOpenPosition"
+                        ],
+                        "properties": {
+                          "reaction": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "off"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "alert"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "restart"
+                                ]
+                              }
+                            ]
+                          },
+                          "withOpenPosition": {
+                            "type": "boolean"
+                          }
+                        }
                       }
                     }
                   }
@@ -15722,7 +15805,8 @@
                     "createdAt",
                     "config",
                     "scheduleIds",
-                    "logRules"
+                    "logRules",
+                    "silence"
                   ],
                   "properties": {
                     "id": {
@@ -15934,6 +16018,40 @@
                     },
                     "logRules": {
                       "type": "boolean"
+                    },
+                    "silence": {
+                      "type": "object",
+                      "required": [
+                        "reaction",
+                        "withOpenPosition"
+                      ],
+                      "properties": {
+                        "reaction": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "off"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "alert"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "restart"
+                              ]
+                            }
+                          ]
+                        },
+                        "withOpenPosition": {
+                          "type": "boolean"
+                        }
+                      }
                     }
                   }
                 }
@@ -16316,7 +16434,8 @@
                         "createdAt",
                         "config",
                         "scheduleIds",
-                        "logRules"
+                        "logRules",
+                        "silence"
                       ],
                       "properties": {
                         "id": {
@@ -16528,6 +16647,40 @@
                         },
                         "logRules": {
                           "type": "boolean"
+                        },
+                        "silence": {
+                          "type": "object",
+                          "required": [
+                            "reaction",
+                            "withOpenPosition"
+                          ],
+                          "properties": {
+                            "reaction": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "off"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "alert"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "restart"
+                                  ]
+                                }
+                              ]
+                            },
+                            "withOpenPosition": {
+                              "type": "boolean"
+                            }
+                          }
                         }
                       }
                     },
@@ -17090,7 +17243,8 @@
                     "createdAt",
                     "config",
                     "scheduleIds",
-                    "logRules"
+                    "logRules",
+                    "silence"
                   ],
                   "properties": {
                     "id": {
@@ -17302,6 +17456,40 @@
                     },
                     "logRules": {
                       "type": "boolean"
+                    },
+                    "silence": {
+                      "type": "object",
+                      "required": [
+                        "reaction",
+                        "withOpenPosition"
+                      ],
+                      "properties": {
+                        "reaction": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "off"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "alert"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "restart"
+                              ]
+                            }
+                          ]
+                        },
+                        "withOpenPosition": {
+                          "type": "boolean"
+                        }
+                      }
                     }
                   }
                 }
@@ -19508,6 +19696,142 @@
                 ],
                 "properties": {
                   "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/managed-instances/{name}/silence": {
+      "put": {
+        "summary": "Set what happens when the running instance gives no sign of life any more",
+        "tags": [
+          "instances"
+        ],
+        "description": "Only for bots that log `WW-ALIVE` lines. A restart happens at most twice a day, at least an hour apart, and with an open position only if `withOpenPosition` is set.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reaction",
+                  "withOpenPosition"
+                ],
+                "properties": {
+                  "reaction": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "off"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "alert"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "restart"
+                        ]
+                      }
+                    ]
+                  },
+                  "withOpenPosition": {
                     "type": "boolean"
                   }
                 }
