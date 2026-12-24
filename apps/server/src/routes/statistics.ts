@@ -1,5 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { isTimeZone, Statistics } from "@wickwatch/core";
+import { canonicalTimeZone, Statistics } from "@wickwatch/core";
 import Type from "typebox";
 import { ErrorBody } from "../plugins/errors";
 import { exportDeals, loadStatistics, type StatisticsDeps } from "../services/statistics";
@@ -10,6 +10,13 @@ const Query = Type.Object({
   bot: Type.Optional(Type.String({ minLength: 1, maxLength: 500, description: "Only this bot: a `key` of `bots`" })),
   timeZone: Type.Optional(Type.String({ minLength: 1, maxLength: 64, description: "IANA time zone; UTC without it" })),
 });
+
+/** With one spelling per time zone, as formatters are kept for each; undefined for an unknown one. */
+function withZone<T extends { timeZone?: string }>(query: T): T | undefined {
+  if (query.timeZone === undefined) return query;
+  const timeZone = canonicalTimeZone(query.timeZone);
+  return timeZone === undefined ? undefined : { ...query, timeZone };
+}
 
 export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async (app, deps) => {
   app.get(
@@ -29,9 +36,9 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
       },
     },
     async (request, reply) => {
-      const { timeZone } = request.query;
-      if (timeZone !== undefined && !isTimeZone(timeZone)) return reply.code(400).send({ error: "invalid_timezone" });
-      return (await loadStatistics(deps, request.query)) ?? reply.code(404).send({ error: "not_found" });
+      const query = withZone(request.query);
+      if (!query) return reply.code(400).send({ error: "invalid_timezone" });
+      return (await loadStatistics(deps, query)) ?? reply.code(404).send({ error: "not_found" });
     },
   );
 
@@ -42,8 +49,9 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
         tags: ["overview"],
         summary: "The trades of the statistics as a CSV file",
         description:
-          "One line per closed deal, times in `timeZone`. `decimal=comma` writes a decimal comma and puts semicolons " +
-          "between the fields.",
+          "One line per closed deal that changed the balance, times in `timeZone`. `decimal=comma` writes a decimal comma and puts semicolons " +
+          "between the fields. The file name ends in `-incomplete` when trades of the range are missing (see `incomplete` " +
+          "of `/statistics`).",
         querystring: Type.Object({
           ...Query.properties,
           decimal: Type.Optional(Type.Union([Type.Literal("point"), Type.Literal("comma")])),
@@ -53,16 +61,19 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
       },
     },
     async (request, reply) => {
-      const { decimal, ...query } = request.query;
-      const { timeZone } = query;
-      if (timeZone !== undefined && !isTimeZone(timeZone)) return reply.code(400).send({ error: "invalid_timezone" });
-      const csv = await exportDeals(deps, { ...query, decimalComma: decimal === "comma" });
-      if (csv === undefined) return reply.code(404).send({ error: "not_found" });
+      const { decimal, ...rest } = request.query;
+      const query = withZone(rest);
+      if (!query) return reply.code(400).send({ error: "invalid_timezone" });
+      const file = await exportDeals(deps, { ...query, decimalComma: decimal === "comma" });
+      if (!file) return reply.code(404).send({ error: "not_found" });
       const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
       return reply
         .type("text/csv; charset=utf-8")
-        .header("content-disposition", `attachment; filename="wickwatch-trades-${stamp}.csv"`)
-        .send(csv as never);
+        .header(
+          "content-disposition",
+          `attachment; filename="wickwatch-trades-${stamp}${file.incomplete ? "-incomplete" : ""}.csv"`,
+        )
+        .send(file.csv as never);
     },
   );
 };

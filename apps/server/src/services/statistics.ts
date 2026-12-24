@@ -75,17 +75,38 @@ async function loadDeals(
   return { from, instances, loaded, items };
 }
 
-/** The trades of the statistics as a CSV file; undefined if wickwatch does not know the account. */
+/** The accounts that miss trades of the range. */
+function missingTrades(
+  { from, loaded }: Pick<NonNullable<Awaited<ReturnType<typeof loadDeals>>>, "from" | "loaded">,
+  pause: StatisticsDeps["pause"],
+  now: Date,
+): Statistics["incomplete"] {
+  return loaded.flatMap(({ entry, covered }) => {
+    const older = !covered || !(covered.walkedAt || (from && covered.from <= from));
+    // Nothing could trade on a paused account, so its trades are complete up to the pause.
+    const end = entry.paused ? Math.min(now.getTime(), Date.parse(entry.paused.since)) : now.getTime();
+    const behind = covered !== undefined && end - covered.to.getTime() > BEHIND_MS;
+    if (!older && !behind) return [];
+    const { number, displayName } = entry;
+    const until = behind ? { until: toIsoTime(covered.to) } : {};
+    return [{ number, displayName, older, paused: entry.paused !== undefined || pause.holds(number), ...until }];
+  });
+}
+
+/** The trades of the statistics as a CSV file, and whether some are missing; undefined if wickwatch does not know the account. */
 export async function exportDeals(
   deps: StatisticsDeps,
   query: StatisticsQuery & { decimalComma: boolean },
   now = new Date(),
-): Promise<string | undefined> {
+): Promise<{ csv: string; incomplete: boolean } | undefined> {
   const { bot, timeZone = "UTC", decimalComma } = query;
-  const items = (await loadDeals(deps, query, now))?.items;
-  return (
-    items && dealsCsv(bot === undefined ? items : items.filter((i) => botKey(i) === bot), { timeZone, decimalComma })
-  );
+  const read = await loadDeals(deps, query, now);
+  if (!read) return undefined;
+  const items = bot === undefined ? read.items : read.items.filter((i) => botKey(i) === bot);
+  return {
+    csv: dealsCsv(items, { timeZone, decimalComma }),
+    incomplete: missingTrades(read, deps.pause, now).length > 0,
+  };
 }
 
 /**
@@ -100,7 +121,7 @@ export async function loadStatistics(
   const { labelPrefix, pause } = deps;
   const read = await loadDeals(deps, query, now);
   if (!read) return undefined;
-  const { from, instances, loaded, items } = read;
+  const { from, instances, items } = read;
   const { total, groups, bots, timeZone } = buildStatistics(items, query);
   const refs = new Map(
     instances.map((i) => {
@@ -120,15 +141,6 @@ export async function loadStatistics(
     },
     bots,
     timeZone,
-    incomplete: loaded.flatMap(({ entry, covered }) => {
-      const older = !covered || !(covered.walkedAt || (from && covered.from <= from));
-      // Nothing could trade on a paused account, so its trades are complete up to the pause.
-      const end = entry.paused ? Math.min(now.getTime(), Date.parse(entry.paused.since)) : now.getTime();
-      const behind = covered !== undefined && end - covered.to.getTime() > BEHIND_MS;
-      if (!older && !behind) return [];
-      const { number, displayName } = entry;
-      const until = behind ? { until: toIsoTime(covered.to) } : {};
-      return [{ number, displayName, older, paused: entry.paused !== undefined || pause.holds(number), ...until }];
-    }),
+    incomplete: missingTrades(read, pause, now),
   };
 }

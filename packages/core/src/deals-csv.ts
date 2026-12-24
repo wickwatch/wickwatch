@@ -1,5 +1,5 @@
 import type { StatisticsDeal } from "./statistics";
-import { dealResult, round2 } from "./money";
+import { dealResult } from "./money";
 import { dealR } from "./risk";
 import { zonedParts } from "./trading-day";
 
@@ -49,7 +49,8 @@ export function dealsCsv(items: readonly StatisticsDeal[], { timeZone, decimalCo
   const text = (value: string | undefined) => {
     if (value === undefined) return "";
     // Labels come from bots and brokers: a spreadsheet must not run one as a formula.
-    const safe = /^\s*[=+\-@]|^[\t\r]/.test(value) ? `'${value}` : value;
+    // Also after a separator within the text: a spreadsheet may split at another one than this file uses.
+    const safe = value.replace(/(^|[,;\t\r\n])(?=[\s"]*[=+\-@])|^(?=[\t\r])/g, "$1'");
     return /[",;\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
   };
   const line = ({ deal, account, instance, algo }: StatisticsDeal) => {
@@ -70,7 +71,7 @@ export function dealsCsv(items: readonly StatisticsDeal[], { timeZone, decimalCo
       gross: number(deal.pnl),
       commission: number(deal.commission),
       swap: number(deal.swap),
-      net: number(round2(dealResult(deal))),
+      net: number(dealResult(deal)),
       currency: text(account.currency),
       r: number(dealR(deal)),
       label: text(deal.label),

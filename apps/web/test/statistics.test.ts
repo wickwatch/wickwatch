@@ -67,7 +67,8 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: URL) => {
-      if (!input.pathname.endsWith("/statistics")) return Promise.resolve(new Response(JSON.stringify(ACCOUNTS)));
+      if (!/\/statistics(\/trades\.csv)?$/.test(input.pathname))
+        return Promise.resolve(new Response(JSON.stringify(ACCOUNTS)));
       const params = new URLSearchParams(input.search);
       expect(params.get("timeZone")).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
       params.delete("timeZone");
@@ -136,7 +137,7 @@ describe("StatisticsView", () => {
     expect(names()).toEqual(["Main · 1111111"]);
     expect(wrapper.find("tbody a").attributes("href")).toBe("/accounts/1111111");
     await click("Symbol");
-    expect(wrapper.text()).toContain("No closed trades in this time range.");
+    expect(wrapper.text()).toContain("No closed trades for this selection.");
     expect(searches).toEqual(["?days=90"]);
   });
 
@@ -148,7 +149,7 @@ describe("StatisticsView", () => {
     await click("Net");
     expect(names()).toEqual(["Sunday", "Monday", "Opening time unknown", "Total"]);
     await click("Time of day");
-    expect(names()).toEqual(["09:00–09:59"]);
+    expect(names()).toEqual(["09:00 AM–09:59 AM"]);
     await click("Bot");
     expect(names()[0]).toBe("Lucky");
   });
@@ -159,20 +160,48 @@ describe("StatisticsView", () => {
     await select.setValue("Euro");
     await flushPromises();
     expect(searches.at(-1)).toBe("?days=90&bot=Euro");
-    const link = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      const url = new URL(this.href);
-      expect(url.pathname).toMatch(/\/statistics\/trades\.csv$/);
-      expect(Object.fromEntries(url.searchParams)).toMatchObject({ days: "90", bot: "Euro", decimal: "point" });
+    const exported = (init: ResponseInit) => {
+      answer = () => Promise.resolve(new Response(JSON.stringify({ error: "internal" }), init));
+      return click("Export CSV");
+    };
+    const saved: string[] = [];
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
     });
-    await click("Export CSV");
-    expect(link).toHaveBeenCalledTimes(1);
-    link.mockRestore();
+    await exported({ headers: { "content-disposition": 'attachment; filename="trades.csv"' } });
+    expect(searches.at(-1)).toBe("?days=90&bot=Euro&decimal=point");
+    expect(saved).toEqual(["trades.csv"]);
+    await exported({ status: 500 });
+    expect(saved).toHaveLength(1);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    vi.restoreAllMocks();
 
     const without = { ...STATS, bots: STATS.bots.filter((b) => b.key !== "Euro") };
     answer = () => Promise.resolve(new Response(JSON.stringify(without)));
     await click("30 days");
     expect(searches.at(-1)).toBe("?days=30&bot=Euro");
     expect((select.element as HTMLSelectElement).value).toBe("Euro");
+  });
+
+  it("falls back to UTC when the server does not know the browser's time zone", async () => {
+    const zones: (string | null)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: URL) => {
+        if (!input.pathname.endsWith("/statistics")) return Promise.resolve(new Response(JSON.stringify(ACCOUNTS)));
+        zones.push(input.searchParams.get("timeZone"));
+        const known = zones.at(-1) === "UTC";
+        const body = known ? STATS : { error: "invalid_timezone" };
+        return Promise.resolve(new Response(JSON.stringify(body), { status: known ? 200 : 400 }));
+      }),
+    );
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+    zone.mockReturnValue({ timeZone: "Etc/Unknown" } as Intl.ResolvedDateTimeFormatOptions);
+    const { names } = await render();
+    zone.mockRestore();
+    expect(zones).toEqual(["Etc/Unknown", "UTC"]);
+    expect(names()).toContain("Total");
   });
 
   it("names the account of instances with the same name", async () => {

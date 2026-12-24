@@ -7013,7 +7013,7 @@
         "tags": [
           "overview"
         ],
-        "description": "One line per closed deal, times in `timeZone`. `decimal=comma` writes a decimal comma and puts semicolons between the fields.",
+        "description": "One line per closed deal that changed the balance, times in `timeZone`. `decimal=comma` writes a decimal comma and puts semicolons between the fields. The file name ends in `-incomplete` when trades of the range are missing (see `incomplete` of `/statistics`).",
         "parameters": [
           {
             "schema": {

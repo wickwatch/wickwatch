@@ -86,6 +86,11 @@ export function isTimeZone(timeZone: string): boolean {
   }
 }
 
+/** The one spelling of a time zone given in any (`europe/berlin`); undefined if it is none. */
+export function canonicalTimeZone(timeZone: string): string | undefined {
+  return isTimeZone(timeZone) ? new Intl.DateTimeFormat("en-US", { timeZone }).resolvedOptions().timeZone : undefined;
+}
+
 /** Start of the trading day that contains `time`. */
 export function tradingDayStart(time: Date, resetTime = "00:00", timeZone = "UTC"): Date {
   const [hour = 0, minute = 0] = resetTime.split(":").map(Number);

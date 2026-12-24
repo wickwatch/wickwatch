@@ -116,7 +116,7 @@ The **Statistics** page compares closed trades by **bot** (all versions of an al
 - **few trades** marks fewer than 30 trades: a good or bad result can then be chance.
 - **Weekday** and **time of day** are those a trade was opened in, in your browser's time zone. Choose a bot to see when it does well. Such groups get small quickly, so a pattern in a few trades is likely chance.
 - **Wins in a row** and **Losses in a row** are the longest series, in the order the trades closed. A bot that trades the same signal on several accounts has each of these trades in its series.
-- **Export CSV** saves the trades of the chosen range, account and bot, one line each, with times in your time zone. In German the file has decimal commas and semicolons, as spreadsheets expect there.
+- **Export CSV** saves the trades of the chosen range, account and bot, one line each, with times in your time zone. Trades closed exactly at their entry price are in it with their costs, though the page does not count them as trades (nor in a series). When trades are missing, the file name ends in `-incomplete`. In German the file has decimal commas and semicolons, as spreadsheets expect there.
 - A position closed in parts counts once per part, as on the instance page.
 - Trades belong to instances by the same rules as everywhere else, manual corrections included; those of no instance have their own row. A bot counts with the algo its instance ran when the trade opened, also after the instance was deleted. Trades from before wickwatch set the instance up count by the instance name, as do those of bots set up elsewhere.
 

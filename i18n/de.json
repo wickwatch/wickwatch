@@ -563,7 +563,7 @@
     "few": "wenige Trades",
     "fewHint": "„{few}“: weniger als {min}, die Werte können also Zufall sein.",
     "rCoverage": "R aus {count} von {total} Trades",
-    "none": "Keine geschlossenen Trades in diesem Zeitraum.",
+    "none": "Keine geschlossenen Trades für diese Auswahl.",
     "older": "Ältere Trades fehlen noch für: {accounts}. Sie werden im Hintergrund geladen, bei einem pausierten Konto, sobald es fortgesetzt wird.",
     "behind": "wickwatch konnte den Broker seit {since} nicht zu {account} fragen: Danach geschlossene Trades fehlen.",
     "loaded": "{count} Trade | {count} Trades",

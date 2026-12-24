@@ -28,7 +28,10 @@ export type CurrencyStats = Type.Static<typeof CurrencyStats>;
 /** Key figures of a group of closed trades. */
 export const TradeGroupStats = Type.Object({
   ...Type.Pick(DealStats, ["trades", "wins", "losses", "winRate", "averageR", "totalR", "rTrades"]).properties,
-  /** The most wins and losses in a row, in the order the trades closed; one that ended at 0 is passed over. */
+  /**
+   * The most wins and losses in a row, in the order the trades closed; one that ended at 0, or before
+   * costs at 0 (no trade in any of these figures), is passed over.
+   */
   longestWinStreak: Type.Integer({ minimum: 0 }),
   longestLossStreak: Type.Integer({ minimum: 0 }),
   /** One entry per account currency, the one with the most trades first; empty without trades. */

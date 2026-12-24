@@ -3,7 +3,7 @@ import type { Statistics, StatisticsDimension, TradeGroup, TradeGroupStats } fro
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
-import { api, downloadFile, errorKey } from "../api";
+import { api, ApiError, errorKey, saveBlob } from "../api";
 import AppBanner from "../components/AppBanner.vue";
 import AppSpinner from "../components/AppSpinner.vue";
 import IconButton from "../components/IconButton.vue";
@@ -30,7 +30,7 @@ const account = ref("");
 /** Key of the only bot to show, or "". */
 const bot = ref("");
 /** For weekdays and hours; all other times on the page are the browser's, too. */
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+let timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const dimension = ref<StatisticsDimension>("bot");
 const data = shallowRef<Statistics>();
 const accounts = shallowRef<{ number: string; displayName: string }[]>([]);
@@ -44,7 +44,18 @@ const query = () => ({
   ...(bot.value ? { bot: bot.value } : {}),
   timeZone,
 });
-const exportCsv = () => downloadFile(api.tradesCsvUrl(query(), usesDecimalComma(locale.value) ? "comma" : "point"));
+const exporting = ref(false);
+async function exportCsv() {
+  exporting.value = true;
+  error.value = undefined;
+  try {
+    saveBlob(await api.tradesCsv(query(), usesDecimalComma(locale.value) ? "comma" : "point"));
+  } catch (e) {
+    error.value = errorKey(e);
+  } finally {
+    exporting.value = false;
+  }
+}
 
 let latest = 0;
 async function load() {
@@ -62,6 +73,11 @@ async function load() {
     );
   } catch (e) {
     if (asked !== latest) return;
+    if (e instanceof ApiError && e.code === "invalid_timezone" && timeZone !== "UTC") {
+      // A zone the browser knows and the server does not: the page names the one used.
+      timeZone = "UTC";
+      return await load();
+    }
     // Not the figures of the filter before under the new one.
     data.value = undefined;
     error.value = errorKey(e);
@@ -153,8 +169,9 @@ const nameOf = (group: TradeGroup) => {
   if (isTime(dimension.value)) {
     if (group.name === undefined) return t("statistics.noOpening");
     if (dimension.value === "weekday") return weekdayName(locale.value, Number(group.name));
-    const hour = group.name.padStart(2, "0");
-    return `${hour}:00–${hour}:59`;
+    const clock = (minute: number) =>
+      formatDateTime(locale.value, new Date(2026, 0, 1, Number(group.name), minute).toISOString(), "clock");
+    return `${clock(0)}–${clock(59)}`;
   }
   if (group.name === undefined) return t("statistics.noInstance");
   // Rows of the same name, e.g. an instance name used on two accounts, are told apart by the account.
@@ -210,7 +227,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
           <option v-for="a in accounts" :key="a.number" :value="a.number">{{ accountLabel(a) }}</option>
         </select>
       </label>
-      <label v-if="bots.length > 1 || bot" class="field">
+      <label class="field">
         {{ $t("statistics.dimensions.bot") }}
         <select v-model="bot" class="input" @change="load()">
           <option value="">{{ $t("statistics.allBots") }}</option>
@@ -222,6 +239,8 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
         icon="download"
         :label="$t('statistics.export')"
         show-label
+        :disabled="exporting"
+        :aria-busy="exporting"
         @click="exportCsv()"
       />
     </div>

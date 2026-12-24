@@ -46,7 +46,8 @@ describe("longestStreaks", () => {
   it("counts wins and losses in a row after costs, passing over openings and trades that ended at 0", () => {
     expect(longestStreaks([])).toEqual({ wins: 0, losses: 0 });
     const costly = deal(3, { commission: -5 });
-    const even = deal(5, { commission: -5 });
+    // As floating-point numbers these add up to a little less than 0.
+    const even = deal(0.3, { commission: -0.1, swap: -0.2 });
     const opening = deal(0, { commission: -1 });
     expect(longestStreaks([deal(1), deal(1), even, deal(1), deal(-1), costly, opening, deal(1)])).toEqual({
       wins: 3,
@@ -204,6 +205,14 @@ describe("dealsCsv", () => {
     // An opening without costs changes nothing.
     expect(more).toEqual([]);
     expect(lines(dealsCsv([trade], { timeZone: "UTC" }))[1]).toContain(',"Sample; Bot",GER40,buy,1,100,90,110.5,');
+  });
+
+  it("defuses a formula after any separator, for a spreadsheet that splits at another one", () => {
+    const label = (value: string) =>
+      lines(dealsCsv([item(1, {}, { label: value })], { timeZone: "UTC" }))[1]!.split(",USD,")[1]!;
+    expect(label("x;=1+1;y")).toContain(`"x;'=1+1;y"`);
+    expect(label('x, "=1+1')).toContain(`"x,' ""=1+1"`);
+    expect(label("my-bot+1")).toContain(",my-bot+1,");
   });
 
   it("adds up to the net of the statistics, costs of openings included", () => {
