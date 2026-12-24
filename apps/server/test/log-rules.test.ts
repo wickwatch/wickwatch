@@ -212,6 +212,38 @@ describe("log rules", () => {
   });
 });
 
+describe("log rules that leave open positions alone", () => {
+  const stopRule = () => saveRules(rule({ pattern: "fatal", action: "stop", withOpenPosition: false }));
+
+  it("keep their match while the positions are unknown, and act once they are known", async () => {
+    await stopRule();
+    const positions = vi.fn(async (): Promise<number | undefined> => undefined);
+    const h = harness(positions);
+    h.write([1, "fatal"]);
+    await h.checkAt(5);
+    expect(h.runtime.stop).not.toHaveBeenCalled();
+    positions.mockResolvedValue(0);
+    await h.checkAt(65);
+    expect(h.runtime.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("give up after ten minutes, and leave a bot alone that was stopped meanwhile", async () => {
+    await stopRule();
+    const positions = vi.fn(async (): Promise<number | undefined> => undefined);
+    const h = harness(positions);
+    h.write([1, "fatal"]);
+    for (let s = 5; s <= 605; s += 60) await h.checkAt(s);
+    positions.mockResolvedValue(0);
+    await h.checkAt(700);
+    expect(h.runtime.stop).not.toHaveBeenCalled();
+
+    h.write([701, "fatal"]);
+    await t.db.updateTable("instances").set({ stopped_by_user: 1 }).where("name", "=", "bot-a").execute();
+    await h.checkAt(770);
+    expect(h.runtime.stop).not.toHaveBeenCalled();
+  });
+});
+
 describe("silent instances", () => {
   const HOUR = 3600;
   const setSilence = (reaction: string, withOpenPosition = false, cookie = admin) =>
@@ -369,15 +401,29 @@ describe("silent instances", () => {
     expect(h.runtime.restart).not.toHaveBeenCalled();
   });
 
-  it("have a failed action when the check before the restart fails", async () => {
+  it("are tried again a minute after the check before the restart failed", async () => {
     await setSilence("restart");
-    const h = harness(async () => {
-      vi.spyOn(h.runtime, "list").mockRejectedValueOnce(new Error("proxy timeout"));
-      return 0;
-    }, silent);
+    const h = harness(async () => 0, silent);
+    vi.spyOn(h.runtime, "list").mockRejectedValueOnce(new Error("proxy timeout"));
     await h.checkAt(0);
     expect(h.runtime.restart).not.toHaveBeenCalled();
-    expect((await h.events()).get("bot-a")?.variant).toBe("failed");
+    expect((await h.events()).size).toBe(0);
+    await h.checkAt(60);
+    expect(h.runtime.restart).toHaveBeenCalledTimes(1);
+  });
+
+  it("do not hold up the log rules while the broker is slow, and are restarted once it answered", async () => {
+    await setSilence("restart");
+    let answer = (_open: number) => {};
+    const h = harness(() => new Promise<number>((resolve) => (answer = resolve)), silent);
+    await saveRules(rule({ pattern: "fatal", action: "stop", withOpenPosition: true }));
+    const started = Date.now();
+    await h.checkAt(0);
+    expect(Date.now() - started).toBeLessThan(4000);
+    expect(h.runtime.restart).not.toHaveBeenCalled();
+    answer(0);
+    await h.checkAt(15);
+    expect(h.runtime.restart).toHaveBeenCalledTimes(1);
   });
 
   it("have a setting that only admins change, with an alert by default", async () => {
