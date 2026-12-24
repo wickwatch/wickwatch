@@ -4,6 +4,12 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+### Security
+- Transitive dependencies with known vulnerabilities updated, among them ip-address 10.7.8 (used by the login rate limit), fast-uri 3.1.9/4.2.4, glob 13.0.7/14.0.9 and minimatch 11.0.22, and pnpm 12.30.1 for the build.
+
+### Changed
+- Dependencies updated: vue 3.5.48, typebox 1.4.10, @fastify/type-provider-typebox 6.3.1, and the dev tooling.
+
 ## 0.13.2 – 2026-12-19
 
 ### Fixed
