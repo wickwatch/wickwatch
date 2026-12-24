@@ -136,12 +136,10 @@ try {
   const logRules = new LogRules({
     db,
     runtime: app.adapters.runtime,
-    // Unknown while the account's broker cannot be asked: its instances then show none.
-    openPositions: async (name) => {
-      const { instances, accounts } = await overview.overview();
-      const instance = instances.find((i) => i.name === name);
-      const account = accounts.find((a) => a.number === instance?.account);
-      return instance && account && !account.error ? instance.openPositions : undefined;
+    openPositions: (name) => overview.openPositions(name),
+    silent: async () => {
+      const { instances } = await overview.overview();
+      return new Set(instances.filter((i) => i.silentSince).map((i) => i.ref));
     },
     log: app.log,
   });

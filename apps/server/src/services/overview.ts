@@ -3,9 +3,11 @@ import {
   buildOverview,
   createAttributor,
   CRASH_ALERT_MS,
+  markSilent,
   profileDay,
   readLabels,
   settle,
+  silenceAlerts,
   tradingDayStart,
   type AccountDetail,
   type AccountSnapshot,
@@ -49,6 +51,8 @@ const REUSE_WITHIN_MS = 15_000;
  * overview: it answers in seconds even while a command waits for its timeout or a session logs in again.
  */
 const ANSWER_WAIT_MS = 3000;
+/** How long an action that depends on the open positions waits for a slow broker. */
+const POSITIONS_WAIT_MS = 60_000;
 /** The last answer stands in for this long after it was asked; without a younger one the load waits for the broker. */
 const LAST_ANSWER_MAX_AGE_MS = 5 * 60_000;
 
@@ -189,10 +193,12 @@ export class OverviewLoader {
 
   /** Runtime and broker are queried in parallel; failures per account become alerts. */
   async overview(now = new Date()): Promise<Overview> {
-    const { input, entries } = await this.input(now);
+    const { input, entries, unwatched } = await this.input(now);
     const overview = buildOverview(input);
     const pause = this.options.pause?.();
-    return { ...overview, ...(pause ? { pause } : {}), instances: this.withHours(overview.instances, entries) };
+    const instances = this.withHours(overview.instances, entries, now, unwatched);
+    const alerts = [...overview.alerts, ...silenceAlerts(instances)];
+    return { ...overview, ...(pause ? { pause } : {}), instances, alerts };
   }
 
   /**
@@ -200,28 +206,73 @@ export class OverviewLoader {
    * if wickwatch does not know the account.
    */
   async accountDetail(number: string, now = new Date()): Promise<AccountDetail | undefined> {
-    const { input, entries } = await this.input(now, number);
+    const { input, entries, unwatched } = await this.input(now, number);
     const detail = buildAccountDetail(input, number);
-    return detail && { ...detail, instances: this.withHours(detail.instances, entries) };
+    if (!detail) return undefined;
+    const instances = this.withHours(detail.instances, entries, now, unwatched);
+    return { ...detail, instances, alerts: [...detail.alerts, ...silenceAlerts(instances)] };
   }
 
-  private withHours(instances: InstanceSummary[], entries: AccountEntry[]): InstanceSummary[] {
-    return this.options.marketHours?.attach(instances, entries) ?? instances;
+  /**
+   * Open positions of an instance (by runtime ref) as the broker says now, for actions that depend on them; undefined
+   * when unknown. Unlike the pages it takes no answer asked before `now`, however recent: the bot may have opened a
+   * position since.
+   */
+  async openPositions(ref: string, now = new Date()): Promise<number | undefined> {
+    const { adapters, directory, db, labelPrefix } = this.options;
+    const [instances, entries, profiles] = await Promise.all([
+      adapters.runtime.list(),
+      directory.list(),
+      readProfiles(db),
+    ]);
+    const instance = instances.find((i) => i.ref === ref);
+    const number = instance && readLabels(labelPrefix, instance.labels).account;
+    const entry = entries.find((e) => e.number === number);
+    if (number === undefined || !entry) return undefined;
+    const profile = profiles.get(entry.id);
+    const state = this.answers.get(entry.id) ?? {};
+    this.answers.set(entry.id, state);
+    // The broker runs an account's commands one by one.
+    if (state.running && state.running.time < now) await settle(state.running.answer, POSITIONS_WAIT_MS);
+    const { running } = state;
+    const asked = running && running.time >= now ? running : this.startQuery(entry, profile, now, state);
+    const answer = await settle(asked.answer, POSITIONS_WAIT_MS);
+    if (answer === undefined || typeof answer === "string") return undefined;
+    const logs: Fetched["logs"] = { states: new Map(), lastLines: new Map() };
+    const fetched = { time: now, instances, logs, accounts: [{ entry, profile, answer }] };
+    const { input } = await this.input(now, number, Promise.resolve(fetched));
+    return buildAccountDetail(input, number)?.instances.find((i) => i.ref === ref)?.openPositions;
   }
 
-  /** The input of the overview, and the accounts it was loaded for. */
-  private async input(now: Date, only?: string): Promise<{ input: OverviewInput; entries: AccountEntry[] }> {
+  /** With their market hours, and whether they are silent, which depends on the hours. */
+  private withHours(
+    instances: InstanceSummary[],
+    entries: AccountEntry[],
+    now: Date,
+    unwatched: ReadonlySet<string>,
+  ): InstanceSummary[] {
+    return markSilent(this.options.marketHours?.attach(instances, entries) ?? instances, now, unwatched);
+  }
+
+  /** The input of the overview, the accounts it was loaded for, and the instances whose silence is not watched. */
+  private async input(
+    now: Date,
+    only?: string,
+    load = this.fetch(now, only),
+  ): Promise<{ input: OverviewInput; entries: AccountEntry[]; unwatched: ReadonlySet<string> }> {
     const { adapters, db, labelPrefix, directory, log } = this.options;
-    const [fetched, overrides, remembered, ruled, stopped] = await Promise.all([
-      this.fetch(now, only),
+    const [fetched, overrides, remembered, ruled, flagged] = await Promise.all([
+      load,
       loadOverrides(db, adapters.broker.id),
       loadRemembered(db, adapters.broker.id),
       logRuleEvents(db, now, CRASH_ALERT_MS),
       // Managed instances are named after their runtime ref.
       db
         .selectFrom("instances")
-        .select(["name", "stopped_by_user", "paused_until", "pause_reasons"])
-        .where((eb) => eb.or([eb("stopped_by_user", "=", 1), eb("paused_until", "is not", null)]))
+        .select(["name", "stopped_by_user", "paused_until", "pause_reasons", "on_silence"])
+        .where((eb) =>
+          eb.or([eb("stopped_by_user", "=", 1), eb("paused_until", "is not", null), eb("on_silence", "=", "off")]),
+        )
         .execute(),
     ]);
     const accounts = await Promise.all(fetched.accounts.map((account) => snapshot(db, account, now)));
@@ -237,11 +288,11 @@ export class OverviewLoader {
       remembered,
       logRuleEvents: ruled,
       stoppedByUser: new Set([
-        ...stopped.filter((row) => row.stopped_by_user === 1).map((row) => row.name),
+        ...flagged.filter((row) => row.stopped_by_user === 1).map((row) => row.name),
         ...(this.options.stoppedByPause?.() ?? []),
       ]),
       paused: new Map(
-        stopped.flatMap((row) => {
+        flagged.flatMap((row) => {
           const pause = pauseOf(row);
           return pause ? [[row.name, pause] as const] : [];
         }),
@@ -252,7 +303,8 @@ export class OverviewLoader {
     // Owners as of now, kept for positions seen open for the first time.
     const attributor = createAttributor(fetched.instances, labelPrefix, overrides, remembered);
     await rememberOwners(db, directory, accounts, attributor, remembered, log, now);
-    return { input, entries: fetched.accounts.map((a) => a.entry) };
+    const unwatched = new Set(flagged.filter((row) => row.on_silence === "off").map((row) => row.name));
+    return { input, entries: fetched.accounts.map((a) => a.entry), unwatched };
   }
 
   /**

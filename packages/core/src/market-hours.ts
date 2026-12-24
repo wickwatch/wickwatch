@@ -22,10 +22,39 @@ export interface MarketState {
 /** Open or closed at `now` by the weekly sessions; holidays are not in them. */
 export function marketState(hours: MarketHours, now: Date): MarketState {
   if (hours.alwaysOpen) return { open: true };
-  const start = weekStart(now);
-  // This week's sessions and their neighbours (a session over the week's end, next week's first), with sessions that
+  const windows = openWindows(hours, now, now);
+  const at = now.getTime();
+  const current = windows.find((w) => w.from <= at && at < w.to);
+  if (current) return { open: true, next: new Date(current.to) };
+  const upcoming = windows.find((w) => w.from > at);
+  return upcoming ? { open: false, next: new Date(upcoming.from) } : { open: false };
+}
+
+/** When the market opened that is open at `now`; undefined while closed or always open. */
+export function marketOpenSince(hours: MarketHours, now: Date): Date | undefined {
+  if (hours.alwaysOpen) return undefined;
+  const at = now.getTime();
+  const current = openWindows(hours, now, now).find((w) => w.from <= at && at < w.to);
+  return current && new Date(current.from);
+}
+
+/** How long the market was open between two times, in ms. */
+export function openTimeBetween(hours: MarketHours, from: Date, to: Date): number {
+  const [start, end] = [from.getTime(), to.getTime()];
+  if (hours.alwaysOpen) return Math.max(0, end - start);
+  return openWindows(hours, from, to).reduce(
+    (sum, w) => sum + Math.max(0, Math.min(w.to, end) - Math.max(w.from, start)),
+    0,
+  );
+}
+
+/** The times the market is open around the weeks from `from` to `to`, in ms. */
+function openWindows(hours: MarketHours, from: Date, to: Date): { from: number; to: number }[] {
+  const start = weekStart(from);
+  const weeks = Math.max(0, Math.round((weekStart(to) - start) / (WEEK_SECONDS * 1000)));
+  // These weeks' sessions and their neighbours (a session over the week's end, next week's first), with sessions that
   // follow each other without a break joined: the market only closes at the end of the last one.
-  const sessions = [-1, 0, 1]
+  const sessions = Array.from({ length: weeks + 3 }, (_, i) => i - 1)
     .flatMap((week) =>
       hours.sessions.map((s) => ({
         from: start + (s.start + week * WEEK_SECONDS) * 1000,
@@ -34,16 +63,12 @@ export function marketState(hours: MarketHours, now: Date): MarketState {
     )
     .sort((a, b) => a.from - b.from);
   const windows: { from: number; to: number }[] = [];
-  for (const { from, to } of sessions) {
+  for (const session of sessions) {
     const last = windows.at(-1);
-    if (last && from <= last.to) last.to = Math.max(last.to, to);
-    else windows.push({ from, to });
+    if (last && session.from <= last.to) last.to = Math.max(last.to, session.to);
+    else windows.push(session);
   }
-  const at = now.getTime();
-  const current = windows.find((w) => w.from <= at && at < w.to);
-  if (current) return { open: true, next: new Date(current.to) };
-  const upcoming = windows.find((w) => w.from > at);
-  return upcoming ? { open: false, next: new Date(upcoming.from) } : { open: false };
+  return windows;
 }
 
 /**

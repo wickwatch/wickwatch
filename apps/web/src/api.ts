@@ -43,6 +43,7 @@ import type {
   ScheduleRules,
   SystemInfo,
   TradeChart,
+  SilenceSettings,
 } from "@wickwatch/core";
 
 /** `code` is an i18n key suffix: error.adapter.* or error.api.* */
@@ -284,6 +285,9 @@ export const api = {
   /** The schedules that pause an instance; it is paused while any of them pauses. */
   setInstanceLogRules: (name: string, enabled: boolean) =>
     send<undefined>("PUT", `managed-instances/${encodeURIComponent(name)}/log-rules`, { enabled }),
+  /** What happens when the instance gives no sign of life any more. */
+  setInstanceSilence: (name: string, settings: SilenceSettings) =>
+    send<undefined>("PUT", `managed-instances/${encodeURIComponent(name)}/silence`, settings),
   setInstanceSchedules: (name: string, scheduleIds: number[]) =>
     send<undefined>("PUT", `managed-instances/${encodeURIComponent(name)}/schedules`, { scheduleIds }),
   managedInstances: () => request<ManagedInstance[]>("managed-instances"),

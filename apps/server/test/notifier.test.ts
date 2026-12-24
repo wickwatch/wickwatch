@@ -142,6 +142,53 @@ describe("AlertNotifier", () => {
     ).toEqual(["Closed: account 5902789 was removed", "Closed: alpha was removed"]);
   });
 
+  it("says a silent bot is back only after a new sign of life", async () => {
+    const silent: Alert = {
+      level: "error",
+      code: "instance_silent",
+      subject: "alpha",
+      params: { since: "2026-09-28T16:00:00.000Z" },
+    };
+    const resolvedWith = async (at?: string) => {
+      const load = () => {
+        const base = overview(alerts);
+        const alive = at ? { alive: { at, every: 900 } } : {};
+        return Promise.resolve({ ...base, instances: base.instances.map((i) => ({ ...i, ...alive })) });
+      };
+      const n = notifier({ load });
+      alerts = [silent];
+      await n.check();
+      alerts = [];
+      await n.check();
+      return posted().at(-1)?.text;
+    };
+    // Gone because the market closed: no recovery.
+    expect(await resolvedWith("2026-09-28T15:50:00.000Z")).toMatch(/^Resolved: alpha is running but gave no sign/);
+    expect(await resolvedWith()).toMatch(/^Resolved: alpha is running but gave no sign/);
+    expect(await resolvedWith("2026-09-28T16:39:00.000Z")).toBe("Resolved: alpha gives signs of life again");
+  });
+
+  it("posts every restart of a silent bot, also while the alert about the last one stands", async () => {
+    const restarted = (last: string, count: number): Alert => ({
+      level: "warning",
+      code: "instance_silence_restarted",
+      subject: "alpha",
+      params: { last, count },
+    });
+    const n = notifier();
+    alerts = [restarted("2026-09-28T15:39:00.000Z", 1)];
+    await n.check();
+    await n.check();
+    expect(posted()).toHaveLength(1);
+    alerts = [restarted("2026-09-28T16:40:00.000Z", 2)];
+    await n.check();
+    await n.check();
+    expect(posted().map((e) => [e.event, e.params.count])).toEqual([
+      ["alert_raised", 1],
+      ["alert_raised", 2],
+    ]);
+  });
+
   it("posts a lost connection only once it outlasted the grace time", async () => {
     // Lost 5 min 10 s before NOW.
     const n = notifier({ disconnectGraceMs: 10 * 60_000 });

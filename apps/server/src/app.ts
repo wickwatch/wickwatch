@@ -151,7 +151,7 @@ export async function buildApp({
   const charts = chartSource && { broker: chartSource, candles: createCandleCache(chartSource) };
   const history = createDealHistory(adapters.broker, app.log);
   const readLog = logReader(adapters.runtime, logArchive);
-  const logTracker = new LogTracker(adapters.runtime);
+  const logTracker = new LogTracker(adapters.runtime, app.log);
   const marketHours = new MarketHoursCache({ adapters, log: app.log, db });
   // The demo has no registry to ask.
   const images = new Images({

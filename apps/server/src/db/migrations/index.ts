@@ -28,6 +28,7 @@ import { attributionRemembered } from "./0026-attribution-remembered";
 import { images } from "./0027-images";
 import { globalPause } from "./0028-global-pause";
 import { accountPause } from "./0029-account-pause";
+import { instanceSilence } from "./0030-instance-silence";
 
 // Migrations are imported statically so they end up in the server bundle.
 // Keys sort lexicographically and define the order; never rename or remove one.
@@ -61,4 +62,5 @@ export const migrations: Record<string, Migration> = {
   "0027-images": images,
   "0028-global-pause": globalPause,
   "0029-account-pause": accountPause,
+  "0030-instance-silence": instanceSilence,
 };

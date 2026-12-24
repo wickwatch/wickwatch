@@ -1,6 +1,7 @@
 import {
   AdapterError,
   buildInstanceDetail,
+  markSilent,
   readLabels,
   type InstanceDetail,
   type InstanceDetailInput,
@@ -51,7 +52,11 @@ export async function loadInstanceDetail(
     entry ? brokerData(adapters, history, entry, from, now, range === "all", log) : Promise.resolve(undefined),
     loadOverrides(db, adapters.broker.id),
     loadRemembered(db, adapters.broker.id),
-    db.selectFrom("instances").select(["paused_until", "pause_reasons"]).where("name", "=", ref).executeTakeFirst(),
+    db
+      .selectFrom("instances")
+      .select(["paused_until", "pause_reasons", "on_silence"])
+      .where("name", "=", ref)
+      .executeTakeFirst(),
   ]);
   const lastLog = logs.lastLines.get(ref);
   const logState = logs.states.get(ref);
@@ -71,7 +76,11 @@ export async function loadInstanceDetail(
   const paused = shownPause(instance.status, row && pauseOf(row));
   const summary = paused ? { ...detail.instance, paused } : detail.instance;
   if (!marketHours || !entry) return { ...detail, instance: summary };
-  const [withHours = summary] = marketHours.attach([summary], [entry]);
+  const [withHours = summary] = markSilent(
+    marketHours.attach([summary], [entry]),
+    now,
+    new Set(row?.on_silence === "off" ? [ref] : []),
+  );
   return { ...detail, instance: withHours };
 }
 

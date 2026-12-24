@@ -49,6 +49,10 @@ export interface AlertEvent {
 
 const keyOf = (alert: Pick<Alert, "code" | "subject">) => `${alert.code}:${alert.subject}`;
 
+/** Alerts about something done once: posted again when it was done again (`last`) while the earlier one still stands. */
+const REPEATED: ReadonlySet<Alert["code"]> = new Set(["instance_silence_restarted", "instance_silence_failed"]);
+const lastOf = (row: { params: string } | undefined) => row && (JSON.parse(row.params) as Alert["params"]).last;
+
 /** Alerts that come and go with the broker's connection, e.g. during its maintenance; a failed login is none. */
 const brokerConnection = (alert: Alert) =>
   alert.code === "instance_disconnected" ||
@@ -60,6 +64,7 @@ const SUCCESSORS: Partial<Record<Alert["code"], Alert["code"][]>> = {
   instance_stopped: INSTANCE_STATES,
   instance_error: INSTANCE_STATES,
   instance_disconnected: INSTANCE_STATES,
+  instance_silent: INSTANCE_STATES,
   challenge_limit: ["challenge_breached"],
   challenge_inactive: ["challenge_breached"],
 };
@@ -70,6 +75,11 @@ function resolutionOf(alert: Alert, overview: Overview): Resolution {
     if (!overview.instances.some((i) => i.name === alert.subject)) return "removed";
   } else if (!alert.code.startsWith("host_") && !overview.accounts.some((a) => a.number === alert.subject)) {
     return "removed";
+  }
+  if (alert.code === "instance_silent") {
+    // Also gone when the market closes or after a restart: only a new sign of life says the bot works again.
+    const sign = overview.instances.find((i) => i.name === alert.subject)?.alive?.at;
+    if (!sign || sign <= String(alert.params.since)) return "resolved";
   }
   const successors = SUCCESSORS[alert.code] ?? [];
   const turned = overview.alerts.some((a) => a.subject === alert.subject && successors.includes(a.code));
@@ -134,6 +144,7 @@ export class AlertNotifier {
     const sent = await db.selectFrom("notified_alerts").selectAll().execute();
     const current = new Map(overview.alerts.map((a) => [keyOf(a), a]));
     const sentKeys = new Set(sent.map((row) => row.key));
+    const sentRows = new Map(sent.map((row) => [row.key, row]));
     const now = this.now();
     const time = now.toISOString();
     for (const key of this.pendingSince.keys()) {
@@ -141,7 +152,8 @@ export class AlertNotifier {
     }
 
     for (const [key, alert] of current) {
-      if (sentKeys.has(key) || this.held(key, alert, overview, now)) continue;
+      const again = REPEATED.has(alert.code) && lastOf(sentRows.get(key)) !== alert.params.last;
+      if ((sentKeys.has(key) && !again) || this.held(key, alert, overview, now)) continue;
       const text = alertText(alert, this.options.locale);
       if (!(await this.post(url, this.event("alert_raised", alert, time, text)))) continue;
       await db
@@ -154,6 +166,9 @@ export class AlertNotifier {
           params: JSON.stringify(alert.params),
           raised_at: time,
         })
+        .onConflict((c) =>
+          c.column("key").doUpdateSet({ level: alert.level, params: JSON.stringify(alert.params), raised_at: time }),
+        )
         .execute();
       this.pendingSince.delete(key);
     }

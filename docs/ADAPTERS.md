@@ -13,6 +13,7 @@ The core only knows these interfaces. Adapters translate to and from a concrete 
 | `attribution.ts` | `createAttributor()`: which instance a position, order or deal belongs to (modes `auto`, `label`, `label-pattern`, `account-symbol`, see [BOT-CONTRACT.md](BOT-CONTRACT.md)) |
 | `parameters.ts` | `validateParameters()`, format-independent, reusable by every config adapter |
 | `setup-log.ts` | `parseSetupLine()` for `WW-SETUP` lines (see [BOT-CONTRACT.md](BOT-CONTRACT.md)) |
+| `alive-log.ts` | `parseAliveLine()` for `WW-ALIVE` lines (see [BOT-CONTRACT.md](BOT-CONTRACT.md)) and `silentSince()`: whether a running bot gives no sign of life (pure) |
 | `overview.ts` | `buildOverview()`: combines runtime and broker data into accounts, instances and alerts (pure, no I/O) |
 | `operations.ts` | `emergencyStopAccount()`: stops the account's instances first, then closes positions and cancels orders |
 | `challenge.ts` | `evaluateChallenge()` (pure): a challenge profile against balance, equity and the recorded days; `tradingDays()`: the days a position was opened; `profileDay()` |

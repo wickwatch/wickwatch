@@ -9,6 +9,7 @@ export * from "./labels";
 export * from "./parameters";
 export * from "./market-hours";
 export * from "./setup-log";
+export * from "./alive-log";
 export * from "./overview";
 export * from "./operations";
 export * from "./risk";
