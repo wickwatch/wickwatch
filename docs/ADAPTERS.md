@@ -18,17 +18,19 @@ The core only knows these interfaces. Adapters translate to and from a concrete 
 | `operations.ts` | `emergencyStopAccount()`: stops the account's instances first, then closes positions and cancels orders |
 | `challenge.ts` | `evaluateChallenge()` (pure): a challenge profile against balance, equity and the recorded days; `tradingDays()`: the days a position was opened; `profileDay()` |
 | `trading-day.ts` | Trading days with a reset time and IANA time zone: `tradingDayStart()`, `tradingDayKey()`, `tradingDayStartOf()` |
+| `market-hours.ts` | `marketState()`: open or closed by the weekly sessions, and when that changes next; `openTimeBetween()`: how long it was open in a time range; `sessionsToUtc()` for adapters |
+| `schedule.ts` | `pauseWindows()`: the pauses that schedules (weekend, holidays, one-off, news) make in a time range (pure) |
 | `risk.ts` | `dealRisk()`, `dealR()`, `withRisk()`: risk in money and % and the result in R from `entryPrice` and `initialStopLoss`; `positionRisk()`, `withPositionR()`: the same for open positions at their current price |
 | `stats.ts` | `dealStats()`: key figures of a list of deals (win rate, profit factor, average and total R …) |
 | `money.ts` | `dealResult()` (P&L plus commission and swap), `tradeCosts()`, `positionGross()` and `positionCosts()` (an open position's P&L before costs and the costs, from `grossPnl` or commission and swap), `round2()` |
 | `instance-detail.ts` | `buildInstanceDetail()`: one instance with its positions, orders, deals and figures (pure) |
-| `rules.ts` | Input rules shared by server and web: `MIN_PASSWORD_LENGTH`, `INSTANCE_NAME`, `SAFE_NAME`, `isUp()` |
+| `rules.ts` | Rules shared by server and web: input rules (`MIN_PASSWORD_LENGTH`, `INSTANCE_NAME`, `SAFE_NAME`), `isUp()`, `logRuleMatchers()` for log rules, algo families (`algoFamilyKey()`) and image versions (`newerVersion()`) |
 | `errors.ts` | `AdapterError`, `isAdapterError()`, `errorCode()` |
-| `json.ts`, `group-by.ts` | `isObject()`, `groupBy()` (keeps insertion order) |
+| `json.ts`, `group-by.ts`, `async.ts` | `isObject()`, `groupBy()` (keeps insertion order), `settle()`: a promise's value, or undefined if it fails or takes too long |
 | `schemas/` | TypeBox schemas of the adapter contracts and of the API responses; the web imports them as types |
 | `testing/` | Contract test suites, exported as `@wickwatch/core/testing` |
 
-The web app imports types from `@wickwatch/core` and runtime code only through the dependency-free subpaths `parameters`, `rules`, `money`, `trading-day` and `group-by`.
+The web app imports types from `@wickwatch/core` and runtime code only through the dependency-free subpaths `parameters`, `rules`, `market-hours`, `money`, `trading-day` and `group-by`.
 
 ## Changes from the first draft
 - Every adapter has a readonly `id`.

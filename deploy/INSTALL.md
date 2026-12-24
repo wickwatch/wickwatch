@@ -227,4 +227,4 @@ wickwatch is down only between `stop` and `up`, about 15 seconds.
 
 - Database migrations run at start; the log names each one it applies. They only go forward: to go back to the old version, restore the copy (see [Backups and restore](../docs/CONFIGURATION.md#backups-and-restore)).
 - Bots keep running while wickwatch is stopped; it takes them over again at start.
-- Read [`CHANGELOG.md`](../CHANGELOG.md) before updating. A new `CTRADER_IMAGE` is a separate change: set it in `.env`, then apply each instance again from the dashboard.
+- Read [`CHANGELOG.md`](../CHANGELOG.md) before updating. A new version of the cTrader image is a separate change: pick it on the Algos page, then update the instances from there or one by one ([Platform version](../docs/USER-GUIDE.md#platform-version)). A version picked there wins over `CTRADER_IMAGE` in `.env`, and applying a configuration keeps an instance on its version.
