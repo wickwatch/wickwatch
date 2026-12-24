@@ -1,4 +1,4 @@
-import { readLabels, type BrokerAdapter, type RuntimeAdapter } from "@wickwatch/core";
+import { mayTrade, readLabels, type BrokerAdapter, type RuntimeAdapter } from "@wickwatch/core";
 
 /**
  * How far back the deals kept at pausing reach: every trading day that may still be running then starts within it
@@ -8,7 +8,6 @@ const DEALS_BACK_MS = 2 * 24 * 60 * 60 * 1000;
 import type { AccountEntry } from "../accounts";
 import type { Db } from "../db";
 import { auditOutcome, type AuditEntry } from "./audit";
-import { mayTrade } from "./global-pause";
 
 type Actor = Pick<AuditEntry, "userId" | "token">;
 

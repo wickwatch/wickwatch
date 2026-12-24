@@ -65,7 +65,7 @@ Pending orders: a bot that cancels the opposite order itself (OCO) cannot do so 
 
 - Holidays are not in the weekly sessions. Without a schedule for them there are false alerts, and at most two needless restarts a day.
 - A restart begins a new log: a bot that hangs again before its first `WW-ALIVE` line is not watched any more. The alert about the restart stays up for a while and is the hint to look.
-- A bot stopped during its automatic restart, e.g. by the emergency stop, is stopped again afterwards. If that fails, wickwatch tries again every 15 seconds, but only the server log says so, and a restart of wickwatch ends the attempts.
+- A bot stopped during its automatic restart, e.g. by the emergency stop, is stopped again afterwards. If that fails, wickwatch keeps trying, also after its own restart, and raises the alert `instance_stop_failed`.
 - A position that belongs to no instance does not count as the bot's, so it does not hold a restart back.
 - At most 100 lost connections are kept per sign of life; later ones count as silence.
 - It shows that bars arrive and the bot reacts to them, not that it trades correctly.

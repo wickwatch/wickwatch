@@ -1,10 +1,10 @@
 import {
   AdapterError,
+  mayTrade,
   readLabels,
   type BrokerAdapter,
   type GlobalPause,
   type RuntimeAdapter,
-  type RuntimeInstance,
 } from "@wickwatch/core";
 import { isUp } from "@wickwatch/core/rules";
 import type { FastifyBaseLogger } from "fastify";
@@ -28,13 +28,6 @@ const READS = new Set([
 ]);
 
 type Actor = Pick<AuditEntry, "userId" | "token">;
-
-/**
- * A container that may be trading: up, in an unknown state, or running but unhealthy (`error` without an exit code).
- * One that crashed and exited (`error` with an exit code, dead) does not count: it neither trades nor logs in.
- */
-export const mayTrade = (i: RuntimeInstance): boolean =>
-  isUp(i.status) || i.status === "unknown" || (i.status === "error" && i.exitCode === undefined);
 
 /**
  * Whether the shape read back from `settings` is a stored pause; an entry of `unmanaged` may be a bare ref. What it

@@ -57,7 +57,7 @@ import {
   type ConfigRow,
 } from "../services/instance-configs";
 import type { Images } from "../services/images";
-import { endPause, setShouldRun } from "../services/instance-keeper";
+import { dropPendingStop, endPause, setShouldRun } from "../services/instance-keeper";
 import type { SymbolCache } from "../services/symbols";
 
 /** A rejected configuration; `issues` and `unknown` are set for `invalid_parameters`. */
@@ -553,6 +553,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         await db.updateTable("instances").set({ image: launched.image }).where("name", "=", name).execute();
         const started = options.start && runtime.status !== "running";
         if (started) {
+          await dropPendingStop(db, name);
           await adapters.runtime.start(name);
           // Started by hand: no longer one the global pause stopped, so its state shows and alerts again.
           app.pause.release({ ref: name, run: true });

@@ -145,6 +145,7 @@ export class Scheduler {
     await this.set(name, {
       should_run: 0,
       stopped_by_user: 1,
+      stop_pending: this.now().toISOString(),
       schedule_window: pause.start,
       paused_until: pause.end,
       pause_reasons: pause.reasons.join(","),
@@ -160,6 +161,7 @@ export class Scheduler {
   private async resume(name: string): Promise<void> {
     // The global pause may have begun while this check ran: its end starts the instance instead.
     if (this.options.paused?.()) return;
+    await this.set(name, { stop_pending: null });
     try {
       await auditOutcome(this.options.db, { action: "instance.schedule_resume", target: name }, () =>
         this.options.runtime.start(name),

@@ -269,9 +269,14 @@ export class OverviewLoader {
       // Managed instances are named after their runtime ref.
       db
         .selectFrom("instances")
-        .select(["name", "stopped_by_user", "paused_until", "pause_reasons", "on_silence"])
+        .select(["name", "stopped_by_user", "paused_until", "pause_reasons", "on_silence", "stop_pending"])
         .where((eb) =>
-          eb.or([eb("stopped_by_user", "=", 1), eb("paused_until", "is not", null), eb("on_silence", "=", "off")]),
+          eb.or([
+            eb("stopped_by_user", "=", 1),
+            eb("paused_until", "is not", null),
+            eb("on_silence", "=", "off"),
+            eb("stop_pending", "is not", null),
+          ]),
         )
         .execute(),
     ]);
@@ -291,6 +296,7 @@ export class OverviewLoader {
         ...flagged.filter((row) => row.stopped_by_user === 1).map((row) => row.name),
         ...(this.options.stoppedByPause?.() ?? []),
       ]),
+      stopPending: new Map(flagged.flatMap((row) => (row.stop_pending ? [[row.name, row.stop_pending] as const] : []))),
       paused: new Map(
         flagged.flatMap((row) => {
           const pause = pauseOf(row);

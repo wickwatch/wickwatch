@@ -1,13 +1,16 @@
 import type { LogLine, RuntimeAdapter, RuntimeInstance } from "@wickwatch/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { InstanceKeeper } from "../src/services/instance-keeper";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dbAccountDirectory } from "../src/accounts";
+import { InstanceKeeper, stopAccount } from "../src/services/instance-keeper";
 import { withLogEvents } from "../src/services/log-tracker";
-import { startApp, type TestApp } from "./helpers";
+import { loginAs, startApp, type TestApp } from "./helpers";
 
 let t: TestApp;
 let instances: RuntimeInstance[];
 let logs: Record<string, string[]>;
 let started: string[];
+let stopped: string[];
+let stopFails: boolean;
 let listFails: boolean;
 let now: number;
 
@@ -21,6 +24,10 @@ const plainRuntime = {
   },
   start: async (ref: string) => {
     started.push(ref);
+  },
+  stop: async (ref: string) => {
+    if (stopFails) throw new Error("proxy timeout");
+    stopped.push(ref);
   },
 } as unknown as RuntimeAdapter;
 // As createAdapters hands it out: with the broker's log events.
@@ -53,6 +60,8 @@ beforeEach(async () => {
   instances = [];
   logs = {};
   started = [];
+  stopped = [];
+  stopFails = false;
   listFails = false;
   now = Date.parse("2026-09-30T10:00:00.000Z");
 });
@@ -134,6 +143,78 @@ describe("instance keeper", () => {
     listFails = true;
     await keeper().check();
     expect(started).toEqual([]);
+    expect(await shouldRun()).toBe(1);
+  });
+});
+
+describe("a stop that failed", () => {
+  const pending = async () =>
+    (await t.db.selectFrom("instances").select("stop_pending").where("name", "=", "bot-a").executeTakeFirstOrThrow())
+      .stop_pending;
+  /** As left by an emergency stop this many seconds ago. */
+  const toStop = (secondsAgo: number) =>
+    t.db
+      .updateTable("instances")
+      .set({ should_run: 0, stopped_by_user: 1, stop_pending: new Date(now - secondsAgo * 1000).toISOString() })
+      .execute();
+
+  it("is tried again until the instance is down, also after a restart of wickwatch", async () => {
+    await toStop(60);
+    instances = [bot("running")];
+    stopFails = true;
+    // A new keeper would otherwise take the running instance over as meant to run.
+    await keeper().check();
+    expect(await shouldRun()).toBe(0);
+    expect(await pending()).not.toBeNull();
+
+    stopFails = false;
+    const k = keeper();
+    await k.check();
+    expect(stopped).toEqual(["bot-a"]);
+    expect(await audits()).toContain("instance.stop_retry bot-a");
+    instances = [bot("stopped", 0)];
+    await k.check();
+    expect(await pending()).toBeNull();
+    // Started by hand on the server later: not stopped again.
+    instances = [bot("running")];
+    await k.check();
+    expect(stopped).toEqual(["bot-a"]);
+    expect(started).toEqual([]);
+  });
+
+  it("is tried again during the global pause, but not while the first stop may still be under way", async () => {
+    instances = [bot("running")];
+    const k = new InstanceKeeper({ db: t.db, runtime, log: t.app.log, now: () => now, paused: () => true });
+    await toStop(10);
+    await k.check();
+    expect(stopped).toEqual([]);
+    now += 30_000;
+    await k.check();
+    expect(stopped).toEqual(["bot-a"]);
+  });
+
+  it("is noted by the emergency stop even when the runtime cannot be reached", async () => {
+    const [entry] = await dbAccountDirectory(t.db, t.cipher, "demo").list();
+    listFails = true;
+    const options = { runtime, broker: t.adapters.broker, labelPrefix: "wickwatch" };
+    await expect(stopAccount(t.db, entry!, options)).rejects.toThrow("docker down");
+    expect(await pending()).not.toBeNull();
+  });
+
+  it("is noted by a stop by hand, and dropped before a start by hand", async () => {
+    const cookie = await loginAs(t, "admin");
+    const post = (action: string) =>
+      t.app.inject({ method: "POST", url: `/api/v1/instances/bot-a/${action}`, headers: { cookie } });
+    vi.spyOn(t.adapters.runtime, "stop").mockRejectedValueOnce(new Error("proxy timeout"));
+    expect((await post("stop")).statusCode).toBeGreaterThanOrEqual(500);
+    expect(await pending()).not.toBeNull();
+
+    let atStart: string | null = "not started";
+    vi.spyOn(t.adapters.runtime, "start").mockImplementationOnce(async () => {
+      atStart = await pending();
+    });
+    expect((await post("start")).statusCode).toBe(204);
+    expect(atStart).toBeNull();
     expect(await shouldRun()).toBe(1);
   });
 });

@@ -238,6 +238,9 @@ async function remove() {
 
       <p v-if="notice" class="notice" :class="`tone-${notice.tone}`" role="alert">{{ notice.text }}</p>
       <p v-if="pauseText" class="muted" role="status">{{ pauseText }}</p>
+      <p v-if="data?.instance.stopFailedSince" class="tone-negative" role="alert">
+        {{ $t("instance.stopFailed", { since: formatDateTime(locale, data.instance.stopFailedSince) }) }}
+      </p>
       <p v-if="data?.instance.connectionLostSince" class="tone-warning" role="alert">
         {{ $t("instance.connectionLost", { since: formatDateTime(locale, data.instance.connectionLostSince) }) }}
       </p>

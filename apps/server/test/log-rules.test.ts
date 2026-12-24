@@ -447,7 +447,7 @@ describe("silent instances", () => {
     expect(h.runtime.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("are stopped again after a restart that failed, and later when stopping them fails too", async () => {
+  it("are stopped again after a restart that failed, and noted for the instance keeper when that fails too", async () => {
     await setSilence("restart");
     const h = harness(async () => 0, silent);
     h.runtime.restart.mockImplementationOnce(async () => {
@@ -458,10 +458,8 @@ describe("silent instances", () => {
     await h.checkAt(0);
     expect(h.runtime.stop).toHaveBeenCalledTimes(1);
     expect((await h.events()).get("bot-a")?.variant).toBe("failed");
-    await h.checkAt(15);
-    expect(h.runtime.stop).toHaveBeenCalledTimes(2);
-    await h.checkAt(30);
-    expect(h.runtime.stop).toHaveBeenCalledTimes(2);
+    const row = await t.db.selectFrom("instances").select("stop_pending").where("name", "=", "bot-a").execute();
+    expect(row).toEqual([{ stop_pending: at(0) }]);
   });
 
   it("are not restarted when the restart with an open position was forbidden meanwhile", async () => {
