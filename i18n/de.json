@@ -13,7 +13,8 @@
     "accounts": "Konten",
     "backtests": "Backtests",
     "algos": "Algos",
-    "schedules": "Zeitpläne"
+    "schedules": "Zeitpläne",
+    "statistics": "Statistik"
   },
   "status": {
     "running": "Läuft",
@@ -532,6 +533,35 @@
     "averageR": "Ø R",
     "totalR": "Summe R",
     "rTrades": "aus {count} von {total} Trades"
+  },
+  "statistics": {
+    "title": "Statistik",
+    "intro": "Geschlossene Trades im Vergleich, mit Kommission und Swap. Aus den Trades, die wickwatch gespeichert hat, auch von pausierten Konten.",
+    "account": "Konto",
+    "allAccounts": "Alle Konten",
+    "groupBy": "Vergleichen nach",
+    "dimensions": {
+      "bot": "Bot",
+      "instance": "Instanz",
+      "symbol": "Symbol",
+      "account": "Konto"
+    },
+    "hints": {
+      "bot": "Alle Versionen eines Bots zusammen, auf allen seinen Instanzen. Ein außerhalb von wickwatch eingerichteter Bot zählt nach seiner Instanz.",
+      "instance": "Gelöschte Instanzen stehen hier, solange wickwatch ihre Trades kennt.",
+      "symbol": "Broker benennen denselben Markt manchmal unterschiedlich.",
+      "account": "Manuelle Trades eingeschlossen."
+    },
+    "noInstance": "Keine Instanz",
+    "total": "Gesamt",
+    "maxDrawdown": "Max. Drawdown",
+    "maxDrawdownHint": "Größter Rückgang des realisierten Ergebnisses von einem Höchststand, nur geschlossene Trades.",
+    "few": "wenige Trades",
+    "fewHint": "Weniger als {min} Trades: Die Werte können Zufall sein.",
+    "rCoverage": "R aus {count} von {total} Trades",
+    "sortBy": "Nach {column} sortieren",
+    "none": "Keine geschlossenen Trades in diesem Zeitraum.",
+    "incomplete": "Ältere Trades fehlen noch für: {accounts}. Sie werden im Hintergrund geladen, bei einem pausierten Konto, sobald es fortgesetzt wird."
   },
   "trade": {
     "opened": "Eröffnet",

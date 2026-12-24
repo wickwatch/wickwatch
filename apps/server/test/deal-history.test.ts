@@ -56,7 +56,7 @@ afterEach(async () => {
   await t.app.close();
 });
 
-const all = () => store.before(entry.id, new Date(now + DAY_MS));
+const all = () => store.read(entry.id);
 
 describe("deal history", () => {
   it("walks back until two empty pieces, each deal once, oldest first", async () => {
@@ -220,7 +220,7 @@ describe("deal store", () => {
       to.toISOString(),
     );
     expect(answer.length).toBeGreaterThan(0);
-    expect(await store.before(entry.id, new Date(to.getTime() + 1))).toEqual(answer);
+    expect(await store.read(entry.id)).toEqual(answer);
     await t.db.deleteFrom("accounts").where("id", "=", entry.id).execute();
     expect(await t.db.selectFrom("deals").selectAll().execute()).toEqual([]);
     expect(await t.db.selectFrom("deal_coverage").selectAll().execute()).toEqual([]);

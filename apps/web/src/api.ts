@@ -41,6 +41,7 @@ import type {
   Schedule,
   ScheduleInput,
   ScheduleRules,
+  Statistics,
   SystemInfo,
   TradeChart,
   SilenceSettings,
@@ -171,6 +172,11 @@ export const api = {
   /** The account's deals of the last `days`, also those of no instance. Asks the broker: not for every poll. */
   accountDeals: (number: string, days: number) =>
     request<AccountDeals>(`accounts/${encodeURIComponent(number)}/deals?days=${String(days)}`),
+  /** Without `days` all trades, without `account` all accounts. */
+  statistics: (query: { days?: number; account?: string }) => {
+    const params = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]));
+    return request<Statistics>(`statistics?${params.toString()}`);
+  },
   host: () => request<HostStatus>("host"),
   instanceAction: (ref: string, action: InstanceAction) =>
     post<undefined>(`instances/${encodeURIComponent(ref)}/${action}`),

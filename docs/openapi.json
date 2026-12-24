@@ -6023,6 +6023,647 @@
         }
       }
     },
+    "/api/v1/statistics": {
+      "get": {
+        "summary": "Key figures of the closed trades per bot, instance, symbol and account",
+        "tags": [
+          "overview"
+        ],
+        "description": "From the stored trades, without asking the broker. Without `days`, all trades. Money figures are per currency (`money`) and never added up across currencies; R and win rate cover all trades of a group. `incomplete` names accounts whose older trades of the range are not loaded yet.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3650
+            },
+            "in": "query",
+            "name": "days",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "query",
+            "name": "account",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "range",
+                    "total",
+                    "groups",
+                    "incomplete"
+                  ],
+                  "properties": {
+                    "range": {
+                      "type": "object",
+                      "required": [
+                        "to"
+                      ],
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "Z$"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "Z$"
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "object",
+                      "required": [
+                        "trades",
+                        "wins",
+                        "losses",
+                        "money"
+                      ],
+                      "properties": {
+                        "trades": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "wins": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "losses": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "winRate": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "averageR": {
+                          "type": "number"
+                        },
+                        "totalR": {
+                          "type": "number"
+                        },
+                        "rTrades": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "money": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "currency",
+                              "net",
+                              "maxDrawdown"
+                            ],
+                            "properties": {
+                              "currency": {
+                                "type": "string"
+                              },
+                              "profitFactor": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "averageWin": {
+                                "type": "number"
+                              },
+                              "averageLoss": {
+                                "type": "number"
+                              },
+                              "net": {
+                                "type": "number"
+                              },
+                              "maxDrawdown": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "groups": {
+                      "type": "object",
+                      "required": [
+                        "bot",
+                        "instance",
+                        "symbol",
+                        "account"
+                      ],
+                      "properties": {
+                        "bot": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "key",
+                              "stats"
+                            ],
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "ref": {
+                                "type": "string"
+                              },
+                              "stats": {
+                                "type": "object",
+                                "required": [
+                                  "trades",
+                                  "wins",
+                                  "losses",
+                                  "money"
+                                ],
+                                "properties": {
+                                  "trades": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "wins": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "losses": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "winRate": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "averageR": {
+                                    "type": "number"
+                                  },
+                                  "totalR": {
+                                    "type": "number"
+                                  },
+                                  "rTrades": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "money": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "currency",
+                                        "net",
+                                        "maxDrawdown"
+                                      ],
+                                      "properties": {
+                                        "currency": {
+                                          "type": "string"
+                                        },
+                                        "profitFactor": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "averageWin": {
+                                          "type": "number"
+                                        },
+                                        "averageLoss": {
+                                          "type": "number"
+                                        },
+                                        "net": {
+                                          "type": "number"
+                                        },
+                                        "maxDrawdown": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "instance": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "key",
+                              "stats"
+                            ],
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "ref": {
+                                "type": "string"
+                              },
+                              "stats": {
+                                "type": "object",
+                                "required": [
+                                  "trades",
+                                  "wins",
+                                  "losses",
+                                  "money"
+                                ],
+                                "properties": {
+                                  "trades": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "wins": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "losses": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "winRate": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "averageR": {
+                                    "type": "number"
+                                  },
+                                  "totalR": {
+                                    "type": "number"
+                                  },
+                                  "rTrades": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "money": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "currency",
+                                        "net",
+                                        "maxDrawdown"
+                                      ],
+                                      "properties": {
+                                        "currency": {
+                                          "type": "string"
+                                        },
+                                        "profitFactor": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "averageWin": {
+                                          "type": "number"
+                                        },
+                                        "averageLoss": {
+                                          "type": "number"
+                                        },
+                                        "net": {
+                                          "type": "number"
+                                        },
+                                        "maxDrawdown": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "symbol": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "key",
+                              "stats"
+                            ],
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "ref": {
+                                "type": "string"
+                              },
+                              "stats": {
+                                "type": "object",
+                                "required": [
+                                  "trades",
+                                  "wins",
+                                  "losses",
+                                  "money"
+                                ],
+                                "properties": {
+                                  "trades": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "wins": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "losses": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "winRate": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "averageR": {
+                                    "type": "number"
+                                  },
+                                  "totalR": {
+                                    "type": "number"
+                                  },
+                                  "rTrades": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "money": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "currency",
+                                        "net",
+                                        "maxDrawdown"
+                                      ],
+                                      "properties": {
+                                        "currency": {
+                                          "type": "string"
+                                        },
+                                        "profitFactor": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "averageWin": {
+                                          "type": "number"
+                                        },
+                                        "averageLoss": {
+                                          "type": "number"
+                                        },
+                                        "net": {
+                                          "type": "number"
+                                        },
+                                        "maxDrawdown": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "account": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "key",
+                              "stats"
+                            ],
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "ref": {
+                                "type": "string"
+                              },
+                              "stats": {
+                                "type": "object",
+                                "required": [
+                                  "trades",
+                                  "wins",
+                                  "losses",
+                                  "money"
+                                ],
+                                "properties": {
+                                  "trades": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "wins": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "losses": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "winRate": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "averageR": {
+                                    "type": "number"
+                                  },
+                                  "totalR": {
+                                    "type": "number"
+                                  },
+                                  "rTrades": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "money": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "currency",
+                                        "net",
+                                        "maxDrawdown"
+                                      ],
+                                      "properties": {
+                                        "currency": {
+                                          "type": "string"
+                                        },
+                                        "profitFactor": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "averageWin": {
+                                          "type": "number"
+                                        },
+                                        "averageLoss": {
+                                          "type": "number"
+                                        },
+                                        "net": {
+                                          "type": "number"
+                                        },
+                                        "maxDrawdown": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "incomplete": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "number",
+                          "displayName"
+                        ],
+                        "properties": {
+                          "number": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/credentials": {
       "get": {
         "summary": "Stored broker logins (without secrets)",

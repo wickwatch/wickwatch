@@ -98,7 +98,7 @@ export function createDealHistory(broker: BrokerAdapter, store: DealStore, log: 
     const covered = await store.coverage(entry.id);
     return covered !== undefined && covered.complete && covered.to.getTime() >= cutoff();
   };
-  const read = (entry: AccountEntry) => store.before(entry.id, new Date(cutoff()));
+  const read = (entry: AccountEntry) => store.read(entry.id, { before: new Date(cutoff()) });
 
   return {
     cutoff: () => new Date(cutoff()),

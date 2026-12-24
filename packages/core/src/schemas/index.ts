@@ -15,3 +15,4 @@ export * from "./parameter-template";
 export * from "./schedule";
 export * from "./platform";
 export * from "./algo-update";
+export * from "./statistics";

@@ -22,6 +22,7 @@ The core only knows these interfaces. Adapters translate to and from a concrete 
 | `schedule.ts` | `pauseWindows()`: the pauses that schedules (weekend, holidays, one-off, news) make in a time range (pure) |
 | `risk.ts` | `dealRisk()`, `dealR()`, `withRisk()`: risk in money and % and the result in R from `entryPrice` and `initialStopLoss`; `positionRisk()`, `withPositionR()`: the same for open positions at their current price |
 | `stats.ts` | `dealStats()`: key figures of a list of deals (win rate, profit factor, average and total R …) |
+| `statistics.ts` | `buildStatistics()`: key figures of closed deals per bot, instance, symbol and account, money per currency (pure); `maxDrawdown()` |
 | `money.ts` | `dealResult()` (P&L plus commission and swap), `tradeCosts()`, `positionGross()` and `positionCosts()` (an open position's P&L before costs and the costs, from `grossPnl` or commission and swap), `round2()` |
 | `instance-detail.ts` | `buildInstanceDetail()`: one instance with its positions, orders, deals and figures (pure) |
 | `rules.ts` | Rules shared by server and web: input rules (`MIN_PASSWORD_LENGTH`, `INSTANCE_NAME`, `SAFE_NAME`), `isUp()`, `logRuleMatchers()` for log rules, algo families (`algoFamilyKey()`) and image versions (`newerVersion()`) |
