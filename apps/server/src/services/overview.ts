@@ -51,6 +51,8 @@ const REUSE_WITHIN_MS = 15_000;
  * overview: it answers in seconds even while a command waits for its timeout or a session logs in again.
  */
 const ANSWER_WAIT_MS = 3000;
+/** How long an action that depends on the open positions waits for a slow broker. */
+const POSITIONS_WAIT_MS = 60_000;
 /** The last answer stands in for this long after it was asked; without a younger one the load waits for the broker. */
 const LAST_ANSWER_MAX_AGE_MS = 5 * 60_000;
 
@@ -160,8 +162,8 @@ interface FetchedAccount {
   profile: ChallengeProfile | undefined;
   /** Deals since dealsFrom(the time asked); the error of a failed query is already logged. */
   answer: BrokerAnswer;
-  /** Set when the last answer stands in, as the broker did not answer in time: when it was asked, and the query. */
-  standIn?: { asOf: Date; pending: Promise<unknown> };
+  /** Set when the last answer stands in, as the broker did not answer in time: when it was asked, when the query running was, and that query. */
+  standIn?: { asOf: Date; asked: Date; pending: Promise<unknown> };
 }
 
 /**
@@ -209,6 +211,23 @@ export class OverviewLoader {
     if (!detail) return undefined;
     const instances = this.withHours(detail.instances, entries, now, unwatched);
     return { ...detail, instances, alerts: [...detail.alerts, ...silenceAlerts(instances)] };
+  }
+
+  /**
+   * Open positions of an instance (by runtime ref) as the broker says now, for actions that depend on them; undefined
+   * when unknown. Unlike the pages it does not take an older answer standing in, but waits for the query running.
+   */
+  async openPositions(ref: string, now = new Date()): Promise<number | undefined> {
+    const { instances, accounts } = await this.fetch(now, undefined);
+    const instance = instances.find((i) => i.ref === ref);
+    const number = instance && readLabels(this.options.labelPrefix, instance.labels).account;
+    if (number === undefined) return undefined;
+    const standIn = accounts.find((a) => a.entry.number === number)?.standIn;
+    if (standIn) await settle(standIn.pending, POSITIONS_WAIT_MS);
+    // As of the query waited for: however long it took, its answer is the current one then.
+    const detail = await this.accountDetail(number, standIn?.asked ?? now);
+    if (!detail || detail.account.error || detail.account.asOf) return undefined;
+    return detail.instances.find((i) => i.ref === ref)?.openPositions;
   }
 
   /** With their market hours, and whether they are silent, which depends on the hours. */
@@ -367,7 +386,7 @@ export class OverviewLoader {
     const answer = wait > 0 ? await settle(asked.answer, wait) : undefined;
     return answer !== undefined
       ? { answer }
-      : { answer: last.answer, standIn: { asOf: last.time, pending: asked.answer } };
+      : { answer: last.answer, standIn: { asOf: last.time, asked: asked.time, pending: asked.answer } };
   }
 
   /**

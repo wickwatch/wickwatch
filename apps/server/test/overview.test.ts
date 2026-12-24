@@ -227,6 +227,25 @@ describe("OverviewLoader", () => {
       expect(stats).toHaveBeenCalledTimes(1);
     });
 
+    it("waits for the current open positions of an instance, and has none when the broker fails", async () => {
+      const fast = makeLoader({ answerWaitMs: 20 });
+      const now = new Date();
+      const { instances } = await fast.overview(now);
+      const instance = instances.find((i) => i.account === "1111111" && i.openPositions > 0);
+      const { stats, release } = hangStats();
+      const later = new Date(now.getTime() + 60_000);
+      let known: number | undefined | "waiting" = "waiting";
+      const asked = fast.openPositions(instance?.ref ?? "", later).then((open) => (known = open));
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(known).toBe("waiting");
+      release();
+      expect(await asked).toBe(instance?.openPositions);
+
+      stats.mockRejectedValue(new AdapterError("timeout", "no answer"));
+      expect(await fast.openPositions(instance?.ref ?? "", new Date(later.getTime() + 60_000))).toBeUndefined();
+      expect(await fast.openPositions("nope", later)).toBeUndefined();
+    });
+
     it("does not wait again after a timeout, shows it with its time, and the new answer once there", async () => {
       // Longer than the test's own timeout: a load that waited would fail the test.
       const fast = makeLoader({ answerWaitMs: 60_000 });

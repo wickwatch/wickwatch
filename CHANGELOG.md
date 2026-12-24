@@ -7,6 +7,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ### Added
 - **No sign of life:** a bot that keeps running but no longer works, e.g. because no bars reach it after a dropped connection, now raises an alert (and a notification) and shows as such in the instance tables and on its page. For bots that log a `WW-ALIVE` line with how often it comes ([BOT-CONTRACT.md](docs/BOT-CONTRACT.md)); it counts only while the market of the instance's symbol is open. Per instance (Configuration tab, **Sign of life**) you choose nothing, an alert (default) or an alert and a restart: at most twice a day, an hour apart, and with an open position only if you allow it.
 
+### Fixed
+- Log rules: a rule no longer restarts a bot that was stopped or paused while the rule was about to act. A rule that leaves bots with an open position alone waits for the broker's current answer when it is slow, instead of deciding on an older one; without an answer it does nothing and says so in the server log.
+
 ### Security
 - Transitive dependencies with known vulnerabilities updated, among them ip-address 10.7.8 (used by the login rate limit), fast-uri 3.1.9/4.2.4, glob 13.0.7/14.0.9 and minimatch 11.0.22, and pnpm 12.30.1 for the build.
 

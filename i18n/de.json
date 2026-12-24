@@ -981,7 +981,7 @@
   },
   "silence": {
     "title": "Lebenszeichen",
-    "hint": "Für Bots, die regelmäßig ein Lebenszeichen ins Log schreiben (WW-ALIVE). Bleibt es aus, obwohl der Markt offen ist, arbeitet der Bot nicht mehr. Bots, die nie eines schreiben, werden nicht überwacht.",
+    "hint": "Für Bots, die regelmäßig ein Lebenszeichen ins Log schreiben (WW-ALIVE). Bleibt es aus, obwohl der Markt offen ist, arbeitet der Bot nicht mehr. Bots, die nie eines schreiben, werden nicht überwacht, ebenso wenig die mit „Nichts tun“.",
     "reaction": "Ohne Lebenszeichen",
     "reactions": {
       "off": "Nichts tun",

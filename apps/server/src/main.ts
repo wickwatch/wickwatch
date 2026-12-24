@@ -14,7 +14,7 @@ import { refreshAlgoMetadata } from "./services/algo-metadata";
 import { encryptStoredParameters } from "./services/instance-configs";
 import { InstanceKeeper } from "./services/instance-keeper";
 import { Scheduler } from "./services/scheduler";
-import { LogRules, knownOpenPositions } from "./services/log-rules";
+import { LogRules } from "./services/log-rules";
 import { LossGuardService } from "./services/loss-guard";
 import { Maintenance } from "./services/maintenance";
 import { AlertNotifier } from "./services/notifier";
@@ -136,7 +136,7 @@ try {
   const logRules = new LogRules({
     db,
     runtime: app.adapters.runtime,
-    openPositions: async (name) => knownOpenPositions(await overview.overview(), name),
+    openPositions: (name) => overview.openPositions(name),
     silent: async () => {
       const { instances } = await overview.overview();
       return new Set(instances.filter((i) => i.silentSince).map((i) => i.ref));

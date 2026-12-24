@@ -981,7 +981,7 @@
   },
   "silence": {
     "title": "Sign of life",
-    "hint": "For bots that regularly log a sign of life (WW-ALIVE). When it stays away although the market is open, the bot no longer works. Bots that never log one are not watched.",
+    "hint": "For bots that regularly log a sign of life (WW-ALIVE). When it stays away although the market is open, the bot no longer works. Bots that never log one are not watched, nor are those set to “Do nothing”.",
     "reaction": "Without a sign of life",
     "reactions": {
       "off": "Do nothing",

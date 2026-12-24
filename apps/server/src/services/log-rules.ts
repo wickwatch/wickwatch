@@ -1,11 +1,4 @@
-import {
-  tradingDayStart,
-  type Overview,
-  type LogLine,
-  type LogRule,
-  type LogRuleEvent,
-  type RuntimeAdapter,
-} from "@wickwatch/core";
+import { tradingDayStart, type LogLine, type LogRule, type LogRuleEvent, type RuntimeAdapter } from "@wickwatch/core";
 import { logRuleMatchers } from "@wickwatch/core/rules";
 import type { FastifyBaseLogger } from "fastify";
 import type { Db } from "../db";
@@ -33,7 +26,7 @@ export interface LogRulesOptions {
   db: Db;
   /** The app's runtime: its actions refresh the overview. */
   runtime: RuntimeAdapter;
-  /** Open positions of an instance, undefined when unknown (the broker cannot be asked). */
+  /** Open positions of an instance, undefined when the broker gives no current answer. */
   openPositions: (name: string) => Promise<number | undefined>;
   /** Runtime refs of the instances that give no sign of life now (InstanceSummary.silentSince). */
   silent: () => Promise<ReadonlySet<string>>;
@@ -77,6 +70,8 @@ export class LogRules {
   private readonly waiting = new Map<string, Map<string, number>>();
   /** Per instance, when its open positions were last asked for, by log rules and for silence on their own. */
   private readonly positionsAsked = new Map<string, number>();
+  /** By name, instances still to be stopped again after a restart, as stopping them failed. */
+  private readonly toStop = new Map<string, Pick<Target, "id" | "name">>();
   private silenceChecked: number | undefined;
   private readonly now: () => Date;
   private readonly since: string;
@@ -100,6 +95,7 @@ export class LogRules {
     if (this.running) return;
     this.running = true;
     try {
+      for (const target of [...this.toStop.values()]) await this.stopIfHeld(target);
       await this.checkLogs();
       await this.checkSilence();
     } catch (error) {
@@ -239,15 +235,31 @@ export class LogRules {
       if (asked !== undefined && now.getTime() - asked < POSITION_RECHECK_MS) return false;
       this.positionsAsked.set(askedKey, now.getTime());
       const open = await this.options.openPositions(target.name);
-      if (open === undefined) return false;
+      if (open === undefined) {
+        log.warn(
+          { instance: target.name, ...(silence ? {} : { pattern: rule.pattern }) },
+          silence
+            ? "Silent instance not restarted: open positions unknown"
+            : "Log rule not applied: open positions unknown",
+        );
+        return false;
+      }
       if (open > 0) {
         if (!seen(["open_position"], cooldown)) await record("open_position");
         return false;
       }
     }
     // The checks above took time: a restart would start a bot again that was stopped meanwhile.
-    if (rule.action === "restart" && !(await this.mayRestart(target, silence))) return false;
     const details = silence ? { action: rule.action } : { pattern: rule.pattern, action: rule.action };
+    if (rule.action === "restart") {
+      try {
+        if (!(await this.mayRestart(target, rule))) return false;
+      } catch (error) {
+        log.error({ err: error, instance: target.name, ...details }, "Check before a restart failed");
+        await record("failed");
+        return true;
+      }
+    }
     const variant = await auditOutcome(
       db,
       { action: silence ? "instance.silence_restart" : "instance.log_rule", target: target.name },
@@ -259,9 +271,12 @@ export class LogRules {
           await runtime.stop(target.name);
           return "stopped" as const;
         }
-        await runtime.restart(target.name);
-        // Stopped while it restarted: the restart may have come last.
-        if (await this.isHeld(target)) await runtime.stop(target.name);
+        try {
+          await runtime.restart(target.name);
+        } finally {
+          // Stopped while it restarted: the restart may have come last, also one that reported an error.
+          await this.stopIfHeld(target);
+        }
         return "restarted" as const;
       },
       () => details,
@@ -277,29 +292,44 @@ export class LogRules {
     return true;
   }
 
-  /** Whether the instance still runs and is meant to, and for a silent one, its settings still ask for a restart. */
-  private async mayRestart(target: Pick<Target, "id" | "name">, silence: boolean): Promise<boolean> {
+  /** Whether the instance still runs and is meant to, and for a silent one, its settings still ask for this restart. */
+  private async mayRestart(target: Pick<Target, "id" | "name">, rule: Action): Promise<boolean> {
     const instance = (await this.options.runtime.list()).find((i) => i.ref === target.name);
-    return instance?.status === "running" && !(await this.isHeld(target, silence));
+    return instance?.status === "running" && !(await this.isHeld(target, rule));
   }
 
-  /** Stopped by the user, the emergency stop, the loss guard or a pause, or gone; the flags are set before the stop. */
-  private async isHeld(target: Pick<Target, "id">, silence = false): Promise<boolean> {
+  /** Stops an instance that is not meant to run after a restart; when that fails, the next check tries again. */
+  private async stopIfHeld(target: Pick<Target, "id" | "name">): Promise<void> {
+    const { runtime, log } = this.options;
+    this.toStop.delete(target.name);
+    try {
+      if (!(await this.isHeld(target))) return;
+      // Gone when it was deleted meanwhile.
+      if ((await runtime.list()).some((i) => i.ref === target.name)) await runtime.stop(target.name);
+    } catch (error) {
+      this.toStop.set(target.name, target);
+      log.error({ err: error, instance: target.name }, "Instance stopped during its restart may still run");
+    }
+  }
+
+  /**
+   * Stopped by the user, the emergency stop, the loss guard or a pause, or gone; the flags are set before the stop. For
+   * the restart of a silent instance also when its settings no longer allow it.
+   */
+  private async isHeld(target: Pick<Target, "id">, rule?: Action): Promise<boolean> {
     const row = await this.options.db
       .selectFrom("instances")
-      .select(["stopped_by_user", "paused_until", "held_by_pause", "on_silence"])
+      .select(["stopped_by_user", "paused_until", "held_by_pause", "on_silence", "on_silence_with_position"])
       .where("id", "=", target.id)
       .executeTakeFirst();
-    if (!row || (silence && row.on_silence !== "restart")) return true;
+    if (!row) return true;
+    if (rule?.key === SILENCE_RULE) {
+      if (row.on_silence !== "restart") return true;
+      // The positions were not asked for, as the setting allowed the restart with one until now.
+      if (rule.withOpenPosition && row.on_silence_with_position !== 1) return true;
+    }
     return row.stopped_by_user === 1 || row.held_by_pause === 1 || row.paused_until !== null;
   }
-}
-
-/** Open positions of an instance; undefined when unknown: the broker cannot be asked, or an older answer stands in. */
-export function knownOpenPositions({ instances, accounts }: Overview, name: string): number | undefined {
-  const instance = instances.find((i) => i.name === name);
-  const account = accounts.find((a) => a.number === instance?.account);
-  return instance && account && !account.error && !account.asOf ? instance.openPositions : undefined;
 }
 
 /**

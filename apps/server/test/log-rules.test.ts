@@ -1,9 +1,9 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { LogLine, LogRule, Overview, RuntimeAdapter, RuntimeInstance } from "@wickwatch/core";
+import type { LogLine, LogRule, RuntimeAdapter, RuntimeInstance } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { knownOpenPositions, LogRules, logRuleEvents } from "../src/services/log-rules";
+import { LogRules, logRuleEvents } from "../src/services/log-rules";
 import { loginAs, startApp, type TestApp } from "./helpers";
 
 let t: TestApp;
@@ -339,16 +339,45 @@ describe("silent instances", () => {
     expect(h.runtime.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("have unknown positions while an older answer of the broker stands in", () => {
-    const overview = (account: object) =>
-      ({
-        instances: [{ name: "bot-a", account: "1", openPositions: 0 }],
-        accounts: [{ number: "1", ...account }],
-      }) as unknown as Overview;
-    expect(knownOpenPositions(overview({}), "bot-a")).toBe(0);
-    expect(knownOpenPositions(overview({ asOf: at(0) }), "bot-a")).toBeUndefined();
-    expect(knownOpenPositions(overview({ error: "timeout" }), "bot-a")).toBeUndefined();
-    expect(knownOpenPositions(overview({}), "nope")).toBeUndefined();
+  it("are stopped again after a restart that failed, and later when stopping them fails too", async () => {
+    await setSilence("restart");
+    const h = harness(async () => 0, silent);
+    h.runtime.restart.mockImplementationOnce(async () => {
+      await t.db.updateTable("instances").set({ stopped_by_user: 1 }).where("name", "=", "bot-a").execute();
+      throw new Error("connection dropped");
+    });
+    h.runtime.stop.mockRejectedValueOnce(new Error("gone"));
+    await h.checkAt(0);
+    expect(h.runtime.stop).toHaveBeenCalledTimes(1);
+    expect((await h.events()).get("bot-a")?.variant).toBe("failed");
+    await h.checkAt(15);
+    expect(h.runtime.stop).toHaveBeenCalledTimes(2);
+    await h.checkAt(30);
+    expect(h.runtime.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it("are not restarted when the restart with an open position was forbidden meanwhile", async () => {
+    await setSilence("restart", true);
+    const h = harness(
+      async () => 1,
+      async () => {
+        await setSilence("restart", false);
+        return new Set(["bot-a"]);
+      },
+    );
+    await h.checkAt(0);
+    expect(h.runtime.restart).not.toHaveBeenCalled();
+  });
+
+  it("have a failed action when the check before the restart fails", async () => {
+    await setSilence("restart");
+    const h = harness(async () => {
+      vi.spyOn(h.runtime, "list").mockRejectedValueOnce(new Error("proxy timeout"));
+      return 0;
+    }, silent);
+    await h.checkAt(0);
+    expect(h.runtime.restart).not.toHaveBeenCalled();
+    expect((await h.events()).get("bot-a")?.variant).toBe("failed");
   });
 
   it("have a setting that only admins change, with an alert by default", async () => {
