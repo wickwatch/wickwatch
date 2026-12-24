@@ -42,12 +42,23 @@ describe("parseAliveLine", () => {
 });
 
 describe("silentSince", () => {
-  it("counts from the opening when the bot went silent during the daily break", () => {
-    // The reconnect was in the break, no bar came after it.
-    const silent = bot({ connectionRestoredAt: "2026-12-23T22:16:28.000Z" });
-    expect(silentSince(silent, at("2026-12-23T22:59:00Z"))).toBeUndefined();
-    expect(silentSince(silent, at("2026-12-23T23:35:00Z"))).toBeUndefined();
-    expect(silentSince(silent, at("2026-12-23T23:35:01Z"))).toBe("2026-12-23T23:00:00.000Z");
+  it("adds up the open time across a break, and waits 5 minutes after an opening", () => {
+    // 15 minutes before the break, 20 after it.
+    expect(silentSince(bot(), at("2026-12-23T22:30:00Z"))).toBeUndefined();
+    expect(silentSince(bot(), at("2026-12-23T23:20:00Z"))).toBeUndefined();
+    expect(silentSince(bot(), at("2026-12-23T23:20:01Z"))).toBe("2026-12-23T21:45:00.000Z");
+
+    const longSilent = bot({ alive: { at: "2026-12-23T12:00:00.000Z", every: 900 } });
+    expect(silentSince(longSilent, at("2026-12-23T23:04:59Z"))).toBeUndefined();
+    expect(silentSince(longSilent, at("2026-12-23T23:05:00Z"))).toBe("2026-12-23T12:00:00.000Z");
+  });
+
+  it("reports a bot whose limit is longer than a session", () => {
+    // Daily bars, 23 hours open a day: 48 h 5 min of open time, over the weekend too.
+    const daily = bot({ alive: { at: "2026-12-16T23:00:00.000Z", every: DAY } });
+    expect(silentSince(daily, at("2026-12-20T23:10:00Z"))).toBeUndefined();
+    expect(silentSince(daily, at("2026-12-21T01:04:00Z"))).toBeUndefined();
+    expect(silentSince(daily, at("2026-12-21T01:06:00Z"))).toBe("2026-12-16T23:00:00.000Z");
   });
 
   it("counts from the last sign of life within a session, by the bot's own interval", () => {
@@ -59,13 +70,15 @@ describe("silentSince", () => {
     expect(last("2026-12-23T09:00:00.000Z", HOUR)).toBe("2026-12-23T09:00:00.000Z");
   });
 
-  it("counts anew when the connection comes back", () => {
-    const back = bot({
-      alive: { at: "2026-12-23T09:00:00.000Z", every: 900 },
-      connectionRestoredAt: "2026-12-23T11:50:00.000Z",
-    });
-    expect(silentSince(back, at("2026-12-23T12:00:00Z"))).toBeUndefined();
-    expect(silentSince(back, at("2026-12-23T12:26:00Z"))).toBe("2026-12-23T11:50:00.000Z");
+  it("leaves out the time without a connection, but does not start over at a reconnect", () => {
+    const withGap = (from: string, to: string) =>
+      bot({ alive: { at: "2026-12-23T09:00:00.000Z", every: 900, offline: [{ from, to }] } });
+    const outage = withGap("2026-12-23T09:10:00.000Z", "2026-12-23T11:50:00.000Z");
+    expect(silentSince(outage, at("2026-12-23T12:15:00Z"))).toBeUndefined();
+    expect(silentSince(outage, at("2026-12-23T12:15:01Z"))).toBe("2026-12-23T09:00:00.000Z");
+    // A short drop does not hide a bot that is silent already.
+    const drop = withGap("2026-12-23T11:00:00.000Z", "2026-12-23T11:00:20.000Z");
+    expect(silentSince(drop, at("2026-12-23T11:00:30Z"))).toBe("2026-12-23T09:00:00.000Z");
   });
 
   it("says nothing over the weekend, without hours or signs of life, disconnected or not running", () => {
@@ -93,6 +106,6 @@ it("raises one alert per silent instance", () => {
     at("2026-12-24T00:00:00Z"),
   );
   expect(silenceAlerts(instances)).toEqual([
-    { level: "error", code: "instance_silent", subject: "alpha", params: { since: "2026-12-23T23:00:00.000Z" } },
+    { level: "error", code: "instance_silent", subject: "alpha", params: { since: "2026-12-23T21:45:00.000Z" } },
   ]);
 });

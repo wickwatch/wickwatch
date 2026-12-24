@@ -58,7 +58,7 @@ All tools only read and give the same data as the REST API for the token's role.
 | `connectionLostSince` | It runs, but logged that its broker connection is lost, at this time. `status` still says `running`. |
 | `crashes` | Errors the algo threw since it started, while it kept running: count, time and log line of the latest. |
 | `alive` | The latest sign of life the bot logged (`at`) and how many seconds may pass until the next (`every`); missing for bots that log none ([BOT-CONTRACT.md](BOT-CONTRACT.md#recommendations-for-bots-you-write)). |
-| `silentSince` | It runs, but gave no sign of life since then although its market is open: since the latest of its last sign of life, the opening of the market and the return of the connection. |
+| `silentSince` | It runs, but gave no sign of life since then (its latest one), although its market is open and another one was due. |
 | `stoppedByUser` | Stopped on purpose through wickwatch (stop, emergency stop, loss guard, a schedule's pause); such a stop raises no alert. |
 | `paused` | Its schedule holds it stopped, with `until` and `reasons`; wickwatch starts it again afterwards. |
 | `restartCount` | How often the runtime restarted it. |

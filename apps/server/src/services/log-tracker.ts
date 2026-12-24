@@ -61,6 +61,14 @@ interface Cursor {
   atCursor: string[];
 }
 
+interface FollowedLog {
+  lines: LogLine[];
+  last?: LogLine;
+  fresh: boolean;
+  /** There may be older new lines than `lines`, left out by MAX_LINES; `from`: where they start. */
+  cut?: { from: IsoTime | undefined };
+}
+
 /**
  * Reads per running instance the lines of its log that are new since the previous call; a new start of the instance
  * begins from scratch. An instance that is not running is forgotten.
@@ -73,8 +81,9 @@ export class LogFollower {
   /**
    * The new lines and the last line read (also one read before), or "unreadable"; none for a stopped instance. `fresh`:
    * read from the instance's start, as it started again (or was not read before), so what was known about it is gone.
+   * `cut` when the log had more new lines than are read at once.
    */
-  async read(instance: RuntimeInstance): Promise<{ lines: LogLine[]; last?: LogLine; fresh: boolean } | "unreadable"> {
+  async read(instance: RuntimeInstance): Promise<FollowedLog | "unreadable"> {
     if (instance.status !== "running") {
       this.cursors.delete(instance.ref);
       return { lines: [], fresh: true };
@@ -87,10 +96,12 @@ export class LogFollower {
     let expected = [...(known?.atCursor ?? [])];
     let atCursor: string[] = [];
     let last: LogLine | undefined;
+    let count = 0;
     const lines: LogLine[] = [];
     try {
       for await (const line of this.runtime.logs(instance.ref, { tail: MAX_LINES, ...(since ? { since } : {}) })) {
         last = line;
+        count++;
         // The runtime may round `since` down and send earlier lines again.
         if (cursor && line.time < cursor) continue;
         if (line.time !== cursor) {
@@ -107,7 +118,8 @@ export class LogFollower {
       return "unreadable";
     }
     this.cursors.set(instance.ref, { startedAt: instance.startedAt, cursor, atCursor: [...atCursor, ...expected] });
-    return { lines, ...(last ? { last } : {}), fresh: !known };
+    const cut = count >= MAX_LINES ? { cut: { from: since } } : {};
+    return { lines, ...(last ? { last } : {}), fresh: !known, ...cut };
   }
 }
 
@@ -119,6 +131,8 @@ export class LogFollower {
  */
 export class LogTracker {
   private readonly states = new Map<string, InstanceLogState>();
+  /** Searches for the latest sign of life in lines a read left out, by runtime ref. */
+  private readonly searches = new Map<string, AliveSearch>();
   private readonly follower: LogFollower;
 
   constructor(private readonly runtime: RuntimeAdapter) {
@@ -159,15 +173,76 @@ export class LogTracker {
     const read = await this.follower.read(instance);
     if (instance.status !== "running") {
       this.states.delete(instance.ref);
+      this.searches.delete(instance.ref);
       return undefined;
     }
     // Unreadable log: keep what was known.
     if (read === "unreadable") return read;
-    const state: InstanceLogState = { ...(read.fresh ? {} : this.states.get(instance.ref)) };
+    if (read.fresh) this.searches.delete(instance.ref);
+    const before: InstanceLogState = read.fresh ? {} : (this.states.get(instance.ref) ?? {});
+    const state = { ...before };
     for (const line of read.lines) apply(state, line);
     this.states.set(instance.ref, state);
+    this.search(instance.ref, state, before, read);
     return read.last;
   }
+
+  /**
+   * Looks for the latest sign of life in lines the read left out, unless a later one was read. In the background, as it
+   * reads the whole rest of the log; until it is done the sign of life counts as unknown, so a busy log neither raises
+   * a false alert nor hides a silent bot for good. A search that failed is tried again on the next read.
+   */
+  private search(ref: string, state: InstanceLogState, before: InstanceLogState, read: FollowedLog): void {
+    const known = this.searches.get(ref);
+    const signed = read.lines.some((line) => parseAliveLine(line.text) !== undefined);
+    if (signed) {
+      this.searches.delete(ref);
+      return;
+    }
+    if (!known && !read.cut) return;
+    delete state.alive;
+    if (known && !read.cut && !known.failed) {
+      known.later.push(...read.lines);
+      return;
+    }
+    // Lines left out while a search was running: it starts over from where it began.
+    const search: AliveSearch = known
+      ? { from: known.from, before: known.before, later: [], failed: false }
+      : { from: read.cut?.from, before, later: [], failed: false };
+    this.searches.set(ref, search);
+    void this.runSearch(ref, search);
+  }
+
+  private async runSearch(ref: string, search: AliveSearch): Promise<void> {
+    const found: InstanceLogState = { ...search.before };
+    let end: IsoTime | undefined;
+    try {
+      const since = search.from ? { since: search.from } : {};
+      for await (const line of this.runtime.logs(ref, { tail: "all", ...since })) {
+        if (this.searches.get(ref) !== search) return;
+        if (search.from && line.time < search.from) continue;
+        end = line.time;
+        apply(found, line);
+      }
+    } catch {
+      search.failed = true;
+      return;
+    }
+    if (this.searches.get(ref) !== search) return;
+    for (const line of search.later) if (!end || line.time > end) apply(found, line);
+    this.searches.delete(ref);
+    const state = this.states.get(ref);
+    if (state && found.alive) this.states.set(ref, { ...state, alive: found.alive });
+  }
+}
+
+interface AliveSearch {
+  from: IsoTime | undefined;
+  /** What was known up to `from`. */
+  before: InstanceLogState;
+  /** Lines read since the search began. */
+  later: LogLine[];
+  failed: boolean;
 }
 
 function apply(state: InstanceLogState, line: LogLine): void {
@@ -175,9 +250,11 @@ function apply(state: InstanceLogState, line: LogLine): void {
   if (every !== undefined) state.alive = { at: line.time, every };
   if (line.event === "connection_lost") state.connectionLostSince ??= line.time;
   else if (line.event === "connection_restored") {
+    const { alive, connectionLostSince: from } = state;
+    // The same lines may come twice, from a search and from the next read.
+    if (alive && from && !alive.offline?.some((gap) => gap.from === from))
+      state.alive = { ...alive, offline: [...(alive.offline ?? []), { from, to: line.time }] };
     delete state.connectionLostSince;
-    // Only needed to count the silence of a bot that gives signs of life.
-    if (state.alive) state.connectionRestoredAt = line.time;
   } else if (line.event === "algo_crashed") {
     state.crashes = { count: (state.crashes?.count ?? 0) + 1, lastAt: line.time, lastText: line.text };
   }

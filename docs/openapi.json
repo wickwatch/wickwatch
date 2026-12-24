@@ -2769,11 +2769,6 @@
                             "format": "date-time",
                             "pattern": "Z$"
                           },
-                          "connectionRestoredAt": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "Z$"
-                          },
                           "crashes": {
                             "type": "object",
                             "required": [
@@ -2811,6 +2806,28 @@
                               "every": {
                                 "type": "number",
                                 "exclusiveMinimum": 0
+                              },
+                              "offline": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ],
+                                  "properties": {
+                                    "from": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "Z$"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "Z$"
+                                    }
+                                  }
+                                }
                               }
                             }
                           },
@@ -3649,11 +3666,6 @@
                             "format": "date-time",
                             "pattern": "Z$"
                           },
-                          "connectionRestoredAt": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "Z$"
-                          },
                           "crashes": {
                             "type": "object",
                             "required": [
@@ -3691,6 +3703,28 @@
                               "every": {
                                 "type": "number",
                                 "exclusiveMinimum": 0
+                              },
+                              "offline": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ],
+                                  "properties": {
+                                    "from": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "Z$"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "Z$"
+                                    }
+                                  }
+                                }
                               }
                             }
                           },
@@ -4502,11 +4536,6 @@
                               "format": "date-time",
                               "pattern": "Z$"
                             },
-                            "connectionRestoredAt": {
-                              "type": "string",
-                              "format": "date-time",
-                              "pattern": "Z$"
-                            },
                             "crashes": {
                               "type": "object",
                               "required": [
@@ -4544,6 +4573,28 @@
                                 "every": {
                                   "type": "number",
                                   "exclusiveMinimum": 0
+                                },
+                                "offline": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "from",
+                                      "to"
+                                    ],
+                                    "properties": {
+                                      "from": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "Z$"
+                                      },
+                                      "to": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "Z$"
+                                      }
+                                    }
+                                  }
                                 }
                               }
                             },

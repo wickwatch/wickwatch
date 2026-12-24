@@ -39,16 +39,16 @@ All of these hold:
 1. It runs, is not paused and its broker connection does not count as lost (that has its own alert).
 2. It wrote `WW-ALIVE` since its start.
 3. The market of its symbol is open by the weekly sessions. Without known sessions: never silent.
-4. Since the latest of last sign of life, market opening and return of the connection, more than **2 × `every` + 5 minutes** passed. For `every` = 900 that is 35 minutes.
+4. Since the last sign of life, more than **2 × `every` + 5 minutes** passed, counting only time with the market open and the connection up, added up across sessions and reconnects. For `every` = 900 that is 35 minutes. After an opening the market must also have been open for 5 minutes, so the first bar can arrive.
 
-It ends with the next `WW-ALIVE` or a new start, and also when the market closes or the connection is lost or comes back: the time then counts anew, so a bot that stays silent raises a new alert later.
+It ends with the next `WW-ALIVE` or a new start, and also while the market is closed or the connection is lost: a bot that stays silent raises the alert again afterwards.
 
 ## Reaction, per instance
 
 | Setting | Effect |
 | --- | --- |
 | Off | nothing |
-| **Alert** (default) | new alert `instance_silent`, level error, with the time the silence counts from (condition 4), which can be later than the last sign of life |
+| **Alert** (default) | new alert `instance_silent`, level error, with the time of the last sign of life |
 | Alert and restart | additionally restarts the instance |
 
 The setting sits on the instance's Configuration tab, next to the log rules.
@@ -63,8 +63,6 @@ Pending orders: a bot that cancels the opposite order itself (OCO) cannot do so 
 
 ## Limits
 
-- The time never counts across a market break. A bot whose limit (2 × `every` + 5 minutes) is as long as a trading session or longer is never reported, e.g. one on daily bars with a daily break.
-- Only the last 1000 log lines are read at once. After a restart of wickwatch, a bot that logged more than that since its last sign of life is not watched until the next one.
 - Holidays are not in the weekly sessions. Without a schedule for them there are false alerts, and at most two needless restarts a day.
 - It shows that bars arrive and the bot reacts to them, not that it trades correctly.
 - If wickwatch itself is down, nothing is reported; that is what `HEARTBEAT_URL` is for.
