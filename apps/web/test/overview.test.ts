@@ -135,6 +135,23 @@ describe("OverviewView", () => {
     wrapper.unmount();
   });
 
+  it("shows a running instance whose bot gives no sign of life", async () => {
+    const since = "2026-09-25T11:58:00.000Z";
+    const silent: Overview = {
+      ...overview,
+      instances: overview.instances.map((i) => ({ ...i, silentSince: since })),
+      alerts: [{ level: "error", code: "instance_silent", subject: "alpha", params: { since } }],
+    };
+    const answer = fetchMock.getMockImplementation() as (input: URL) => Promise<Response>;
+    fetchMock.mockImplementation((input: URL) => (input.pathname.endsWith("/overview") ? json(silent) : answer(input)));
+    const wrapper = await render();
+    const text = wrapper.text();
+    expect(wrapper.find("tbody .pill").text()).toBe("No sign of life");
+    expect(text).toContain("alpha is running but gave no sign of life since");
+    expect(text).not.toContain(since);
+    wrapper.unmount();
+  });
+
   it("hides start, stop, restart and the emergency stop from viewers, but offers the log", async () => {
     session.value = {
       setupRequired: false,

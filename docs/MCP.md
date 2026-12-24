@@ -36,8 +36,8 @@ All tools only read and give the same data as the REST API for the token's role.
 
 | Tool | Arguments | What it returns | Role |
 | --- | --- | --- | --- |
-| `get_overview` | – | All accounts (balance, equity, today's P&L, open positions, challenge status), all instances (status, uptime, broker connection, crashes, open positions, today's P&L, last log line) and the current alerts. Names the account numbers and instance refs the other tools take. | viewer |
-| `get_alerts` | – | The current alerts only: stopped, crashed or disconnected instances, broker errors, challenge limits and breaches, an unsynchronised clock. | viewer |
+| `get_overview` | – | All accounts (balance, equity, today's P&L, open positions, challenge status), all instances (status, uptime, broker connection, crashes, sign of life, open positions, today's P&L, last log line) and the current alerts. Names the account numbers and instance refs the other tools take. | viewer |
+| `get_alerts` | – | The current alerts only: stopped, crashed, disconnected or silent instances, broker errors, challenge limits and breaches, an unsynchronised clock. | viewer |
 | `get_account` | `number` | One account: summary with the challenge evaluation (profit target, daily loss, max drawdown, trading days, days without a trade), its instances, open positions and pending orders with their instance. | viewer |
 | `get_position_changes` | `account`, `positionId` | What changed on one position while it was open, oldest first: stop loss, take profit, volume (a partial close, or more added) and entry price, each with the old and the new value and the time wickwatch noticed it (it compares about once a minute). Also for a closed position, by the `positionId` of its deals. Not who changed it; changes from before wickwatch first saw the position are missing. | viewer |
 | `get_instance` | `ref`, `days` (1–366, default 30) | One instance: status, open positions, pending orders, the deals of the range with realised P&L curve and key figures (win rate, profit factor, drawdown, risk per trade). | viewer |
@@ -57,11 +57,14 @@ All tools only read and give the same data as the REST API for the token's role.
 | `startedAt` | When it started; the uptime is the time since. |
 | `connectionLostSince` | It runs, but logged that its broker connection is lost, at this time. `status` still says `running`. |
 | `crashes` | Errors the algo threw since it started, while it kept running: count, time and log line of the latest. |
-| `stoppedByUser` | Stopped on purpose through wickwatch (stop, emergency stop, loss guard); such a stop raises no alert. |
+| `alive` | The latest sign of life the bot logged (`at`) and how many seconds may pass until the next (`every`), and when the connection was lost since (`offline`, not counted as silence); missing for bots that log none ([BOT-CONTRACT.md](BOT-CONTRACT.md#recommendations-for-bots-you-write)). |
+| `silentSince` | It runs, but gave no sign of life since then (its latest one), although its market is open and another one was due. |
+| `stoppedByUser` | Stopped on purpose through wickwatch (stop, emergency stop, loss guard, a schedule's pause); such a stop raises no alert. |
+| `paused` | Its schedule holds it stopped, with `until` and `reasons`; wickwatch starts it again afterwards. |
 | `restartCount` | How often the runtime restarted it. |
 | `marketHours` | When its symbol can be traded, by the broker's weekly schedule: sessions in seconds from Sunday 00:00 UTC, or `alwaysOpen`. Holidays are not in it; missing while unknown. |
 
-So "running and fine" is `status` `running` without `connectionLostSince` and `crashes`. `get_alerts` lists the instances that are not: `instance_stopped`, `instance_error`, `instance_disconnected` and `instance_crashed`, with the instance name as `subject`.
+So "running and fine" is `status` `running` without `connectionLostSince`, `crashes` and `silentSince`. `get_alerts` lists the instances that are not: `instance_stopped`, `instance_error`, `instance_disconnected`, `instance_crashed` (for an hour after the error) and `instance_silent`, with the instance name as `subject`. What a log rule did comes as `instance_log_rule_…`.
 
 An unknown account or instance, or an invalid argument, comes back as a tool error (e.g. `Error: not_found`), so the model can correct itself. A viewer token does not see `get_audit_log` at all.
 

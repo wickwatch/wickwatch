@@ -132,6 +132,7 @@ export function summarizeInstance(
       ? { connectionLostSince: logState.connectionLostSince }
       : {}),
     ...(logState.crashes ? { crashes: logState.crashes } : {}),
+    ...(logState.alive && instance.status === "running" ? { alive: logState.alive } : {}),
   };
 }
 

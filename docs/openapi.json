@@ -2791,6 +2791,51 @@
                               }
                             }
                           },
+                          "alive": {
+                            "type": "object",
+                            "required": [
+                              "at",
+                              "every"
+                            ],
+                            "properties": {
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "Z$"
+                              },
+                              "every": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "offline": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ],
+                                  "properties": {
+                                    "from": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "Z$"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "Z$"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "silentSince": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "Z$"
+                          },
                           "stoppedByUser": {
                             "type": "boolean"
                           },
@@ -2930,6 +2975,12 @@
                                 "type": "string",
                                 "enum": [
                                   "instance_crashed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silent"
                                 ]
                               },
                               {
@@ -3637,6 +3688,51 @@
                               }
                             }
                           },
+                          "alive": {
+                            "type": "object",
+                            "required": [
+                              "at",
+                              "every"
+                            ],
+                            "properties": {
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "Z$"
+                              },
+                              "every": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "offline": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ],
+                                  "properties": {
+                                    "from": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "Z$"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "Z$"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "silentSince": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "Z$"
+                          },
                           "stoppedByUser": {
                             "type": "boolean"
                           },
@@ -3951,6 +4047,12 @@
                                 "type": "string",
                                 "enum": [
                                   "instance_crashed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silent"
                                 ]
                               },
                               {
@@ -4455,6 +4557,51 @@
                                   "type": "string"
                                 }
                               }
+                            },
+                            "alive": {
+                              "type": "object",
+                              "required": [
+                                "at",
+                                "every"
+                              ],
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "Z$"
+                                },
+                                "every": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                },
+                                "offline": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "from",
+                                      "to"
+                                    ],
+                                    "properties": {
+                                      "from": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "Z$"
+                                      },
+                                      "to": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "Z$"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "silentSince": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "Z$"
                             },
                             "stoppedByUser": {
                               "type": "boolean"
