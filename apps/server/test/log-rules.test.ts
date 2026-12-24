@@ -227,7 +227,38 @@ describe("log rules that leave open positions alone", () => {
     expect(h.runtime.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("give up after ten minutes, and leave a bot alone that was stopped meanwhile", async () => {
+  it("do not lose their match to another rule that is due as well", async () => {
+    await saveRules(
+      rule({ pattern: "fatal", action: "stop", withOpenPosition: false }),
+      rule({ pattern: "hang", action: "restart", cooldownMinutes: 60 }),
+    );
+    const positions = vi.fn(async (): Promise<number | undefined> => undefined);
+    const h = harness(positions);
+    h.write([1, "hang"]);
+    await h.checkAt(2);
+    expect(h.runtime.restart).toHaveBeenCalledTimes(1);
+    h.write([10, "fatal"]);
+    await h.checkAt(15);
+    // In its cooldown, and due before the waiting rule.
+    h.write([20, "hang"]);
+    await h.checkAt(30);
+    positions.mockResolvedValue(0);
+    await h.checkAt(90);
+    expect(h.runtime.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("do not keep back another rule while they wait", async () => {
+    await saveRules(
+      rule({ pattern: "fatal", action: "restart", withOpenPosition: false }),
+      rule({ pattern: "fatal error", action: "stop" }),
+    );
+    const h = harness(async () => undefined);
+    h.write([1, "fatal error"]);
+    await h.checkAt(5);
+    expect(h.runtime.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("give up after ten minutes, and keep the user's stop when they stop a bot whose own stop failed", async () => {
     await stopRule();
     const positions = vi.fn(async (): Promise<number | undefined> => undefined);
     const h = harness(positions);
@@ -240,7 +271,9 @@ describe("log rules that leave open positions alone", () => {
     h.write([701, "fatal"]);
     await t.db.updateTable("instances").set({ stopped_by_user: 1 }).where("name", "=", "bot-a").execute();
     await h.checkAt(770);
-    expect(h.runtime.stop).not.toHaveBeenCalled();
+    expect(h.runtime.stop).toHaveBeenCalledTimes(1);
+    const row = await t.db.selectFrom("instances").select("stopped_by_user").where("name", "=", "bot-a").execute();
+    expect(row).toEqual([{ stopped_by_user: 1 }]);
   });
 });
 

@@ -22,6 +22,8 @@ const POSITION_RECHECK_MS = 60_000;
 const POSITION_WAIT_MS = 2000;
 /** An answer not looked at in this time is asked for again. */
 const POSITION_FRESH_MS = 30_000;
+/** A query without an answer after this time is given up; the overview's own limit for the broker is shorter. */
+const POSITION_LOST_MS = 120_000;
 /** How long a rule whose line was seen waits for the open positions before it is given up. */
 const POSITION_GIVE_UP_MS = 10 * 60_000;
 /** How often it is asked which instances are silent: the time limit is minutes, and it costs an overview load. */
@@ -93,6 +95,8 @@ export class LogRules {
   private readonly waiting = new Map<string, Map<string, number>>();
   /** Per instance, the last query of its open positions, by log rules and for silence on their own. */
   private readonly positions = new Map<string, PositionQuery>();
+  /** By instance and rule, since when a rule waits for the open positions. */
+  private readonly undecided = new Map<string, number>();
   /** By name, instances still to be stopped again after a restart, as stopping them failed. */
   private readonly toStop = new Map<string, Pick<Target, "id" | "name">>();
   private silenceChecked: number | undefined;
@@ -213,19 +217,28 @@ export class LogRules {
       waiting.delete(key);
       due.push({ rule, at });
     }
-    // One action per check: after a restart or stop the rules start over with the new log.
-    const first = due[0];
-    if (!first) return;
-    const { rule, at } = first;
-    const acted = await this.act(target, { ...rule, key: ruleKey(rule) }, now);
-    if (acted === true) this.waiting.delete(target.name);
-    if (acted !== "later") return;
-    if (now.getTime() - at < POSITION_GIVE_UP_MS) waiting.set(ruleKey(rule), at);
-    else {
-      this.options.log.warn(
-        { instance: target.name, pattern: rule.pattern },
-        "Log rule not applied: open positions unknown",
-      );
+    for (const { rule, at } of due) {
+      const key = ruleKey(rule);
+      const undecided = `${target.name}\u0000${key}`;
+      const acted = await this.act(target, { ...rule, key }, now);
+      if (acted === "later") {
+        const since = this.undecided.get(undecided) ?? now.getTime();
+        if (now.getTime() - since < POSITION_GIVE_UP_MS) {
+          this.undecided.set(undecided, since);
+          waiting.set(key, at);
+          continue;
+        }
+        this.options.log.warn(
+          { instance: target.name, pattern: rule.pattern },
+          "Log rule not applied: open positions unknown",
+        );
+      }
+      this.undecided.delete(undecided);
+      // One action per check: after a restart or stop the rules start over with the new log.
+      if (acted === true) {
+        this.waiting.delete(target.name);
+        return;
+      }
     }
   }
 
@@ -270,7 +283,7 @@ export class LogRules {
       return false;
     }
     if (!rule.withOpenPosition) {
-      const open = await this.positionsOf(target.name, silence, now);
+      const open = await this.positionsOf(target.name, silence);
       if (open === "held") return false;
       if (open === "later") return "later";
       if (open > 0) {
@@ -278,12 +291,12 @@ export class LogRules {
         return false;
       }
     }
-    // The checks above took time: a bot stopped meanwhile is left alone.
+    // The checks above took time: a restart would start a bot again that was stopped meanwhile.
     const details = silence ? { action: rule.action } : { pattern: rule.pattern, action: rule.action };
     try {
-      if (!(await this.mayAct(target, rule))) return false;
+      if (rule.action === "restart" && !(await this.mayRestart(target, rule))) return false;
     } catch (error) {
-      log.error({ err: error, instance: target.name, ...details }, "Check before a restart or stop failed");
+      log.error({ err: error, instance: target.name, ...details }, "Check before a restart failed");
       // A silent instance is asked about again in a minute; a rule's line is not, so its alert has to say it.
       if (!silence) await record("failed");
       return !silence;
@@ -295,7 +308,8 @@ export class LogRules {
         if (rule.action === "stop") {
           // Not meant to run any more, so the keeper does not start it again. Not stopped "by the user": the
           // instance_stopped alert stays while it is down, after the log rule's own alert is gone.
-          await setShouldRun(db, target.name, false);
+          // Flagged already (its stop may have failed): the flags say why it is down, and stay.
+          if (!(await this.isHeld(target))) await setShouldRun(db, target.name, false);
           await runtime.stop(target.name);
           return "stopped" as const;
         }
@@ -324,13 +338,18 @@ export class LogRules {
    * Open positions of an instance; "later" while the broker has not said, "held" when there was one shortly before.
    * The query goes on across checks: its answer is used by the check after it.
    */
-  private async positionsOf(name: string, silence: boolean, now: Date): Promise<number | "held" | "later"> {
+  private async positionsOf(name: string, silence: boolean): Promise<number | "held" | "later"> {
     const key = positionsKey(name, silence);
-    const age = (time: number) => now.getTime() - time;
+    // Not the check's time: restarts of other instances before this one take their time too.
+    const now = this.now().getTime();
+    const age = (time: number) => now - time;
     let query = this.positions.get(key);
-    const stale = query?.answer && !query.used && age(query.answer.at) > POSITION_FRESH_MS;
+    const stale =
+      query &&
+      !query.used &&
+      (query.answer ? age(query.answer.at) > POSITION_FRESH_MS : age(query.asked) > POSITION_LOST_MS);
     if (!query || stale || (query.used && age(query.asked) >= POSITION_RECHECK_MS)) {
-      const started: PositionQuery = { asked: now.getTime(), used: false };
+      const started: PositionQuery = { asked: now, used: false };
       const done = this.options
         .openPositions(name)
         .catch((error: unknown) => {
@@ -348,11 +367,12 @@ export class LogRules {
     const { open } = query.answer;
     if (query.used) return open === undefined ? "later" : "held";
     query.used = true;
+    if (open === undefined) this.options.log.warn({ instance: name }, "Open positions unknown, asked again later");
     return open ?? "later";
   }
 
   /** Whether the instance still runs and is meant to, and for a silent one, its settings still ask for this restart. */
-  private async mayAct(target: Pick<Target, "id" | "name">, rule: Action): Promise<boolean> {
+  private async mayRestart(target: Pick<Target, "id" | "name">, rule: Action): Promise<boolean> {
     const instance = (await this.options.runtime.list()).find((i) => i.ref === target.name);
     return instance?.status === "running" && !(await this.isHeld(target, rule));
   }
