@@ -3,9 +3,11 @@ import {
   buildOverview,
   createAttributor,
   CRASH_ALERT_MS,
+  markSilent,
   profileDay,
   readLabels,
   settle,
+  silenceAlerts,
   tradingDayStart,
   type AccountDetail,
   type AccountSnapshot,
@@ -192,7 +194,9 @@ export class OverviewLoader {
     const { input, entries } = await this.input(now);
     const overview = buildOverview(input);
     const pause = this.options.pause?.();
-    return { ...overview, ...(pause ? { pause } : {}), instances: this.withHours(overview.instances, entries) };
+    const instances = this.withHours(overview.instances, entries, now);
+    const alerts = [...overview.alerts, ...silenceAlerts(instances)];
+    return { ...overview, ...(pause ? { pause } : {}), instances, alerts };
   }
 
   /**
@@ -202,11 +206,14 @@ export class OverviewLoader {
   async accountDetail(number: string, now = new Date()): Promise<AccountDetail | undefined> {
     const { input, entries } = await this.input(now, number);
     const detail = buildAccountDetail(input, number);
-    return detail && { ...detail, instances: this.withHours(detail.instances, entries) };
+    if (!detail) return undefined;
+    const instances = this.withHours(detail.instances, entries, now);
+    return { ...detail, instances, alerts: [...detail.alerts, ...silenceAlerts(instances)] };
   }
 
-  private withHours(instances: InstanceSummary[], entries: AccountEntry[]): InstanceSummary[] {
-    return this.options.marketHours?.attach(instances, entries) ?? instances;
+  /** With their market hours, and whether they are silent, which depends on the hours. */
+  private withHours(instances: InstanceSummary[], entries: AccountEntry[], now: Date): InstanceSummary[] {
+    return markSilent(this.options.marketHours?.attach(instances, entries) ?? instances, now);
   }
 
   /** The input of the overview, and the accounts it was loaded for. */

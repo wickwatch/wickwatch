@@ -171,6 +171,7 @@ async function remove() {
             <StatusBadge
               :instance="status"
               :connection-lost="!!data?.instance.connectionLostSince"
+              :silent="!!data?.instance.silentSince"
               :not-created="!data && !!managed && !managed.deployment"
               :paused="!!data?.instance.paused"
             />
@@ -239,6 +240,9 @@ async function remove() {
       <p v-if="pauseText" class="muted" role="status">{{ pauseText }}</p>
       <p v-if="data?.instance.connectionLostSince" class="tone-warning" role="alert">
         {{ $t("instance.connectionLost", { since: formatDateTime(locale, data.instance.connectionLostSince) }) }}
+      </p>
+      <p v-if="data?.instance.silentSince" class="tone-negative" role="alert">
+        {{ $t("instance.silent", { since: formatDateTime(locale, data.instance.silentSince) }) }}
       </p>
       <div v-if="data?.instance.crashes" class="tone-negative crashes" role="alert">
         <p>

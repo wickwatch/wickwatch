@@ -2769,6 +2769,11 @@
                             "format": "date-time",
                             "pattern": "Z$"
                           },
+                          "connectionRestoredAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "Z$"
+                          },
                           "crashes": {
                             "type": "object",
                             "required": [
@@ -2790,6 +2795,29 @@
                                 "type": "string"
                               }
                             }
+                          },
+                          "alive": {
+                            "type": "object",
+                            "required": [
+                              "at",
+                              "every"
+                            ],
+                            "properties": {
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "Z$"
+                              },
+                              "every": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            }
+                          },
+                          "silentSince": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "Z$"
                           },
                           "stoppedByUser": {
                             "type": "boolean"
@@ -2930,6 +2958,12 @@
                                 "type": "string",
                                 "enum": [
                                   "instance_crashed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silent"
                                 ]
                               },
                               {
@@ -3615,6 +3649,11 @@
                             "format": "date-time",
                             "pattern": "Z$"
                           },
+                          "connectionRestoredAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "Z$"
+                          },
                           "crashes": {
                             "type": "object",
                             "required": [
@@ -3636,6 +3675,29 @@
                                 "type": "string"
                               }
                             }
+                          },
+                          "alive": {
+                            "type": "object",
+                            "required": [
+                              "at",
+                              "every"
+                            ],
+                            "properties": {
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "Z$"
+                              },
+                              "every": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            }
+                          },
+                          "silentSince": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "Z$"
                           },
                           "stoppedByUser": {
                             "type": "boolean"
@@ -3951,6 +4013,12 @@
                                 "type": "string",
                                 "enum": [
                                   "instance_crashed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance_silent"
                                 ]
                               },
                               {
@@ -4434,6 +4502,11 @@
                               "format": "date-time",
                               "pattern": "Z$"
                             },
+                            "connectionRestoredAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "Z$"
+                            },
                             "crashes": {
                               "type": "object",
                               "required": [
@@ -4455,6 +4528,29 @@
                                   "type": "string"
                                 }
                               }
+                            },
+                            "alive": {
+                              "type": "object",
+                              "required": [
+                                "at",
+                                "every"
+                              ],
+                              "properties": {
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "Z$"
+                                },
+                                "every": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                }
+                              }
+                            },
+                            "silentSince": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "Z$"
                             },
                             "stoppedByUser": {
                               "type": "boolean"

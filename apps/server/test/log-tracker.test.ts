@@ -104,6 +104,21 @@ describe("LogTracker", () => {
     expect(await crashes()).toMatchObject({ count: 3 });
   });
 
+  it("keeps the latest sign of life and when the connection came back after it", async () => {
+    const { runtime, lines } = fakeRuntime([line("2026-09-28T16:34:00.000Z", 'Info | WW-ALIVE {"every":900}')]);
+    const tracker = new LogTracker(withLogEvents(runtime, { logEvent: classify }));
+    const state = async () => (await states(tracker, [running()])).get("ww-probe");
+    expect(await state()).toEqual({ alive: { at: "2026-09-28T16:34:00.000Z", every: 900 } });
+
+    lines.push(line("2026-09-28T16:40:00.000Z", "lost"), line("2026-09-28T16:41:00.000Z", "restored"));
+    expect(await state()).toEqual({
+      alive: { at: "2026-09-28T16:34:00.000Z", every: 900 },
+      connectionRestoredAt: "2026-09-28T16:41:00.000Z",
+    });
+    lines.push(line("2026-09-28T16:45:00.000Z", 'Info | WW-ALIVE {"every":900}'));
+    expect((await state())?.alive).toEqual({ at: "2026-09-28T16:45:00.000Z", every: 900 });
+  });
+
   it("starts from scratch when the instance was restarted or stopped", async () => {
     const { runtime, lines } = fakeRuntime([line("2026-09-28T16:34:50.272Z", "lost")]);
     const tracker = new LogTracker(withLogEvents(runtime, { logEvent: classify }));

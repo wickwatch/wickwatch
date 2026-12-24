@@ -1,6 +1,7 @@
 import {
   AdapterError,
   buildInstanceDetail,
+  markSilent,
   readLabels,
   type InstanceDetail,
   type InstanceDetailInput,
@@ -71,7 +72,7 @@ export async function loadInstanceDetail(
   const paused = shownPause(instance.status, row && pauseOf(row));
   const summary = paused ? { ...detail.instance, paused } : detail.instance;
   if (!marketHours || !entry) return { ...detail, instance: summary };
-  const [withHours = summary] = marketHours.attach([summary], [entry]);
+  const [withHours = summary] = markSilent(marketHours.attach([summary], [entry]), now);
   return { ...detail, instance: withHours };
 }
 

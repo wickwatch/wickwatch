@@ -28,10 +28,20 @@ export const AlgoCrashes = Type.Object({
 });
 export type AlgoCrashes = Type.Static<typeof AlgoCrashes>;
 
+/** The latest sign of life a bot logged (`WW-ALIVE`, see docs/BOT-CONTRACT.md). */
+export const AliveSign = Type.Object({
+  at: IsoTime,
+  /** Seconds until the next one at the latest, while the market is open. */
+  every: Type.Number({ exclusiveMinimum: 0 }),
+});
+export type AliveSign = Type.Static<typeof AliveSign>;
+
 /** What an instance's log says beyond its runtime status; collected by the server. */
 export interface InstanceLogState {
   connectionLostSince?: IsoTime;
+  connectionRestoredAt?: IsoTime;
   crashes?: AlgoCrashes;
+  alive?: AliveSign;
 }
 
 export const InstanceSummary = Type.Object({
@@ -50,8 +60,14 @@ export const InstanceSummary = Type.Object({
   lastLog: Type.Optional(LogLine),
   /** The instance runs but logged that its broker connection is lost, at this time. */
   connectionLostSince: Type.Optional(IsoTime),
+  /** When the connection last came back since the instance started. */
+  connectionRestoredAt: Type.Optional(IsoTime),
   /** Errors the algo threw since the instance started, while it kept running. */
   crashes: Type.Optional(AlgoCrashes),
+  /** The bot's latest sign of life since the instance started; missing for bots that log none. */
+  alive: Type.Optional(AliveSign),
+  /** The instance runs, but its bot gave no sign of life since then although its market is open. */
+  silentSince: Type.Optional(IsoTime),
   /** Stopped on purpose through wickwatch (stop, emergency stop, loss guard); its being stopped is no alert. */
   stoppedByUser: Type.Optional(Type.Boolean()),
   /** Stopped by its schedule (weekend, holiday, news) and started again when the pause ends. */
@@ -97,6 +113,7 @@ export const AlertCode = Type.Union([
   Type.Literal("instance_stopped"),
   Type.Literal("instance_disconnected"),
   Type.Literal("instance_crashed"),
+  Type.Literal("instance_silent"),
   /** A log rule of the instance's algo restarted or stopped it, failed to, or held back (daily limit, open position). */
   Type.Literal("instance_log_rule_restarted"),
   Type.Literal("instance_log_rule_stopped"),

@@ -49,6 +49,29 @@ describe("OverviewLoader", () => {
     expect(stats).toHaveBeenCalledTimes(2 * accounts);
   });
 
+  it("raises an alert for a silent bot on the overview and its account's page, only while the market is open", async () => {
+    const now = new Date();
+    const alive = { at: new Date(now.getTime() - 3 * 60 * 60_000).toISOString(), every: 900 };
+    const silentWith = async (alwaysOpen: boolean) => {
+      const silent = makeLoader({
+        logTracker: {
+          read: () => Promise.resolve({ states: new Map([["alpha-ger40-a", { alive }]]), lastLines: new Map() }),
+        } as never,
+        marketHours: {
+          attach: (instances: object[]) => instances.map((i) => ({ ...i, marketHours: { alwaysOpen, sessions: [] } })),
+        } as never,
+      });
+      const { alerts, instances } = await silent.overview(now);
+      const account = instances.find((i) => i.ref === "alpha-ger40-a")?.account ?? "";
+      const page = await silent.accountDetail(account, now);
+      const only = (list: typeof alerts = []) => list.filter((a) => a.code === "instance_silent");
+      return [only(alerts), only(page?.alerts)];
+    };
+    const alert = { level: "error", code: "instance_silent", subject: "alpha-ger40-a", params: { since: alive.at } };
+    expect(await silentWith(true)).toEqual([[alert], [alert]]);
+    expect(await silentWith(false)).toEqual([[], []]);
+  });
+
   it("remembers the owner of a position first seen open and keeps it, whatever the rules say later", async () => {
     const before = await loader.accountDetail("1111111");
     const owned = before?.positions.filter((p) => p.instance) ?? [];

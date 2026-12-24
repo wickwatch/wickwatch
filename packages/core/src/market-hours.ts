@@ -22,6 +22,24 @@ export interface MarketState {
 /** Open or closed at `now` by the weekly sessions; holidays are not in them. */
 export function marketState(hours: MarketHours, now: Date): MarketState {
   if (hours.alwaysOpen) return { open: true };
+  const windows = openWindows(hours, now);
+  const at = now.getTime();
+  const current = windows.find((w) => w.from <= at && at < w.to);
+  if (current) return { open: true, next: new Date(current.to) };
+  const upcoming = windows.find((w) => w.from > at);
+  return upcoming ? { open: false, next: new Date(upcoming.from) } : { open: false };
+}
+
+/** When the market opened that is open at `now`; undefined while closed or always open. */
+export function marketOpenSince(hours: MarketHours, now: Date): Date | undefined {
+  if (hours.alwaysOpen) return undefined;
+  const at = now.getTime();
+  const current = openWindows(hours, now).find((w) => w.from <= at && at < w.to);
+  return current && new Date(current.from);
+}
+
+/** The times the market is open around `now`, in ms. */
+function openWindows(hours: MarketHours, now: Date): { from: number; to: number }[] {
   const start = weekStart(now);
   // This week's sessions and their neighbours (a session over the week's end, next week's first), with sessions that
   // follow each other without a break joined: the market only closes at the end of the last one.
@@ -39,11 +57,7 @@ export function marketState(hours: MarketHours, now: Date): MarketState {
     if (last && from <= last.to) last.to = Math.max(last.to, to);
     else windows.push({ from, to });
   }
-  const at = now.getTime();
-  const current = windows.find((w) => w.from <= at && at < w.to);
-  if (current) return { open: true, next: new Date(current.to) };
-  const upcoming = windows.find((w) => w.from > at);
-  return upcoming ? { open: false, next: new Date(upcoming.from) } : { open: false };
+  return windows;
 }
 
 /**

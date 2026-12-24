@@ -4,6 +4,7 @@ import { computed } from "vue";
 
 /**
  * `connectionLost`: the instance runs but has no broker connection, which matters more than "running".
+ * `silent`: the instance runs but its bot gives no sign of life although its market is open.
  * `notCreated`: wickwatch has a configuration for the instance but no container yet.
  * `paused`: its schedule holds it stopped (weekend, holiday, news); a stop on purpose, not a problem. The server sets
  * it only while the instance is not up.
@@ -12,6 +13,7 @@ const props = defineProps<{
   instance?: InstanceStatus | undefined;
   account?: AccountState;
   connectionLost?: boolean;
+  silent?: boolean;
   notCreated?: boolean;
   paused?: boolean;
 }>();
@@ -25,6 +27,7 @@ const TONES: Record<string, string> = {
   unknown: "tone-muted",
   idle: "tone-muted",
   connectionLost: "tone-warning",
+  silent: "tone-negative",
   notCreated: "tone-muted",
   paused: "tone-muted",
 };
@@ -36,7 +39,9 @@ const status = computed(() =>
       ? "paused"
       : props.instance === "running" && props.connectionLost
         ? "connectionLost"
-        : (props.instance ?? props.account ?? "unknown"),
+        : props.instance === "running" && props.silent
+          ? "silent"
+          : (props.instance ?? props.account ?? "unknown"),
 );
 const tone = computed(() => TONES[status.value] ?? "tone-muted");
 </script>

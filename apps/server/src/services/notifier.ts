@@ -60,6 +60,7 @@ const SUCCESSORS: Partial<Record<Alert["code"], Alert["code"][]>> = {
   instance_stopped: INSTANCE_STATES,
   instance_error: INSTANCE_STATES,
   instance_disconnected: INSTANCE_STATES,
+  instance_silent: INSTANCE_STATES,
   challenge_limit: ["challenge_breached"],
   challenge_inactive: ["challenge_breached"],
 };
@@ -70,6 +71,11 @@ function resolutionOf(alert: Alert, overview: Overview): Resolution {
     if (!overview.instances.some((i) => i.name === alert.subject)) return "removed";
   } else if (!alert.code.startsWith("host_") && !overview.accounts.some((a) => a.number === alert.subject)) {
     return "removed";
+  }
+  if (alert.code === "instance_silent") {
+    // Also gone when the market closes or after a restart: only a new sign of life says the bot works again.
+    const sign = overview.instances.find((i) => i.name === alert.subject)?.alive?.at;
+    if (!sign || sign <= String(alert.params.since)) return "resolved";
   }
   const successors = SUCCESSORS[alert.code] ?? [];
   const turned = overview.alerts.some((a) => a.subject === alert.subject && successors.includes(a.code));

@@ -1,11 +1,12 @@
-import type {
-  InstanceLogState,
-  IsoTime,
-  LogEvent,
-  LogLine,
-  LogOptions,
-  RuntimeAdapter,
-  RuntimeInstance,
+import {
+  parseAliveLine,
+  type InstanceLogState,
+  type IsoTime,
+  type LogEvent,
+  type LogLine,
+  type LogOptions,
+  type RuntimeAdapter,
+  type RuntimeInstance,
 } from "@wickwatch/core";
 
 /** Lines read per instance and call; in a busier log an event in between can be missed. */
@@ -112,7 +113,8 @@ export class LogFollower {
 
 /**
  * Remembers per running instance what its log says beyond the runtime status: whether the broker
- * connection is lost (the container keeps running meanwhile) and how often the algo threw errors.
+ * connection is lost (the container keeps running meanwhile), how often the algo threw errors and its latest sign of
+ * life.
  * Each call reads only the lines since the previous one; a new start of the instance begins from scratch.
  */
 export class LogTracker {
@@ -147,7 +149,7 @@ export class LogTracker {
     const result = new Map<string, InstanceLogState>();
     for (const { ref } of instances) {
       const state = this.states.get(ref);
-      if (state && (state.connectionLostSince || state.crashes)) result.set(ref, state);
+      if (state && (state.connectionLostSince || state.crashes || state.alive)) result.set(ref, state);
     }
     return result;
   }
@@ -169,9 +171,14 @@ export class LogTracker {
 }
 
 function apply(state: InstanceLogState, line: LogLine): void {
+  const every = parseAliveLine(line.text);
+  if (every !== undefined) state.alive = { at: line.time, every };
   if (line.event === "connection_lost") state.connectionLostSince ??= line.time;
-  else if (line.event === "connection_restored") delete state.connectionLostSince;
-  else if (line.event === "algo_crashed") {
+  else if (line.event === "connection_restored") {
+    delete state.connectionLostSince;
+    // Only needed to count the silence of a bot that gives signs of life.
+    if (state.alive) state.connectionRestoredAt = line.time;
+  } else if (line.event === "algo_crashed") {
     state.crashes = { count: (state.crashes?.count ?? 0) + 1, lastAt: line.time, lastText: line.text };
   }
 }
