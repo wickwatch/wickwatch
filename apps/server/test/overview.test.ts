@@ -241,8 +241,30 @@ describe("OverviewLoader", () => {
       release();
       expect(await asked).toBe(instance?.openPositions);
 
+      // Asked for anew each time, also when an answer is only a second old or a query from before still runs.
+      const calls = stats.mock.calls.length;
+      const soon = new Date(later.getTime() + 1000);
+      expect(await fast.openPositions(instance?.ref ?? "", soon)).toBe(instance?.openPositions);
+      expect(stats).toHaveBeenCalledTimes(calls + 1);
+      let fail = () => {};
+      const failing = new Promise<void>((resolve) => (fail = resolve));
+      stats.mockImplementationOnce(async () => {
+        await failing;
+        throw new AdapterError("timeout", "no answer");
+      });
+      const page = fast.accountDetail("1111111", new Date(later.getTime() + 60_000));
+      await vi.waitFor(() => {
+        expect(stats).toHaveBeenCalledTimes(calls + 2);
+      });
+      const newer = fast.openPositions(instance?.ref ?? "", new Date(later.getTime() + 61_000));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      fail();
+      expect(await newer).toBe(instance?.openPositions);
+      await page;
+      expect(stats).toHaveBeenCalledTimes(calls + 3);
+
       stats.mockRejectedValue(new AdapterError("timeout", "no answer"));
-      expect(await fast.openPositions(instance?.ref ?? "", new Date(later.getTime() + 60_000))).toBeUndefined();
+      expect(await fast.openPositions(instance?.ref ?? "", new Date(later.getTime() + 120_000))).toBeUndefined();
       expect(await fast.openPositions("nope", later)).toBeUndefined();
     });
 

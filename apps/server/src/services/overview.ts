@@ -162,8 +162,8 @@ interface FetchedAccount {
   profile: ChallengeProfile | undefined;
   /** Deals since dealsFrom(the time asked); the error of a failed query is already logged. */
   answer: BrokerAnswer;
-  /** Set when the last answer stands in, as the broker did not answer in time: when it was asked, when the query running was, and that query. */
-  standIn?: { asOf: Date; asked: Date; pending: Promise<unknown> };
+  /** Set when the last answer stands in, as the broker did not answer in time: when it was asked, and the query. */
+  standIn?: { asOf: Date; pending: Promise<unknown> };
 }
 
 /**
@@ -215,19 +215,33 @@ export class OverviewLoader {
 
   /**
    * Open positions of an instance (by runtime ref) as the broker says now, for actions that depend on them; undefined
-   * when unknown. Unlike the pages it does not take an older answer standing in, but waits for the query running.
+   * when unknown. Unlike the pages it takes no answer asked before `now`, however recent: the bot may have opened a
+   * position since.
    */
   async openPositions(ref: string, now = new Date()): Promise<number | undefined> {
-    const { instances, accounts } = await this.fetch(now, undefined);
+    const { adapters, directory, db, labelPrefix } = this.options;
+    const [instances, entries, profiles] = await Promise.all([
+      adapters.runtime.list(),
+      directory.list(),
+      readProfiles(db),
+    ]);
     const instance = instances.find((i) => i.ref === ref);
-    const number = instance && readLabels(this.options.labelPrefix, instance.labels).account;
-    if (number === undefined) return undefined;
-    const standIn = accounts.find((a) => a.entry.number === number)?.standIn;
-    if (standIn) await settle(standIn.pending, POSITIONS_WAIT_MS);
-    // As of the query waited for: however long it took, its answer is the current one then.
-    const detail = await this.accountDetail(number, standIn?.asked ?? now);
-    if (!detail || detail.account.error || detail.account.asOf) return undefined;
-    return detail.instances.find((i) => i.ref === ref)?.openPositions;
+    const number = instance && readLabels(labelPrefix, instance.labels).account;
+    const entry = entries.find((e) => e.number === number);
+    if (number === undefined || !entry) return undefined;
+    const profile = profiles.get(entry.id);
+    const state = this.answers.get(entry.id) ?? {};
+    this.answers.set(entry.id, state);
+    // The broker runs an account's commands one by one.
+    if (state.running && state.running.time < now) await settle(state.running.answer, POSITIONS_WAIT_MS);
+    const { running } = state;
+    const asked = running && running.time >= now ? running : this.startQuery(entry, profile, now, state);
+    const answer = await settle(asked.answer, POSITIONS_WAIT_MS);
+    if (answer === undefined || typeof answer === "string") return undefined;
+    const logs: Fetched["logs"] = { states: new Map(), lastLines: new Map() };
+    const fetched = { time: now, instances, logs, accounts: [{ entry, profile, answer }] };
+    const { input } = await this.input(now, number, Promise.resolve(fetched));
+    return buildAccountDetail(input, number)?.instances.find((i) => i.ref === ref)?.openPositions;
   }
 
   /** With their market hours, and whether they are silent, which depends on the hours. */
@@ -244,10 +258,11 @@ export class OverviewLoader {
   private async input(
     now: Date,
     only?: string,
+    load = this.fetch(now, only),
   ): Promise<{ input: OverviewInput; entries: AccountEntry[]; unwatched: ReadonlySet<string> }> {
     const { adapters, db, labelPrefix, directory, log } = this.options;
     const [fetched, overrides, remembered, ruled, flagged] = await Promise.all([
-      this.fetch(now, only),
+      load,
       loadOverrides(db, adapters.broker.id),
       loadRemembered(db, adapters.broker.id),
       logRuleEvents(db, now, CRASH_ALERT_MS),
@@ -386,7 +401,7 @@ export class OverviewLoader {
     const answer = wait > 0 ? await settle(asked.answer, wait) : undefined;
     return answer !== undefined
       ? { answer }
-      : { answer: last.answer, standIn: { asOf: last.time, asked: asked.time, pending: asked.answer } };
+      : { answer: last.answer, standIn: { asOf: last.time, pending: asked.answer } };
   }
 
   /**
