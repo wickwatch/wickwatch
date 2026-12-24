@@ -47,9 +47,9 @@ A log rule restarts or stops a bot when its log shows a line you name, e.g. an e
 - **Unless followed by (optional):** a line that says the bot is fine again. wickwatch then waits as long as you set (10 seconds to an hour) and acts only if that line does not come.
 - **Action:** **Restart** or **Stop**. A bot stopped by a rule stays stopped until you start it.
 - **Not again within (minutes)** and **At most per day** (UTC, per instance and rule) keep a bot that goes on writing the line from being restarted over and over. Once the daily limit is reached, an alert says so.
-- **Also with an open position** is ticked for a new rule. Without it, wickwatch leaves an instance with an open position alone and says so in an alert; if it cannot read the positions, it does nothing.
+- **Also with an open position** is ticked for a new rule. Without it, wickwatch asks the broker for the open positions first. It leaves an instance with one alone and says so in an alert. While the broker does not answer, the rule waits, for up to ten minutes; after that it does nothing, and only the server log says so.
 
-wickwatch reads the logs every 15 seconds; lines from before it started do not count. What a rule did shows as an alert and in the audit log. To leave one instance out, untick **Apply the log rules of …** on its **Configuration** tab.
+wickwatch reads the logs every 15 seconds; lines from before it started do not count. A rule that stops the bot goes before one that restarts it. A bot you stopped, or a schedule paused, in the meantime is not restarted. What a rule did shows as an alert and in the audit log. To leave one instance out, untick **Apply the log rules of …** on its **Configuration** tab.
 
 ## 4. Set up an instance
 
@@ -153,7 +153,7 @@ A bot can keep running and stop working, e.g. when no prices reach it any more a
 
 - **Do nothing**: the instance is not watched, so it shows no **No sign of life** either;
 - **Alert** (default);
-- **Alert and restart**: at most twice a day (UTC) and at least an hour apart, after that only the alert. With an open position only if you tick **Restart also with an open position**; if wickwatch cannot read the positions, it does not restart. Every restart is in the audit log and raises an alert of its own. Before you switch it on, check what your bot does when it stops: some close their position, others take it over at the next start. A bot with two opposite pending orders cannot cancel one while it restarts if the other one fills.
+- **Alert and restart**: at most twice a day (UTC) and at least an hour apart, after that only the alert. With an open position only if you tick **Restart also with an open position**; if wickwatch cannot read the positions, it does not restart. A position it cannot assign to any bot (**No instance** on the account page) does not hold a restart back. Every restart is in the audit log and raises an alert of its own. Before you switch it on, check what your bot does when it stops: some close their position, others take it over at the next start. A bot with two opposite pending orders cannot cancel one while it restarts if the other one fills.
 
 A restart begins a new log: a bot that hangs again before its first sign of life is not watched any more, so there is no second restart and no lasting alert. The alert about the restart, up for an hour, is the hint to look. So a bot should log its first line right at the start.
 

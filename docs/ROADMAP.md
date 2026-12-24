@@ -30,6 +30,7 @@ Added along the way:
 - Parameter templates: named parameter values of an algo, saved from a configuration version or a parameter file and applied to any of its instances; editable on the Algos page.
 - Account size check: the parameter an algo sizes positions with, checked against the account's challenge start balance or its day-start balance.
 - Log rules per algo: restart or stop a bot when its log shows a given line.
+- Sign of life: an alert, and per instance a restart, when a bot that logs `WW-ALIVE` stays silent although its market is open ([concept](concepts/silent-bots.md)).
 - New algo versions for several instances at once, and algo families for bots that name each release differently.
 - Platform version chosen on the Algos page, with a daily check for newer versions.
 - Pause of a single account or of everything, e.g. during the broker's maintenance.
