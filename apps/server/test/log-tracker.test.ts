@@ -131,30 +131,53 @@ describe("LogTracker", () => {
     const aliveOf = async (tracker: LogTracker) => (await states(tracker, [running()])).get("ww-probe")?.alive;
 
     it("finds the last sign of life at the first read, with a connection lost after it", async () => {
-      const { runtime } = fakeRuntime([
+      const { runtime, lines } = fakeRuntime([
         line(time(1), ALIVE),
         line(time(5), "lost"),
         line(time(9), "restored"),
-        ...ticks(10, 1500),
+        line(time(10), "lost"),
+        ...ticks(11, 1500),
       ]);
       const tracker = new LogTracker(withLogEvents(runtime, { logEvent: classify }));
-      await vi.waitFor(async () => {
-        expect(await aliveOf(tracker)).toEqual({ at: time(1), every: 900, offline: [{ from: time(5), to: time(9) }] });
+      const alive = { at: time(1), every: 900, offline: [{ from: time(5), to: time(9) }] };
+      const state = async () => (await states(tracker, [running()])).get("ww-probe");
+      expect(await state()).toEqual({ alive, connectionLostSince: time(10) });
+      lines.push(line(time(1600), "restored"));
+      expect(await state()).toEqual({
+        alive: { ...alive, offline: [...alive.offline, { from: time(10), to: time(1600) }] },
       });
     });
 
-    it("does not keep an outdated sign of life while it looks for a later one", async () => {
-      const { runtime, lines } = fakeRuntime([line(time(1), ALIVE)]);
+    it("keeps reporting the last sign of life while every read leaves lines out", async () => {
+      const { runtime, lines } = fakeRuntime([line(time(1), ALIVE), ...ticks(10, 1500)]);
       const tracker = new LogTracker(runtime);
       expect(await aliveOf(tracker)).toMatchObject({ at: time(1) });
-      lines.push(line(time(500), ALIVE), ...ticks(501, 1500));
-      expect(await aliveOf(tracker)).toBeUndefined();
-      await vi.waitFor(async () => {
-        expect(await aliveOf(tracker)).toMatchObject({ at: time(500) });
-      });
+      lines.push(...ticks(1510, 1500));
+      expect(await aliveOf(tracker)).toMatchObject({ at: time(1) });
+      lines.push(line(time(3010), ALIVE), ...ticks(3011, 1500));
+      expect(await aliveOf(tracker)).toMatchObject({ at: time(3010) });
     });
 
-    it("tries again when the search fails, and does not search again without need", async () => {
+    it("searches one log at a time", async () => {
+      const { runtime } = fakeRuntime([line(time(1), ALIVE), ...ticks(10, 2500)]);
+      let open = 0;
+      let most = 0;
+      const counted = new Proxy(runtime, {
+        get: (target, key) =>
+          key === "logs"
+            ? async function* (ref: string, opts: LogOptions) {
+                if (opts.tail === "all") most = Math.max(most, ++open);
+                yield* target.logs(ref, opts);
+                if (opts.tail === "all") open--;
+              }
+            : (Reflect.get(target, key) as unknown),
+      });
+      const instances = ["a", "b", "c"].map((ref) => ({ ...running(), ref }));
+      expect((await states(new LogTracker(counted), instances)).size).toBe(3);
+      expect(most).toBe(1);
+    });
+
+    it("says when the search fails, and tries again later", async () => {
       const { runtime, reads } = fakeRuntime([line(time(1), ALIVE), ...ticks(10, 1500)]);
       let fail = true;
       const flaky = new Proxy(runtime, {
@@ -166,15 +189,38 @@ describe("LogTracker", () => {
               }
             : (Reflect.get(target, key) as unknown),
       });
-      const tracker = new LogTracker(flaky);
-      expect(await aliveOf(tracker)).toBeUndefined();
-      fail = false;
-      await vi.waitFor(async () => {
+      const log = { warn: vi.fn() };
+      const tracker = new LogTracker(flaky, log);
+      const clock = vi.spyOn(Date, "now");
+      try {
+        const start = Date.parse(time(2000));
+        clock.mockReturnValue(start);
+        expect(await aliveOf(tracker)).toBeUndefined();
+        expect(await aliveOf(tracker)).toBeUndefined();
+        expect(log.warn).toHaveBeenCalledTimes(1);
+        fail = false;
+        clock.mockReturnValue(start + 5 * 60_000);
         expect(await aliveOf(tracker)).toMatchObject({ at: time(1) });
-      });
-      await aliveOf(tracker);
-      expect(reads.filter((r) => r.tail === "all")).toHaveLength(1);
+        await aliveOf(tracker);
+        expect(reads.filter((r) => r.tail === "all")).toHaveLength(1);
+      } finally {
+        clock.mockRestore();
+      }
     });
+  });
+
+  it("counts a lost connection only from the last sign of life on, and keeps a limited number", async () => {
+    const at = (s: number) => new Date(Date.parse(STARTED) + s * 1000).toISOString();
+    const { runtime, lines } = fakeRuntime([
+      line(at(1), "lost"),
+      line(at(100), 'WW-ALIVE {"every":900}'),
+      line(at(160), "restored"),
+    ]);
+    const tracker = new LogTracker(withLogEvents(runtime, { logEvent: classify }));
+    const alive = async () => (await states(tracker, [running()])).get("ww-probe")?.alive;
+    expect((await alive())?.offline).toEqual([{ from: at(100), to: at(160) }]);
+    for (let i = 0; i < 200; i++) lines.push(line(at(200 + 2 * i), "lost"), line(at(201 + 2 * i), "restored"));
+    expect((await alive())?.offline).toHaveLength(100);
   });
 
   it("starts from scratch when the instance was restarted or stopped", async () => {
