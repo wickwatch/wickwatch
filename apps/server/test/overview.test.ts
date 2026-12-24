@@ -70,6 +70,15 @@ describe("OverviewLoader", () => {
     const alert = { level: "error", code: "instance_silent", subject: "alpha-ger40-a", params: { since: alive.at } };
     expect(await silentWith(true)).toEqual([[alert], [alert]]);
     expect(await silentWith(false)).toEqual([[], []]);
+
+    // Not for an instance whose silence is of no interest.
+    const account = await t.db.selectFrom("accounts").select("id").limit(1).executeTakeFirstOrThrow();
+    await t.db
+      .insertInto("instances")
+      .values({ name: "alpha-ger40-a", account_id: account.id, created_at: now.toISOString(), on_silence: "off" })
+      .onConflict((c) => c.column("name").doUpdateSet({ on_silence: "off" }))
+      .execute();
+    expect(await silentWith(true)).toEqual([[], []]);
   });
 
   it("remembers the owner of a position first seen open and keeps it, whatever the rules say later", async () => {

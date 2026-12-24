@@ -23,6 +23,7 @@ import {
   type InstanceConfig,
   type ParameterValues,
   type RuntimeInstance,
+  SilenceSettings,
 } from "@wickwatch/core";
 import { groupBy } from "@wickwatch/core/group-by";
 import { INSTANCE_NAME, isUp, isUpToDate, onlySettingsDiffer } from "@wickwatch/core/rules";
@@ -152,6 +153,7 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
           ...(deployed ? { deployment: deployed } : {}),
           scheduleIds: (scheduleIdsOf.get(row.id) ?? []).map((l) => l.schedule_id),
           logRules: row.log_rules_off === 0,
+          silence: { reaction: row.on_silence, withOpenPosition: row.on_silence_with_position === 1 },
         },
       ];
     });
@@ -1047,6 +1049,36 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
         .executeTakeFirst();
       if (!updated.numUpdatedRows) return reply.code(404).send({ error: "not_found" });
       await audit(db, { action: "instance.log_rules", target: name, details: { enabled }, ...actor(request) });
+      return reply.code(204).send(null);
+    },
+  );
+
+  app.put(
+    "/managed-instances/:name/silence",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        tags: ["instances"],
+        summary: "Set what happens when the running instance gives no sign of life any more",
+        description:
+          "Only for bots that log `WW-ALIVE` lines. A restart happens at most twice a day, at least an hour apart, " +
+          "and with an open position only if `withOpenPosition` is set.",
+        params: Type.Object({ name: Type.String() }),
+        body: SilenceSettings,
+        response: { 204: Type.Null(), 403: ErrorBody, 404: ErrorBody },
+      },
+    },
+    async (request, reply) => {
+      const { name } = request.params;
+      const { reaction, withOpenPosition } = request.body;
+      const updated = await db
+        .updateTable("instances")
+        .set({ on_silence: reaction, on_silence_with_position: withOpenPosition ? 1 : 0 })
+        .where("name", "=", name)
+        .executeTakeFirst();
+      if (!updated.numUpdatedRows) return reply.code(404).send({ error: "not_found" });
+      const details = { reaction, withOpenPosition };
+      await audit(db, { action: "instance.silence", target: name, details, ...actor(request) });
       return reply.code(204).send(null);
     },
   );

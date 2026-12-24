@@ -1,6 +1,6 @@
 # Silent bots: alert and restart
 
-Status: step 1 (sign of life and alert) built, step 2 (restart, setting per instance) open.
+Status: built. The restart is off by default; switch it on per instance after about two weeks without false alerts.
 
 ## Problem
 
@@ -64,13 +64,14 @@ Pending orders: a bot that cancels the opposite order itself (OCO) cannot do so 
 ## Limits
 
 - Holidays are not in the weekly sessions. Without a schedule for them there are false alerts, and at most two needless restarts a day.
+- A restart begins a new log: a bot that hangs again before its first `WW-ALIVE` line is not watched any more. The alert about the restart stays up for a while and is the hint to look.
 - It shows that bars arrive and the bot reacts to them, not that it trades correctly.
 - If wickwatch itself is down, nothing is reported; that is what `HEARTBEAT_URL` is for.
 
 ## Where it goes
 
 - Step 1: `packages/core/src/alive-log.ts` (line, silence rule, alert), `LogTracker` (last sign of life per instance).
-- Step 2: in `LogRules`, cooldown, daily limit, open position, audit and restart move into a helper that both use.
+- Step 2: `LogRules` restarts silent instances too, with the same cooldown, daily limit, open position check and audit. One service does both, one after the other, and each counts the other's restarts towards its cooldown, so a bot is not restarted twice in a row. A log rule that stops an instance is not held back.
 - Database: one migration, `on_silence` and `on_silence_with_position` on `instances`.
 - Web: the setting.
 
@@ -83,5 +84,5 @@ Tests: silent through a daily break, weekend, lost connection, pause, restart of
 
 ## Open
 
-- Is two restarts a day enough?
+- Are two restarts a day enough?
 - Should `instance_silent` have a grace period of its own for the webhook, or is the rule above enough?

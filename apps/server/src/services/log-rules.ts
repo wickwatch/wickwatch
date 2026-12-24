@@ -11,6 +11,12 @@ import { logRulesOf } from "./parameter-checks";
 const INTERVAL_MS = 15_000;
 /** How often an instance a rule holds back for its open position is asked again: it costs an overview load. */
 const POSITION_RECHECK_MS = 60_000;
+/** How often it is asked which instances are silent: the time limit is minutes, and it costs an overview load. */
+const SILENCE_CHECK_MS = 60_000;
+/** Stands for the restart of a silent instance in log_rule_actions; no ruleKey looks like it. */
+export const SILENCE_RULE = "silence";
+const SILENCE_COOLDOWN_MINUTES = 60;
+const SILENCE_MAX_PER_DAY = 2;
 /** Count towards the daily limit. */
 const ACTED: LogRuleEvent["variant"][] = ["restarted", "stopped"];
 /** Count towards the cooldown: a failed action is not tried again on every check either. */
@@ -22,6 +28,8 @@ export interface LogRulesOptions {
   runtime: RuntimeAdapter;
   /** Open positions of an instance, undefined when unknown (the broker cannot be asked). */
   openPositions: (name: string) => Promise<number | undefined>;
+  /** Runtime refs of the instances that give no sign of life now (InstanceSummary.silentSince). */
+  silent: () => Promise<ReadonlySet<string>>;
   log: FastifyBaseLogger;
   intervalMs?: number;
   now?: () => Date;
@@ -34,6 +42,13 @@ interface Target {
   rules: LogRule[];
 }
 
+/** What to do with an instance and what holds it back: a log rule, or the restart of a silent instance. */
+interface Action extends Pick<LogRule, "action" | "withOpenPosition" | "cooldownMinutes" | "maxPerDay"> {
+  /** Its cooldown and daily limit are counted by this. */
+  key: string;
+  pattern: string;
+}
+
 /** The same rule across saves while its action and pattern stay: its cooldown and daily limit carry on. */
 export const ruleKey = (rule: LogRule) => `${rule.action}:${rule.regex ? "regex" : "text"}:${rule.pattern}`;
 
@@ -43,6 +58,9 @@ export const ruleKey = (rule: LogRule) => `${rule.action}:${rule.regex ? "regex"
  * own clock rather than on overview loads; lines written before wickwatch started are left alone. A rule with a
  * recovery pattern waits for it for `waitSeconds`. What a rule did is kept in log_rule_actions (cooldown, daily limit,
  * alert) and in the audit log.
+ *
+ * Also restarts a running managed instance that gives no sign of life, where its settings say so (SilenceSettings),
+ * under the same limits. Both are done here, one after the other, so they never restart an instance twice in a row.
  */
 export class LogRules {
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -52,6 +70,7 @@ export class LogRules {
   private readonly waiting = new Map<string, Map<string, number>>();
   /** Per instance, when its open positions were last asked for. */
   private readonly positionsAsked = new Map<string, number>();
+  private silenceChecked: number | undefined;
   private readonly now: () => Date;
   private readonly since: string;
 
@@ -74,24 +93,54 @@ export class LogRules {
     if (this.running) return;
     this.running = true;
     try {
-      const targets = await this.targets();
-      const names = new Set(targets.map((t) => t.name));
-      for (const name of this.waiting.keys()) if (!names.has(name)) this.waiting.delete(name);
-      if (!targets.length) return;
-      const instances = new Map((await this.options.runtime.list()).map((i) => [i.ref, i]));
-      // One after the other: few instances, and a restart should not overlap another's.
-      for (const target of targets) {
-        const instance = instances.get(target.name);
-        if (!instance) continue;
-        const read = await this.follower.read(instance);
-        if (read === "unreadable") continue;
-        if (read.fresh) this.waiting.delete(target.name);
-        if (instance.status === "running") await this.apply(target, read.lines);
-      }
+      await this.checkLogs();
+      await this.checkSilence();
     } catch (error) {
       this.options.log.error({ err: error }, "Log rules check failed");
     } finally {
       this.running = false;
+    }
+  }
+
+  private async checkLogs(): Promise<void> {
+    const targets = await this.targets();
+    const names = new Set(targets.map((t) => t.name));
+    for (const name of this.waiting.keys()) if (!names.has(name)) this.waiting.delete(name);
+    if (!targets.length) return;
+    const instances = new Map((await this.options.runtime.list()).map((i) => [i.ref, i]));
+    // One after the other: few instances, and a restart should not overlap another's.
+    for (const target of targets) {
+      const instance = instances.get(target.name);
+      if (!instance) continue;
+      const read = await this.follower.read(instance);
+      if (read === "unreadable") continue;
+      if (read.fresh) this.waiting.delete(target.name);
+      if (instance.status === "running") await this.apply(target, read.lines);
+    }
+  }
+
+  private async checkSilence(): Promise<void> {
+    const now = this.now();
+    if (this.silenceChecked !== undefined && now.getTime() - this.silenceChecked < SILENCE_CHECK_MS) return;
+    this.silenceChecked = now.getTime();
+    const rows = await this.options.db
+      .selectFrom("instances")
+      .select(["id", "name", "on_silence_with_position"])
+      .where("on_silence", "=", "restart")
+      .execute();
+    if (!rows.length) return;
+    const silent = await this.options.silent();
+    for (const row of rows) {
+      if (!silent.has(row.name)) continue;
+      const action: Action = {
+        key: SILENCE_RULE,
+        pattern: "",
+        action: "restart",
+        withOpenPosition: row.on_silence_with_position === 1,
+        cooldownMinutes: SILENCE_COOLDOWN_MINUTES,
+        maxPerDay: SILENCE_MAX_PER_DAY,
+      };
+      if (await this.act(row, action, now)) this.waiting.delete(row.name);
     }
   }
 
@@ -135,25 +184,30 @@ export class LogRules {
     }
     // One action per check: after a restart or stop the rules start over with the new log.
     const rule = due[0];
-    if (rule && (await this.act(target, rule, now))) this.waiting.delete(target.name);
+    if (rule && (await this.act(target, { ...rule, key: ruleKey(rule) }, now))) this.waiting.delete(target.name);
   }
 
   /**
    * Restarts or stops the instance unless the cooldown, the daily limit or an open position holds it back; whether it
-   * was tried.
+   * was tried. A silent instance's restart and those by log rules count towards each other's cooldown.
    */
-  private async act(target: Target, rule: LogRule, now: Date): Promise<boolean> {
+  private async act(target: Pick<Target, "id" | "name">, rule: Action, now: Date): Promise<boolean> {
     const { db, runtime, log } = this.options;
-    const key = ruleKey(rule);
+    const { key } = rule;
+    const silence = key === SILENCE_RULE;
     const day = tradingDayStart(now).toISOString();
     const cooldown = new Date(now.getTime() - rule.cooldownMinutes * 60_000).toISOString();
-    const rows = await db
+    const all = await db
       .selectFrom("log_rule_actions")
-      .select(["variant", "at"])
+      .select(["rule", "variant", "at"])
       .where("instance_id", "=", target.id)
-      .where("rule", "=", key)
       .where("at", ">=", day < cooldown ? day : cooldown)
       .execute();
+    const rows = all.filter((r) => r.rule === key);
+    // Not for a rule that stops: the instance is meant to stay down then, whatever restarted it before.
+    const others = all.filter(
+      (r) => r.rule !== key && (silence || (rule.action === "restart" && r.rule === SILENCE_RULE)),
+    );
     const seen = (variants: LogRuleEvent["variant"][], from: string) =>
       rows.filter((r) => variants.includes(r.variant) && r.at >= from).length;
     const record = (variant: LogRuleEvent["variant"]) =>
@@ -161,7 +215,7 @@ export class LogRules {
         .insertInto("log_rule_actions")
         .values({ instance_id: target.id, rule: key, pattern: rule.pattern, variant, at: now.toISOString() })
         .execute();
-    if (seen(TRIED, cooldown)) return false;
+    if (seen(TRIED, cooldown) || others.some((r) => TRIED.includes(r.variant) && r.at >= cooldown)) return false;
     // Said once a day, and once per cooldown for an open position: the alert stays up meanwhile.
     if (seen(ACTED, day) >= rule.maxPerDay) {
       if (!seen(["limit"], day)) await record("limit");
@@ -178,10 +232,10 @@ export class LogRules {
         return false;
       }
     }
-    const details = { pattern: rule.pattern, action: rule.action };
+    const details = silence ? { action: rule.action } : { pattern: rule.pattern, action: rule.action };
     const variant = await auditOutcome(
       db,
-      { action: "instance.log_rule", target: target.name },
+      { action: silence ? "instance.silence_restart" : "instance.log_rule", target: target.name },
       async () => {
         if (rule.action === "stop") {
           // Not meant to run any more, so the keeper does not start it again. Not stopped "by the user": the
@@ -195,10 +249,13 @@ export class LogRules {
       },
       () => details,
     ).catch((error: unknown) => {
-      log.error({ err: error, instance: target.name, ...details }, "Log rule action failed");
+      log.error(
+        { err: error, instance: target.name, ...details },
+        silence ? "Restart of a silent instance failed" : "Log rule action failed",
+      );
       return "failed" as const;
     });
-    log.warn({ instance: target.name, ...details, variant }, "Log rule acted");
+    log.warn({ instance: target.name, ...details, variant }, silence ? "Acted on a silent instance" : "Log rule acted");
     await record(variant);
     return true;
   }
@@ -229,7 +286,13 @@ export async function logRuleEvents(db: Db, now: Date, withinMs: number): Promis
   return new Map(
     [...last].map(([name, row]) => [
       name,
-      { variant: row.variant, pattern: row.pattern, at: row.at, count: counts.get(`${name}\u0000${row.rule}`) ?? 0 },
+      {
+        variant: row.variant,
+        pattern: row.pattern,
+        at: row.at,
+        count: counts.get(`${name}\u0000${row.rule}`) ?? 0,
+        ...(row.rule === SILENCE_RULE ? { silence: true as const } : {}),
+      },
     ]),
   );
 }

@@ -120,6 +120,11 @@ export const AlertCode = Type.Union([
   Type.Literal("instance_log_rule_failed"),
   Type.Literal("instance_log_rule_limit"),
   Type.Literal("instance_log_rule_open_position"),
+  /** A silent instance was restarted, could not be, or was left alone (daily limit, open position). */
+  Type.Literal("instance_silence_restarted"),
+  Type.Literal("instance_silence_failed"),
+  Type.Literal("instance_silence_limit"),
+  Type.Literal("instance_silence_open_position"),
   Type.Literal("account_error"),
   Type.Literal("challenge_breached"),
   Type.Literal("challenge_limit"),

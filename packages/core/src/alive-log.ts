@@ -42,9 +42,13 @@ export function silentSince(
   return new Date(since).toISOString();
 }
 
-/** The instances with `silentSince` where it applies; they need their market hours attached. */
-export function markSilent<T extends InstanceSummary>(instances: T[], now: Date): T[] {
+/**
+ * The instances with `silentSince` where it applies; they need their market hours attached. `unwatched` are the runtime
+ * refs of those whose silence is of no interest (SilenceSettings `off`).
+ */
+export function markSilent<T extends InstanceSummary>(instances: T[], now: Date, unwatched?: ReadonlySet<string>): T[] {
   return instances.map((instance) => {
+    if (unwatched?.has(instance.ref)) return instance;
     const since = silentSince(instance, now);
     return since ? { ...instance, silentSince: since } : instance;
   });

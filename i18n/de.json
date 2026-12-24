@@ -418,6 +418,10 @@
     "instance_log_rule_failed": "{subject}: Eine Log-Regel konnte den Bot nicht neu starten oder stoppen (im Log stand „{pattern}“)",
     "instance_log_rule_limit": "{subject}: Im Log stand wieder „{pattern}“, aber das Tageslimit der Regel ist erreicht ({count}-mal heute); sie greift morgen wieder",
     "instance_log_rule_open_position": "{subject}: Im Log stand „{pattern}“; wegen einer offenen Position hat die Log-Regel nichts getan",
+    "instance_silence_restarted": "{subject} wurde neu gestartet, weil kein Lebenszeichen kam ({count}-mal heute, zuletzt um {last})",
+    "instance_silence_failed": "{subject} gab kein Lebenszeichen und konnte nicht neu gestartet werden",
+    "instance_silence_limit": "{subject} gibt wieder kein Lebenszeichen, wurde heute aber schon {count}-mal neu gestartet; bitte selbst nachsehen",
+    "instance_silence_open_position": "{subject} gibt kein Lebenszeichen; wegen einer offenen Position wurde nicht neu gestartet",
     "account_error": "Konto {subject} nicht erreichbar: {reason}",
     "challenge_breached": "Konto {subject}: Challenge-Regel verletzt – {rule}",
     "challenge_limit": "Konto {subject}: {used} % des Limits {rule} verbraucht",
@@ -974,6 +978,19 @@
     "manage": "Auf der Seite Algos bearbeiten",
     "instanceOn": "Log-Regeln gelten wieder für {name}.",
     "instanceOff": "Log-Regeln gelten nicht mehr für {name}."
+  },
+  "silence": {
+    "title": "Lebenszeichen",
+    "hint": "Für Bots, die regelmäßig ein Lebenszeichen ins Log schreiben (WW-ALIVE). Bleibt es aus, obwohl der Markt offen ist, arbeitet der Bot nicht mehr. Bots, die nie eines schreiben, werden nicht überwacht.",
+    "reaction": "Ohne Lebenszeichen",
+    "reactions": {
+      "off": "Nichts tun",
+      "alert": "Alarm",
+      "restart": "Alarm und Neustart"
+    },
+    "withOpenPosition": "Auch bei offener Position neu starten",
+    "restartHint": "Höchstens zweimal am Tag, mindestens eine Stunde auseinander; danach nur noch der Alarm. Manche Bots schließen beim Stoppen ihre Position. Bei zwei gegenläufigen Pending Orders wird während des Neustarts keine gelöscht, wenn die andere ausgeführt wird.",
+    "saved": "Einstellungen zum Lebenszeichen von {name} gespeichert."
   },
   "risk": {
     "title": "Risiko pro Trade",

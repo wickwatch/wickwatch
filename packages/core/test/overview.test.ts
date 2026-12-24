@@ -267,6 +267,26 @@ describe("buildOverview", () => {
     ]);
   });
 
+  it("says apart from log rules what was done about a silent instance", () => {
+    const silence = { pattern: "", at: "2026-09-25T11:30:00.000Z", silence: true as const };
+    const result = buildOverview({
+      time,
+      labelPrefix: "ww",
+      instances: [instance("alpha", "111", "running"), instance("delta", "111", "running")],
+      lastLogs: new Map(),
+      logRuleEvents: new Map([
+        ["ww-alpha", { ...silence, variant: "restarted" as const, count: 1 }],
+        ["ww-delta", { ...silence, variant: "limit" as const, count: 2 }],
+      ]),
+      accounts: [],
+    });
+    const last = silence.at;
+    expect(result.alerts).toEqual([
+      { level: "warning", code: "instance_silence_restarted", subject: "alpha", params: { last, count: 1 } },
+      { level: "error", code: "instance_silence_limit", subject: "delta", params: { last, count: 2 } },
+    ]);
+  });
+
   it("warns about an inactive account next to a loss limit, and only reports the breach once it is closed", () => {
     const rule = (id: RuleResult["id"], status: RuleResult["status"], value: number, limit: number): RuleResult => ({
       id,

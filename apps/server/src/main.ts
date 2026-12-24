@@ -143,6 +143,10 @@ try {
       const account = accounts.find((a) => a.number === instance?.account);
       return instance && account && !account.error ? instance.openPositions : undefined;
     },
+    silent: async () => {
+      const { instances } = await overview.overview();
+      return new Set(instances.filter((i) => i.silentSince).map((i) => i.ref));
+    },
     log: app.log,
   });
   // Starts managed instances again that a host or Docker restart ended (see the class for the rules).

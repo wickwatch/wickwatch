@@ -56,6 +56,16 @@ export const Deployment = Type.Object({
 });
 export type Deployment = Type.Static<typeof Deployment>;
 
+/**
+ * What happens when the running instance gives no sign of life any more (InstanceSummary.silentSince): nothing, an
+ * alert, or an alert and a restart. `withOpenPosition`: restart it also while it has an open position.
+ */
+export const SilenceSettings = Type.Object({
+  reaction: Type.Union([Type.Literal("off"), Type.Literal("alert"), Type.Literal("restart")]),
+  withOpenPosition: Type.Boolean(),
+});
+export type SilenceSettings = Type.Static<typeof SilenceSettings>;
+
 export const ManagedInstance = Type.Object({
   id: Type.Integer(),
   name: Type.String(),
@@ -67,6 +77,7 @@ export const ManagedInstance = Type.Object({
   scheduleIds: Type.Array(Type.Integer()),
   /** Whether the log rules of its algo (AlgoSettings.logRules) apply to it. */
   logRules: Type.Boolean(),
+  silence: SilenceSettings,
 });
 export type ManagedInstance = Type.Static<typeof ManagedInstance>;
 

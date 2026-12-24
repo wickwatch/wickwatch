@@ -87,6 +87,11 @@ describe("silentSince", () => {
   });
 });
 
+it("leaves out instances whose silence is not watched", () => {
+  const [instance] = markSilent([bot()], at("2026-12-24T00:00:00Z"), new Set(["ww-alpha"]));
+  expect(instance?.silentSince).toBeUndefined();
+});
+
 it("raises one alert per silent instance", () => {
   const instances = markSilent(
     [bot(), bot({ name: "beta", alive: { at: "2026-12-23T23:45:00.000Z", every: 900 } })],

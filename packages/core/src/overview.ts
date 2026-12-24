@@ -81,6 +81,7 @@ export interface Updates {
 /**
  * A log rule's action on an instance: `restarted` or `stopped`; `failed` when that did not work; `limit` when its
  * daily limit held it back; `open_position` when the instance had an open position and the rule leaves those alone.
+ * With `silence` it was not a rule but the restart of an instance without a sign of life (SilenceSettings).
  */
 export interface LogRuleEvent {
   variant: "restarted" | "stopped" | "failed" | "limit" | "open_position";
@@ -88,6 +89,7 @@ export interface LogRuleEvent {
   at: string;
   /** Restarts and stops by this rule on this instance today (UTC). */
   count: number;
+  silence?: true;
 }
 
 const sum = (values: number[]) => round2(values.reduce((a, b) => a + b, 0));
@@ -343,8 +345,17 @@ function alerts(
     const ruled = logRuleEvents?.get(i.ref);
     if (ruled && time.getTime() - Date.parse(ruled.at) < CRASH_ALERT_MS) {
       const level = ruled.variant === "failed" || ruled.variant === "limit" ? "error" : "warning";
-      const params = { pattern: ruled.pattern, last: ruled.at, count: ruled.count };
-      result.push({ level, code: `instance_log_rule_${ruled.variant}`, subject: i.name, params });
+      const params = { last: ruled.at, count: ruled.count };
+      result.push(
+        ruled.silence && ruled.variant !== "stopped"
+          ? { level, code: `instance_silence_${ruled.variant}`, subject: i.name, params }
+          : {
+              level,
+              code: `instance_log_rule_${ruled.variant}`,
+              subject: i.name,
+              params: { pattern: ruled.pattern, ...params },
+            },
+      );
     }
     if (i.status === "running" && i.crashes && time.getTime() - Date.parse(i.crashes.lastAt) < CRASH_ALERT_MS) {
       const params = { count: i.crashes.count, last: i.crashes.lastAt, detail: i.crashes.lastText };

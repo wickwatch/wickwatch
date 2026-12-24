@@ -129,6 +129,16 @@ While all instances of an account are paused (by a schedule or by **Pause everyt
 
 **Pause everything** (admins, above the accounts on the overview) stops every bot that runs (also bots wickwatch only finds by their labels) and stops asking the broker altogether, e.g. during the broker's weekend maintenance. Optionally it ends by itself at a time you set; otherwise **Resume** in the banner ends it. Resuming starts exactly the bots the pause stopped, unless their schedule pauses them at that moment (then they start when that pause ends), or you started or stopped one by hand or emergency-stopped its account meanwhile. Bots that could not be started are named in the message after resuming, as are bots wickwatch only finds by their labels that were not running properly when you paused (unhealthy or in an unknown state): the pause stops them, but resuming leaves them stopped. A bot that was meant to run but was down when you paused is handled as before by the instance keeper. The emergency stop still works during the pause; single positions and orders are not listed then (that would ask the broker), so closing one needs the account's emergency stop or the broker's own platform. Bots that could not be stopped are named in the message after pausing. Pause and resume are in the audit log (API: `POST`/`GET`/`DELETE /pause`).
 
+### Sign of life
+
+A bot can keep running and stop working, e.g. when no prices reach it any more after a dropped connection. For bots that log a sign of life ([BOT-CONTRACT.md](BOT-CONTRACT.md#recommendations-for-bots-you-write)), choose under **Sign of life** on the instance's **Configuration** tab what happens when it stays away although the market is open:
+
+- **Do nothing**;
+- **Alert** (default);
+- **Alert and restart**: at most twice a day (UTC) and at least an hour apart, after that only the alert. With an open position only if you tick **Restart also with an open position**; if wickwatch cannot read the positions, it does not restart. Every restart is in the audit log and raises an alert of its own. Before you switch it on, check what your bot does when it stops: some close their position, others take it over at the next start. A bot with two opposite pending orders cannot cancel one while it restarts if the other one fills.
+
+Restarts by log rules and by a missing sign of life count towards each other's waiting time, so a bot is not restarted twice in a row. A public holiday looks like silence: give the instance a schedule that pauses it.
+
 ## 9. After a restart
 
 When the host or Docker restarts, wickwatch starts the instances it set up again if they were running before. A bot that stopped itself (e.g. after its own daily limit), or one that was stopped by you, the emergency stop or the protection, stays stopped. Details: [CONFIGURATION.md](CONFIGURATION.md#bots-after-a-restart).

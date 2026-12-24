@@ -54,6 +54,7 @@ const detail: ManagedInstanceDetail = {
   account: { id: 7, number: "1111111", displayName: "Prop A" },
   scheduleIds: [],
   logRules: true,
+  silence: { reaction: "alert" as const, withOpenPosition: false },
   algoLogRules: [],
   createdAt: "2026-09-21T10:00:00.000Z",
   config: config(2, 1),

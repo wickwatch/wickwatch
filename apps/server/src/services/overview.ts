@@ -191,10 +191,10 @@ export class OverviewLoader {
 
   /** Runtime and broker are queried in parallel; failures per account become alerts. */
   async overview(now = new Date()): Promise<Overview> {
-    const { input, entries } = await this.input(now);
+    const { input, entries, unwatched } = await this.input(now);
     const overview = buildOverview(input);
     const pause = this.options.pause?.();
-    const instances = this.withHours(overview.instances, entries, now);
+    const instances = this.withHours(overview.instances, entries, now, unwatched);
     const alerts = [...overview.alerts, ...silenceAlerts(instances)];
     return { ...overview, ...(pause ? { pause } : {}), instances, alerts };
   }
@@ -204,22 +204,30 @@ export class OverviewLoader {
    * if wickwatch does not know the account.
    */
   async accountDetail(number: string, now = new Date()): Promise<AccountDetail | undefined> {
-    const { input, entries } = await this.input(now, number);
+    const { input, entries, unwatched } = await this.input(now, number);
     const detail = buildAccountDetail(input, number);
     if (!detail) return undefined;
-    const instances = this.withHours(detail.instances, entries, now);
+    const instances = this.withHours(detail.instances, entries, now, unwatched);
     return { ...detail, instances, alerts: [...detail.alerts, ...silenceAlerts(instances)] };
   }
 
   /** With their market hours, and whether they are silent, which depends on the hours. */
-  private withHours(instances: InstanceSummary[], entries: AccountEntry[], now: Date): InstanceSummary[] {
-    return markSilent(this.options.marketHours?.attach(instances, entries) ?? instances, now);
+  private withHours(
+    instances: InstanceSummary[],
+    entries: AccountEntry[],
+    now: Date,
+    unwatched: ReadonlySet<string>,
+  ): InstanceSummary[] {
+    return markSilent(this.options.marketHours?.attach(instances, entries) ?? instances, now, unwatched);
   }
 
-  /** The input of the overview, and the accounts it was loaded for. */
-  private async input(now: Date, only?: string): Promise<{ input: OverviewInput; entries: AccountEntry[] }> {
+  /** The input of the overview, the accounts it was loaded for, and the instances whose silence is not watched. */
+  private async input(
+    now: Date,
+    only?: string,
+  ): Promise<{ input: OverviewInput; entries: AccountEntry[]; unwatched: ReadonlySet<string> }> {
     const { adapters, db, labelPrefix, directory, log } = this.options;
-    const [fetched, overrides, remembered, ruled, stopped] = await Promise.all([
+    const [fetched, overrides, remembered, ruled, flagged] = await Promise.all([
       this.fetch(now, only),
       loadOverrides(db, adapters.broker.id),
       loadRemembered(db, adapters.broker.id),
@@ -227,8 +235,10 @@ export class OverviewLoader {
       // Managed instances are named after their runtime ref.
       db
         .selectFrom("instances")
-        .select(["name", "stopped_by_user", "paused_until", "pause_reasons"])
-        .where((eb) => eb.or([eb("stopped_by_user", "=", 1), eb("paused_until", "is not", null)]))
+        .select(["name", "stopped_by_user", "paused_until", "pause_reasons", "on_silence"])
+        .where((eb) =>
+          eb.or([eb("stopped_by_user", "=", 1), eb("paused_until", "is not", null), eb("on_silence", "=", "off")]),
+        )
         .execute(),
     ]);
     const accounts = await Promise.all(fetched.accounts.map((account) => snapshot(db, account, now)));
@@ -244,11 +254,11 @@ export class OverviewLoader {
       remembered,
       logRuleEvents: ruled,
       stoppedByUser: new Set([
-        ...stopped.filter((row) => row.stopped_by_user === 1).map((row) => row.name),
+        ...flagged.filter((row) => row.stopped_by_user === 1).map((row) => row.name),
         ...(this.options.stoppedByPause?.() ?? []),
       ]),
       paused: new Map(
-        stopped.flatMap((row) => {
+        flagged.flatMap((row) => {
           const pause = pauseOf(row);
           return pause ? [[row.name, pause] as const] : [];
         }),
@@ -259,7 +269,8 @@ export class OverviewLoader {
     // Owners as of now, kept for positions seen open for the first time.
     const attributor = createAttributor(fetched.instances, labelPrefix, overrides, remembered);
     await rememberOwners(db, directory, accounts, attributor, remembered, log, now);
-    return { input, entries: fetched.accounts.map((a) => a.entry) };
+    const unwatched = new Set(flagged.filter((row) => row.on_silence === "off").map((row) => row.name));
+    return { input, entries: fetched.accounts.map((a) => a.entry), unwatched };
   }
 
   /**
