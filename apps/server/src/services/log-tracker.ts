@@ -242,7 +242,9 @@ export class LogTracker {
 
   private async runSearch(ref: string, search: AliveSearch): Promise<void> {
     const { signal } = search.stop;
+    // Asked through functions: both change while the search waits.
     const stopped = () => signal.aborted;
+    const behind = () => search.again;
     const found = { ...search.before };
     let end = search.from;
     try {
@@ -261,7 +263,7 @@ export class LogTracker {
           apply(found, line);
         }
         // A read left out lines meanwhile: on from here.
-      } while (search.again);
+      } while (behind());
     } catch (error) {
       if (stopped()) return;
       search.failedAt = Date.now();
