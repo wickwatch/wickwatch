@@ -1,7 +1,6 @@
 import {
   buildStatistics,
   createAttributor,
-  groupBy,
   readLabels,
   toIsoTime,
   type RuntimeAdapter,
@@ -11,9 +10,12 @@ import {
 import type { AccountDirectory } from "../accounts";
 import type { Db } from "../db";
 import type { DealStore } from "./deal-store";
+import { loadAlgoTimes } from "./instance-algos";
 import { loadOverrides, loadRemembered } from "./overrides";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Longer than a weekend, when schedules may pause the queries: then an account's newest trades count as missing. */
+const BEHIND_MS = 3 * DAY_MS;
 
 export interface StatisticsDeps {
   db: Db;
@@ -26,7 +28,7 @@ export interface StatisticsDeps {
 
 /**
  * Key figures of the stored deals, of all accounts or one; undefined if wickwatch does not know that account. The
- * broker is not asked, so it works for paused accounts, too.
+ * broker is not asked, so it works for paused accounts, too; the runtime is, as its instances decide whose trades they are.
  */
 export async function loadStatistics(
   { db, accounts, deals: store, runtime, brokerId, labelPrefix }: StatisticsDeps,
@@ -40,7 +42,7 @@ export async function loadStatistics(
     runtime.list(),
     loadOverrides(db, brokerId),
     loadRemembered(db, brokerId),
-    loadAlgos(db),
+    loadAlgoTimes(db),
     Promise.all(
       entries.map(async (entry) => ({
         entry,
@@ -78,23 +80,14 @@ export async function loadStatistics(
         return ref === undefined ? group : { ...group, ref };
       }),
     },
-    incomplete: loaded
-      .filter(({ covered }) => !covered || !(covered.complete || (from && covered.from <= from)))
-      .map(({ entry }) => ({ number: entry.number, displayName: entry.displayName })),
-  };
-}
-
-/** The algo an instance of an account was configured with at a time; its first one for trades from before that. */
-async function loadAlgos(db: Db) {
-  const rows = await db
-    .selectFrom("instance_configs")
-    .innerJoin("instances", "instances.id", "instance_configs.instance_id")
-    .select(["instances.account_id", "instances.name", "instance_configs.algo_name", "instance_configs.created_at"])
-    .orderBy("instance_configs.id")
-    .execute();
-  const byInstance = groupBy(rows, (row) => JSON.stringify([row.account_id, row.name]));
-  return (accountId: number, instance: string, time: string): string | undefined => {
-    const configs = byInstance.get(JSON.stringify([accountId, instance]));
-    return (configs?.findLast((c) => c.created_at <= time) ?? configs?.[0])?.algo_name;
+    incomplete: loaded.flatMap(({ entry, covered }) => {
+      const older = !covered || !(covered.walkedAt || (from && covered.from <= from));
+      // Nothing could trade on a paused account, so its trades are complete up to the pause.
+      const end = entry.paused ? Math.min(now.getTime(), Date.parse(entry.paused.since)) : now.getTime();
+      const behind = covered !== undefined && end - covered.to.getTime() > BEHIND_MS;
+      if (!older && !behind) return [];
+      const until = behind ? { until: toIsoTime(covered.to) } : {};
+      return [{ number: entry.number, displayName: entry.displayName, older, ...until }];
+    }),
   };
 }

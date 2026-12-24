@@ -353,8 +353,18 @@ export interface DealCoverageTable {
   account_id: number;
   covered_from: string;
   covered_to: string;
-  /** 1 when the broker has no older deals. */
-  complete: Generated<number>;
+  /** When the older history was last read to its start; null before. Read again now and then, see deal-history.ts. */
+  walked_at: string | null;
+}
+
+/** From when on an instance ran an algo; a row per change of the algo, kept when the instance is deleted. */
+export interface InstanceAlgosTable {
+  id: Generated<number>;
+  account_id: number;
+  /** Instance name. */
+  instance: string;
+  algo_name: string;
+  since: string;
 }
 
 export interface Database {
@@ -379,6 +389,7 @@ export interface Database {
   guard_trips: GuardTripsTable;
   position_history: PositionHistoryTable;
   deals: DealsTable;
+  instance_algos: InstanceAlgosTable;
   deal_coverage: DealCoverageTable;
   schedules: SchedulesTable;
   instance_schedules: InstanceSchedulesTable;

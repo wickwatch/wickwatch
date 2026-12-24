@@ -107,7 +107,7 @@ async function brokerData(
       broker.capabilities().pendingOrders ? broker.pendingOrders(c, entry.number) : Promise.resolve([]),
       broker.deals(c, entry.number, from.toISOString(), now.toISOString()),
       // Only "all" waits for the older history; the other ranges take it once it is there.
-      all ? history.load(entry).catch(() => undefined) : history.peek(entry),
+      all ? history.load(entry, from).catch(() => undefined) : history.peek(entry),
       // Only for the risk in % of the balance; without it the page still shows everything else.
       broker.stats(c, entry.number).then(
         (stats) => stats.balance,

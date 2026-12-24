@@ -7,7 +7,7 @@ import { api, errorKey } from "../api";
 import AppBanner from "../components/AppBanner.vue";
 import AppSpinner from "../components/AppSpinner.vue";
 import SignedValue from "../components/SignedValue.vue";
-import { accountLabel, formatNumber, formatPercent } from "../format";
+import { accountLabel, formatDateTime, formatNumber, formatPercent } from "../format";
 
 /** Closed trades compared by bot, instance, symbol or account. */
 const { t, locale } = useI18n();
@@ -59,14 +59,14 @@ function setDays(value: (typeof RANGES)[number]) {
 }
 
 type Column = "trades" | "winRate" | "profitFactor" | "averageR" | "totalR" | "net" | "maxDrawdown";
-const COLUMNS: { id: Column; label: string; hint?: string }[] = [
+const COLUMNS: { id: Column; label: string }[] = [
   { id: "trades", label: "kpi.trades" },
   { id: "winRate", label: "kpi.winRate" },
   { id: "profitFactor", label: "kpi.profitFactor" },
   { id: "averageR", label: "kpi.averageR" },
   { id: "totalR", label: "kpi.totalR" },
   { id: "net", label: "kpi.net" },
-  { id: "maxDrawdown", label: "statistics.maxDrawdown", hint: "statistics.maxDrawdownHint" },
+  { id: "maxDrawdown", label: "statistics.maxDrawdown" },
 ];
 const sort = ref<{ column: Column; descending: boolean }>({ column: "net", descending: true });
 function sortBy(column: Column) {
@@ -102,7 +102,9 @@ const lines = computed((): { key: string; group?: TradeGroup; stats: TradeGroupS
 
 const nameOf = (group: TradeGroup) => {
   if (group.name === undefined) return t("statistics.noInstance");
-  return dimension.value === "account" && group.account
+  // Rows of the same name, e.g. an instance name used on two accounts, are told apart by the account.
+  const twin = rows.value.some((row) => row.key !== group.key && row.name === group.name);
+  return group.account && (dimension.value === "account" || twin)
     ? accountLabel({ displayName: group.name, number: group.account })
     : group.name;
 };
@@ -111,7 +113,16 @@ function linkOf(group: TradeGroup): RouteLocationRaw | undefined {
   if (dimension.value === "account" && group.account) return { name: "account", params: { number: group.account } };
   return undefined;
 }
-const incomplete = computed(() => data.value?.incomplete.map(accountLabel).join(", "));
+const older = computed(() =>
+  data.value?.incomplete
+    .filter((a) => a.older)
+    .map(accountLabel)
+    .join(", "),
+);
+const behind = computed(
+  () => data.value?.incomplete.flatMap((a) => (a.until ? [{ account: accountLabel(a), until: a.until }] : [])) ?? [],
+);
+const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < FEW_TRADES));
 </script>
 
 <template>
@@ -144,7 +155,14 @@ const incomplete = computed(() => data.value?.incomplete.map(accountLabel).join(
     </div>
 
     <p v-if="error" class="tone-negative" role="alert">{{ $t(error) }}</p>
-    <AppBanner v-if="incomplete" tone="neutral">{{ $t("statistics.incomplete", { accounts: incomplete }) }}</AppBanner>
+    <AppBanner v-for="b in behind" :key="b.account" tone="warning">{{
+      $t("statistics.behind", { account: b.account, since: formatDateTime(locale, b.until) })
+    }}</AppBanner>
+    <AppBanner v-if="older" tone="neutral">{{ $t("statistics.older", { accounts: older }) }}</AppBanner>
+    <!-- Says that new figures have arrived; what changes in the table is not announced. -->
+    <p class="visually-hidden" role="status">
+      {{ loading || !data ? "" : $t("statistics.loaded", { count: data.total.trades }, data.total.trades) }}
+    </p>
     <AppSpinner v-if="loading && !data" />
     <section v-else-if="data" class="panel card" :aria-label="$t('statistics.title')" :aria-busy="loading">
       <div class="buttons" role="group" :aria-label="$t('statistics.groupBy')">
@@ -173,12 +191,7 @@ const incomplete = computed(() => data.value?.incomplete.map(accountLabel).join(
                 class="num"
                 :aria-sort="sort.column === c.id ? (sort.descending ? 'descending' : 'ascending') : undefined"
               >
-                <button
-                  type="button"
-                  class="sort"
-                  :title="c.hint ? $t(c.hint) : $t('statistics.sortBy', { column: $t(c.label) })"
-                  @click="sortBy(c.id)"
-                >
+                <button type="button" class="sort" @click="sortBy(c.id)">
                   <span aria-hidden="true" class="sort__mark">{{
                     sort.column === c.id ? (sort.descending ? "↓" : "↑") : ""
                   }}</span>{{ $t(c.label) }}
@@ -194,12 +207,7 @@ const incomplete = computed(() => data.value?.incomplete.map(accountLabel).join(
               </th>
               <td class="num">
                 <span class="mono">{{ stats.trades }}</span>
-                <span
-                  v-if="stats.trades < FEW_TRADES"
-                  class="note tone-warning"
-                  :title="$t('statistics.fewHint', { min: FEW_TRADES })"
-                  >{{ $t("statistics.few") }}</span
-                >
+                <span v-if="stats.trades < FEW_TRADES" class="note tone-warning">{{ $t("statistics.few") }}</span>
               </td>
               <td class="num mono">
                 {{ stats.winRate === undefined ? $t("format.none") : formatPercent(locale, stats.winRate) }}
@@ -232,6 +240,10 @@ const incomplete = computed(() => data.value?.incomplete.map(accountLabel).join(
             </tr>
           </tbody>
         </table>
+      </div>
+      <div v-if="rows.length" class="muted notes">
+        <p v-if="fewShown">{{ $t("statistics.fewHint", { few: $t("statistics.few"), min: FEW_TRADES }) }}</p>
+        <p>{{ $t("statistics.maxDrawdownHint") }}</p>
       </div>
     </section>
   </div>
@@ -310,6 +322,7 @@ thead th {
   color: var(--ww-text-muted);
   font-size: var(--ww-size-xs);
   font-weight: 600;
+  vertical-align: middle;
 }
 
 tbody th {
@@ -322,6 +335,7 @@ tbody th {
 }
 
 .sort {
+  min-height: var(--ww-control-sm);
   padding: 0;
   border: 0;
   background: none;
@@ -339,6 +353,14 @@ tbody th {
   display: inline-block;
   width: 1em;
   text-align: left;
+}
+
+.notes {
+  font-size: var(--ww-size-xs);
+}
+
+.notes > p {
+  margin: 0;
 }
 
 /* One line per currency. */

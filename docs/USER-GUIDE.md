@@ -115,9 +115,9 @@ The **Statistics** page compares closed trades by **bot** (all versions of an al
 - **Max. drawdown** is the largest fall of the realised result from a high. It counts closed trades only, so the loss of open positions in between is not in it.
 - **few trades** marks fewer than 30 trades: a good or bad result can then be chance.
 - A position closed in parts counts once per part, as on the instance page.
-- Trades belong to instances by the same rules as everywhere else, manual corrections included; those of no instance have their own row. A bot counts with the algo its instance had when the trade opened.
+- Trades belong to instances by the same rules as everywhere else, manual corrections included; those of no instance have their own row. A bot counts with the algo its instance ran when the trade opened, also after the instance was deleted. Trades from before wickwatch set the instance up count by the instance name.
 
-The trades come from wickwatch's own database, so paused accounts are included. After the update that added this, the older trades of each account are loaded once in the background; the page names the accounts still missing some.
+The trades come from wickwatch's own database, so paused accounts are included. After the update that added this, the older trades of each account are loaded in the background. The page names the accounts that miss older trades, or newer ones because wickwatch could not ask the broker for more than three days.
 
 ## 7. Prop challenges
 

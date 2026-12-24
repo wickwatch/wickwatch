@@ -71,7 +71,7 @@ describe("buildStatistics", () => {
     expect(total.trades).toBe(5);
     expect(summary(groups.bot)).toEqual([
       ["Sample-Bot", undefined, 3],
-      ["own", undefined, 1],
+      ["own", "1", 1],
       [undefined, undefined, 1],
     ]);
     expect(summary(groups.instance)).toEqual([
@@ -90,6 +90,11 @@ describe("buildStatistics", () => {
       ["Second", "2", 1],
     ]);
     for (const list of Object.values(groups)) expect(new Set(list.map((g) => g.key)).size).toBe(list.length);
+  });
+
+  it("keeps bots apart whose names are only a version", () => {
+    const { groups } = buildStatistics([item(1, { algo: "v1" }), item(2, { algo: "v2" })]);
+    expect(groups.bot.map((g) => g.name)).toEqual(["v1", "v2"]);
   });
 
   it("orders by closing time for the drawdown, and leaves out groups with openings only", () => {

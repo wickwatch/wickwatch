@@ -29,7 +29,10 @@ const STATS: Statistics = {
     symbol: [],
     account: [{ ...group("Main", 40, [money("USD", 1)]), account: "1111111" }],
   },
-  incomplete: [{ number: "2222222", displayName: "Paused" }],
+  incomplete: [
+    { number: "2222222", displayName: "Paused", older: true },
+    { number: "1111111", displayName: "Main", older: false, until: "2026-12-01T12:00:00.000Z" },
+  ],
 };
 const ACCOUNTS = [
   { id: 1, number: "1111111", displayName: "Main" },
@@ -84,7 +87,10 @@ describe("StatisticsView", () => {
     expect(rows[1]!.findAll("td")[2]!.text()).toBe("1.50 USD1.50 EUR");
     expect(rows[0]!.findAll("td")[2]!.text()).toBe("1.50");
     expect(rows[2]!.findAll("td")[6]!.text()).toBe("−12.50 USD");
-    expect(wrapper.text()).toContain("still missing for: Paused · 2222222");
+    expect(wrapper.text()).toContain("still missing for: Paused · 2222222.");
+    expect(wrapper.text()).toMatch(/could not ask the broker about Main · 1111111 since .*2026/);
+    expect(wrapper.text()).toContain("fewer than 30");
+    expect(wrapper.find('[role="status"]').text()).toBe("95 trades");
   });
 
   it("sorts by a column, and the other way round on the second click", async () => {
@@ -108,6 +114,15 @@ describe("StatisticsView", () => {
     await click("Symbol");
     expect(wrapper.text()).toContain("No closed trades in this time range.");
     expect(searches).toEqual(["?days=90"]);
+  });
+
+  it("names the account of instances with the same name", async () => {
+    const twin = (account: string) => ({ ...group("alpha", 40, [money("USD", 1)]), key: account, account });
+    const groups = { ...STATS.groups, instance: [twin("1111111"), twin("2222222"), bots[0]!] };
+    answer = () => Promise.resolve(new Response(JSON.stringify({ ...STATS, groups })));
+    const { click, names } = await render();
+    await click("Instance");
+    expect(names()).toEqual(["alpha · 1111111", "alpha · 2222222", "Loser", "Total"]);
   });
 
   it("loads for the range and account chosen, and shows no old figures after an error", async () => {

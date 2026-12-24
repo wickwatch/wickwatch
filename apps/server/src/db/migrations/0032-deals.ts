@@ -29,7 +29,7 @@ export const deals: Migration = {
       .addColumn("account_id", "integer", (c) => c.primaryKey().references("accounts.id").onDelete("cascade"))
       .addColumn("covered_from", "text", (c) => c.notNull())
       .addColumn("covered_to", "text", (c) => c.notNull())
-      .addColumn("complete", "integer", (c) => c.notNull().defaultTo(0))
+      .addColumn("walked_at", "text")
       .execute();
   },
 

@@ -33,7 +33,7 @@ export const TradeGroup = Type.Object({
   key: Type.String(),
   /** Missing for the trades of no instance (manual ones, unclear ones), in the dimensions `bot` and `instance`. */
   name: Type.Optional(Type.String()),
-  /** The account number, for `instance` and `account`. */
+  /** The account number, for `instance` and `account`, and a `bot` that counts by its instance. */
   account: Type.Optional(Type.String()),
   /** Runtime ref of an instance that still exists, for a link to its page. */
   ref: Type.Optional(Type.String()),
@@ -52,7 +52,16 @@ export const Statistics = Type.Object({
     symbol: Type.Array(TradeGroup),
     account: Type.Array(TradeGroup),
   }),
-  /** The accounts asked for whose older trades of the range are not loaded yet (e.g. paused ones). */
-  incomplete: Type.Array(Type.Object({ number: Type.String(), displayName: Type.String() })),
+  /** The accounts asked for that miss trades of the range. */
+  incomplete: Type.Array(
+    Type.Object({
+      number: Type.String(),
+      displayName: Type.String(),
+      /** Older trades are not loaded yet, e.g. of a paused account. */
+      older: Type.Boolean(),
+      /** Set when the broker could not be asked for days: trades since then are missing. */
+      until: Type.Optional(IsoTime),
+    }),
+  ),
 });
 export type Statistics = Type.Static<typeof Statistics>;

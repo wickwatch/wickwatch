@@ -56,6 +56,7 @@ import {
   toConfig,
   type ConfigRow,
 } from "../services/instance-configs";
+import { noteAlgo } from "../services/instance-algos";
 import type { Images } from "../services/images";
 import { endPause, notePendingStop, startOnPurpose, setShouldRun } from "../services/instance-keeper";
 import type { SymbolCache } from "../services/symbols";
@@ -556,8 +557,10 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
           orderLabel: config.attribution.orderLabel,
         }),
       };
+      const since = new Date();
       let runtime = replaced ? await adapters.runtime.update(name, spec) : await adapters.runtime.create(spec);
       await db.updateTable("instances").set({ image: launched.image }).where("name", "=", name).execute();
+      await noteAlgo(db, { accountId: entry.id, instance: name, algo: config.algo.name, since });
       const started = options.start && runtime.status !== "running";
       if (started) {
         await adapters.runtime.start(name);

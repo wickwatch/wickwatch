@@ -2,6 +2,7 @@ import { buildLabels, type Deal, type RuntimeInstance, type Statistics } from "@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbAccountDirectory } from "../src/accounts";
 import { DealStore } from "../src/services/deal-store";
+import { noteAlgo } from "../src/services/instance-algos";
 import { loginAs, startApp, type TestApp } from "./helpers";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -98,53 +99,44 @@ describe("GET /statistics", () => {
     ]);
   });
 
-  it("counts a trade for the algo its instance had when the trade opened", async () => {
-    const { id } = await t.db
-      .insertInto("instances")
-      .values({
-        name: "bot-a",
-        account_id: accountId,
-        created_by: null,
-        created_at: daysAgo(50).toISOString(),
-        schedule_window: null,
-        paused_until: null,
-        pause_reasons: null,
-        image: null,
-        stop_pending: null,
-      })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    const config = (version: number, algo_name: string, days: number) => ({
-      instance_id: id,
-      version,
-      algo_id: null,
-      algo_name,
-      algo_version: "1",
-      symbol: "GER40",
-      period: "h1",
-      parameters: "{}",
-      attribution: "auto",
-      order_label: null,
-      comment: null,
-      created_by: null,
-      created_at: daysAgo(days).toISOString(),
-    });
-    await t.db
-      .insertInto("instance_configs")
-      .values([config(1, "First-v1.0", 50), config(2, "First-v1.1", 30), config(3, "Second", 10)])
-      .execute();
+  it("counts a trade for the algo its instance ran when it opened, also for a name used again", async () => {
+    const ran = (algo: string, days: number) =>
+      noteAlgo(t.db, { accountId, instance: "bot-a", algo, since: daysAgo(days) });
+    await ran("First-v1.0", 50);
+    await ran("First-v1.0", 40);
+    await ran("First-v1.1", 30);
+    await ran("Second", 10);
+    expect(await t.db.selectFrom("instance_algos").select("id").execute()).toHaveLength(3);
     await store.record(
       accountId,
       daysAgo(90),
       new Date(),
-      // Before the first configuration, in the first two, opened before and closed after the change, and after it.
+      // Before the first one, under the first two, opened before and closed after the change, and after it.
       [deal(60), deal(40), deal(20), deal(9, { openedAt: daysAgo(11).toISOString() }), deal(5)],
       new Date(),
     );
     const { body } = await get("?account=1111111");
     expect(body.groups.bot.map((g) => [g.name, g.stats.trades])).toEqual([
-      ["First", 4],
+      ["bot-a", 1],
+      ["First", 3],
       ["Second", 1],
     ]);
+  });
+
+  it("names accounts whose newest trades are missing, but not one paused since then", async () => {
+    const stale = daysAgo(10);
+    await store.record(accountId, daysAgo(200), stale, [deal(100)], new Date());
+    await store.markWalked(accountId);
+    const incomplete = async () => (await get("?account=1111111")).body.incomplete;
+    expect(await incomplete()).toEqual([
+      { number: "1111111", displayName: expect.any(String) as string, older: false, until: stale.toISOString() },
+    ]);
+    const stats = { balance: 1, equity: 1, time: stale.toISOString() };
+    await t.db
+      .updateTable("accounts")
+      .set({ paused_since: stale.toISOString(), paused_stats: JSON.stringify({ stats, deals: [] }) })
+      .where("id", "=", accountId)
+      .execute();
+    expect(await incomplete()).toEqual([]);
   });
 });

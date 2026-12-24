@@ -13,8 +13,9 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
         summary: "Key figures of the closed trades per bot, instance, symbol and account",
         description:
           "From the stored trades, without asking the broker. Without `days`, all trades. Money figures are per " +
-          "currency (`money`) and never added up across currencies; R and win rate cover all trades of a group. " +
-          "`incomplete` names accounts whose older trades of the range are not loaded yet.",
+          "currency (`money`) and never added up across currencies; win rate and R span the " +
+          "currencies of a group, R only its trades with a known initial stop loss (`rTrades`). " +
+          "`incomplete` names accounts that miss trades of the range: `older` ones not loaded yet, or all since `until`.",
         querystring: Type.Object({
           days: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
           account: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),

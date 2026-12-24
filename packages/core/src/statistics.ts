@@ -74,10 +74,14 @@ export function buildStatistics(items: StatisticsDeal[]): Pick<Statistics, "tota
   return {
     total: tradeGroupStats(sorted),
     groups: {
-      // A bot whose algo is not known (set up outside wickwatch, or deleted) counts by its instance.
+      // A bot whose algo is not known (set up outside wickwatch, say) counts by its instance.
       bot: groups(
-        (i) => (i.instance !== undefined && i.algo ? key("algo", algoFamilyKey(i.algo)) : instanceKey(i)),
-        ({ instance, algo }) => (instance === undefined ? {} : { name: algo ? algoBaseName(algo) : instance }),
+        // A name that is only a version has no family.
+        (i) => (i.instance !== undefined && i.algo ? key("algo", algoFamilyKey(i.algo) || i.algo) : instanceKey(i)),
+        ({ instance, algo, account }) => {
+          if (instance === undefined) return {};
+          return algo ? { name: algoBaseName(algo) } : { name: instance, account: account.number };
+        },
       ),
       instance: groups(instanceKey, ({ instance, account }) =>
         instance === undefined ? {} : { name: instance, account: account.number },

@@ -59,25 +59,25 @@ afterEach(async () => {
 const all = () => store.read(entry.id);
 
 describe("deal history", () => {
-  it("walks back until two empty pieces, each deal once, oldest first", async () => {
-    // A gap of one empty piece does not end the history; the deal on the cutoff belongs to the recent part.
-    known = [old(0), old(10), old(250), old(95)];
-    expect(ids(await history.load(entry))).toEqual(["d250", "d95", "d10"]);
-    // 0–90, 90–180, 180–270, 270–360 (from now), then two empty pieces.
-    expect(calls).toHaveBeenCalledTimes(6);
+  it("walks back over a long break, each deal once, oldest first", async () => {
+    // Two years without a deal end the history, less does not; the deal on the cutoff belongs to the recent part.
+    known = [old(0), old(10), old(800), old(95), old(1800)];
+    expect(ids(await history.load(entry, history.cutoff()))).toEqual(["d800", "d95", "d10"]);
+    // Ten pieces of 90 days with the last deal in the tenth, then nine empty ones.
+    expect(calls).toHaveBeenCalledTimes(19);
     expect(history.cutoff().getTime()).toBe(CUTOFF);
   });
 
-  it("starts loading on peek and never asks for the older deals again", async () => {
+  it("starts loading on peek and keeps the older deals, also over a restart", async () => {
     known = [old(10)];
     expect(await history.peek(entry)).toBeUndefined();
-    await history.load(entry);
+    await history.load(entry, history.cutoff());
     expect(ids(await history.peek(entry))).toEqual(["d10"]);
     calls.mockClear();
     now += 2 * DAY_MS;
     // Also after a restart: the deals are in the database.
     const restarted = createDealHistory(broker, store, log as never);
-    expect(ids(await restarted.load(entry))).toEqual(["d10"]);
+    expect(ids(await restarted.load(entry, restarted.cutoff()))).toEqual(["d10"]);
     expect(calls).not.toHaveBeenCalled();
   });
 
@@ -89,16 +89,20 @@ describe("deal history", () => {
       asked += 1;
       return asked === 3 ? Promise.reject(new Error("down")) : answer(...args);
     });
-    await expect(history.load(entry)).rejects.toThrow("down");
+    await expect(history.load(entry, history.cutoff())).rejects.toThrow("down");
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(await history.peek(entry)).toBeUndefined();
     await history.catchUp(entry);
     expect(asked).toBe(3);
 
+    // An open page asks every 30 seconds.
+    await expect(history.load(entry, history.cutoff())).rejects.toThrow("not asked again yet");
+    expect(asked).toBe(3);
+
     now += 6 * MINUTE_MS;
     await history.catchUp(entry);
     expect(asked).toBe(3);
-    await history.load(entry);
+    await history.load(entry, history.cutoff());
     expect(ids(await history.peek(entry))).toEqual(["d95", "d10"]);
     // The piece that failed first; those stored before it are not asked again.
     expect(calls.mock.calls[3]?.[3]).toBe(calls.mock.calls[2]?.[3]);
@@ -126,6 +130,52 @@ describe("deal history", () => {
     await history.catchUp(entry);
     expect(calls).toHaveBeenCalledTimes(1);
     expect(ids(await all())).toEqual([missed.id]);
+  });
+
+  it("finds the deals before a break also when the recent ones are stored already", async () => {
+    // The poller's first run covers the last 30 days; the account rested for months before.
+    await store.record(entry.id, new Date(NOW - 30 * DAY_MS), new Date(NOW), [], new Date(NOW));
+    known = [dealAt(NOW - 230 * DAY_MS), dealAt(NOW - 700 * DAY_MS)];
+    await history.catchUp(entry);
+    expect(await all()).toHaveLength(2);
+  });
+
+  it("reads the whole history again after a month, and keeps the stored one while that fails", async () => {
+    known = [];
+    await history.catchUp(entry);
+    // Missed by the first walk.
+    known = [old(10)];
+    now += 31 * DAY_MS;
+    calls.mockRejectedValue(new Error("down"));
+    await history.catchUp(entry);
+    expect(await history.peek(entry)).toEqual([]);
+
+    now += 61 * MINUTE_MS;
+    calls.mockImplementation((_c, _a, from, to) =>
+      Promise.resolve(known.filter((d) => d.time >= from && d.time <= to)),
+    );
+    await history.catchUp(entry);
+    expect(ids(await history.peek(entry))).toEqual(["d10"]);
+    calls.mockClear();
+    await history.catchUp(entry);
+    expect(calls).not.toHaveBeenCalled();
+  });
+
+  it("keeps to the cutoff it was asked for when the load runs over midnight", async () => {
+    const before = history.cutoff();
+    known = [old(10), dealAt(before.getTime() + 60 * MINUTE_MS)];
+    const answer = calls.getMockImplementation()!;
+    calls.mockImplementationOnce((...args) => {
+      now += DAY_MS;
+      return answer(...args);
+    });
+    expect(ids(await history.load(entry, before))).toEqual(["d10"]);
+  });
+
+  it("logs when the stored deals cannot be read", async () => {
+    vi.spyOn(store, "coverage").mockRejectedValue(new Error("disk"));
+    await expect(history.load(entry, history.cutoff())).rejects.toThrow("disk");
+    expect(log.warn).toHaveBeenCalledTimes(1);
   });
 
   it("is loaded by the poller", async () => {
@@ -174,6 +224,34 @@ describe("deal store", () => {
     expect((await all()).map((d) => d.volume)).toEqual([1, 2, 3]);
   });
 
+  it("keeps every fill when an answer misses some or lists them in another order", async () => {
+    const at = NOW - DAY_MS;
+    const [a, b, c] = [1, 2, 3].map((volume) => dealAt(at, { id: "o1", volume })) as [Deal, Deal, Deal];
+    const volumes = async () => (await all()).map((d) => d.volume).sort();
+    await record(NOW - 2 * DAY_MS, NOW, a, b);
+    await record(NOW - 2 * DAY_MS, NOW, b);
+    expect(await volumes()).toEqual([1, 2]);
+    await record(NOW - 2 * DAY_MS, NOW, c, b, a);
+    expect(await volumes()).toEqual([1, 2, 3]);
+    // Two that look the same are still two.
+    await record(NOW - 2 * DAY_MS, NOW, a, a, b, c);
+    expect(await volumes()).toEqual([1, 1, 2, 3]);
+  });
+
+  it("keeps the earlier opening and its stop, whichever answer came first", async () => {
+    const right = dealAt(NOW - DAY_MS, { openedAt: "2026-09-01T08:00:00.000Z", initialStopLoss: 90 });
+    const { initialStopLoss: _stop, ...rest } = right;
+    const wrong = { ...rest, openedAt: right.time };
+    for (const answers of [
+      [right, wrong],
+      [wrong, right],
+    ]) {
+      await t.db.deleteFrom("deals").execute();
+      for (const deal of answers) await record(NOW - 2 * DAY_MS, NOW, deal);
+      expect(await all()).toEqual([right]);
+    }
+  });
+
   it("keeps deals an answer misses", async () => {
     await record(NOW - 2 * DAY_MS, NOW, dealAt(NOW - DAY_MS));
     await record(NOW - 2 * DAY_MS, NOW);
@@ -183,7 +261,7 @@ describe("deal store", () => {
   it("covers only time without a gap, and not the last minutes", async () => {
     await record(NOW - DAY_MS, NOW);
     const settled = new Date(NOW - 5 * MINUTE_MS);
-    expect(await store.coverage(entry.id)).toEqual({ from: new Date(NOW - DAY_MS), to: settled, complete: false });
+    expect(await store.coverage(entry.id)).toEqual({ from: new Date(NOW - DAY_MS), to: settled });
 
     now = NOW + 3 * DAY_MS;
     await record(NOW + 2 * DAY_MS, now, dealAt(NOW + 2 * DAY_MS));
