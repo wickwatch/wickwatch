@@ -1,83 +1,126 @@
 import { isAdapterError, type BrokerAdapter, type Deal } from "@wickwatch/core";
 import type { FastifyBaseLogger } from "fastify";
 import type { AccountEntry } from "../accounts";
+import type { DealStore } from "./deal-store";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The detail ranges go back this far; older deals come from here. */
 export const RECENT_DAYS = 90;
 /** Asked in pieces the size of the longest range, which every broker adapter answers. */
-const CHUNK_DAYS = 90;
+const CHUNK_MS = 90 * DAY_MS;
 /** That many empty pieces in a row count as the start of the account's history. */
 const EMPTY_CHUNKS = 2;
 const MAX_YEARS = 10;
+/** After a failure: when a page asks again, and when wickwatch does by itself. */
 const RETRY_MS = 5 * 60 * 1000;
+const CATCH_UP_RETRY_MS = 60 * 60 * 1000;
+/** The regular queries keep the stored deals up to date; only after a longer downtime they leave a gap. */
+const GAP_MS = DAY_MS;
 
 export interface DealHistory {
   /** Start of the recent part: the current UTC day minus RECENT_DAYS. Older deals come from here. */
   cutoff(): Date;
-  /** The account's deals before the cutoff if loaded; starts loading them otherwise. */
-  peek(entry: AccountEntry): Deal[] | undefined;
+  /** The account's deals before the cutoff if stored; starts loading them otherwise. */
+  peek(entry: AccountEntry): Promise<Deal[] | undefined>;
   /** The account's deals before the cutoff; waits for them. */
   load(entry: AccountEntry): Promise<Deal[]>;
+  /** Loads what the stored deals miss, if anything. Never fails: errors are logged, a later call tries again. */
+  catchUp(entry: AccountEntry): Promise<void>;
 }
 
 /**
- * Closed deals do not change, so the older history of an account is read once per UTC day, walking
- * back until a long stretch without deals (brokers do not say when an account started trading).
+ * Loads the deals the store does not have: once per account the older history, walking back until a long stretch
+ * without deals (brokers do not say when an account started trading), and what was missed while wickwatch was down.
+ * Each piece is stored at once, so a load that fails goes on from there.
  */
-export function createDealHistory(broker: BrokerAdapter, log: FastifyBaseLogger, now = () => Date.now()): DealHistory {
-  const cache = new Map<string, { cutoff: number; deals: Promise<Deal[]>; ready?: Deal[] }>();
-  const failed = new Map<string, number>();
+export function createDealHistory(broker: BrokerAdapter, store: DealStore, log: FastifyBaseLogger): DealHistory {
+  const running = new Map<number, Promise<void>>();
+  const failed = new Map<number, number>();
+  const now = () => store.now().getTime();
   const cutoff = () => Math.floor(now() / DAY_MS) * DAY_MS - RECENT_DAYS * DAY_MS;
 
-  async function read(entry: AccountEntry, end: number): Promise<Deal[]> {
+  async function fill(entry: AccountEntry): Promise<void> {
     const c = await entry.credentials();
-    const deals: Deal[] = [];
+    const ask = async (from: number, to: number) => {
+      const asked = store.now();
+      const range = [new Date(from), new Date(to)] as const;
+      const deals = await broker.deals(c, entry.number, range[0].toISOString(), range[1].toISOString());
+      await store.record(entry.id, ...range, deals, asked);
+      // The broker includes both ends; a deal on the end belongs to the piece after it.
+      return deals.filter((d) => Date.parse(d.time) < to).length;
+    };
+    const end = now();
+    const covered = await store.coverage(entry.id);
+    if (covered && end - covered.to.getTime() > GAP_MS) {
+      for (let from = covered.to.getTime(); from < end; from += CHUNK_MS)
+        await ask(from, Math.min(from + CHUNK_MS, end));
+    }
+    if (covered?.complete) return;
     const limit = end - MAX_YEARS * 365 * DAY_MS;
     let empty = 0;
-    for (let to = end; to > limit && empty < EMPTY_CHUNKS; to -= CHUNK_DAYS * DAY_MS) {
-      const from = to - CHUNK_DAYS * DAY_MS;
-      // The broker includes both ends; each deal belongs to one piece.
-      const chunk = (
-        await broker.deals(c, entry.number, new Date(from).toISOString(), new Date(to).toISOString())
-      ).filter((d) => Date.parse(d.time) < to);
-      empty = chunk.length ? 0 : empty + 1;
-      deals.push(...chunk);
+    for (let to = covered?.from.getTime() ?? end; to > limit && empty < EMPTY_CHUNKS; to -= CHUNK_MS) {
+      empty = (await ask(to - CHUNK_MS, to)) ? 0 : empty + 1;
     }
-    return deals.sort((a, b) => a.time.localeCompare(b.time));
+    await store.markComplete(entry.id);
   }
 
-  function get(entry: AccountEntry) {
-    const end = cutoff();
-    const hit = cache.get(entry.number);
-    if (hit?.cutoff === end) return hit;
-    const state: { cutoff: number; deals: Promise<Deal[]>; ready?: Deal[] } = {
-      cutoff: end,
-      deals: read(entry, end),
-    };
-    state.deals.then(
-      (deals) => {
-        state.ready = deals;
-        failed.delete(entry.number);
-      },
-      (error: unknown) => {
-        if (!isAdapterError(error, "paused"))
-          log.warn({ err: error, account: entry.number }, "Deal history unavailable");
-        if (cache.get(entry.number) === state) cache.delete(entry.number);
-        failed.set(entry.number, now());
-      },
-    );
-    cache.set(entry.number, state);
-    return state;
+  /** One load per account at a time. */
+  function start(entry: AccountEntry): Promise<void> {
+    const current = running.get(entry.id);
+    if (current) return current;
+    const run = fill(entry)
+      .then(
+        () => {
+          failed.delete(entry.id);
+        },
+        (error: unknown) => {
+          // Held back on purpose by a pause: nothing to report, and nothing to wait for once it ends.
+          if (!isAdapterError(error, "paused")) {
+            log.warn({ err: error, account: entry.number }, "Deal history unavailable");
+            failed.set(entry.id, now());
+          }
+          throw error;
+        },
+      )
+      .finally(() => {
+        running.delete(entry.id);
+      });
+    running.set(entry.id, run);
+    return run;
   }
+
+  const waits = (entry: AccountEntry, ms: number) => {
+    const at = failed.get(entry.id);
+    return at !== undefined && now() - at < ms;
+  };
+  /** Whether everything before the cutoff is stored. */
+  const stored = async (entry: AccountEntry) => {
+    const covered = await store.coverage(entry.id);
+    return covered !== undefined && covered.complete && covered.to.getTime() >= cutoff();
+  };
+  const read = (entry: AccountEntry) => store.before(entry.id, new Date(cutoff()));
 
   return {
     cutoff: () => new Date(cutoff()),
-    peek(entry) {
-      const at = failed.get(entry.number);
-      if (at !== undefined && now() - at < RETRY_MS && !cache.has(entry.number)) return undefined;
-      return get(entry).ready;
+    async peek(entry) {
+      if (await stored(entry)) return read(entry);
+      // Its error is logged; the caller does without the older deals.
+      if (!waits(entry, RETRY_MS)) start(entry).catch(() => undefined);
+      return undefined;
     },
-    load: (entry) => get(entry).deals,
+    async load(entry) {
+      if (!(await stored(entry))) await start(entry);
+      return read(entry);
+    },
+    async catchUp(entry) {
+      try {
+        const covered = await store.coverage(entry.id);
+        if (covered?.complete && now() - covered.to.getTime() <= GAP_MS) return;
+      } catch (error) {
+        log.warn({ err: error, account: entry.number }, "Reading the stored deals failed");
+        return;
+      }
+      if (!waits(entry, CATCH_UP_RETRY_MS)) await start(entry).catch(() => undefined);
+    },
   };
 }

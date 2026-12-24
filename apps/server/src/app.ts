@@ -29,7 +29,8 @@ import { parameterTemplateRoutes } from "./routes/parameter-templates";
 import { scheduleRoutes } from "./routes/schedules";
 import { systemRoutes } from "./routes/system";
 import { createCipher } from "./security/cipher";
-import { createDealHistory } from "./services/deal-history";
+import { createDealHistory, type DealHistory } from "./services/deal-history";
+import { DealStore, withDealStore } from "./services/deal-store";
 import { LogArchive, logReader, withLogArchive } from "./services/log-archive";
 import { LogTracker } from "./services/log-tracker";
 import { MarketHoursCache } from "./services/market-hours";
@@ -48,6 +49,8 @@ declare module "fastify" {
   interface FastifyInstance {
     /** Shared by the routes, the notifier and the daily summary, so concurrent loads query runtime and broker once. */
     overview: OverviewLoader;
+    /** The deals older than the detail ranges, and what the stored deals miss; the poller loads both. */
+    dealHistory: DealHistory;
     /** The adapters as the app uses them (archiving logs, dropping the overview's shared load); for the services. */
     adapters: Adapters;
     /** Trading hours of the instances' symbols, asked in the background. */
@@ -118,10 +121,13 @@ export async function buildApp({
   });
   // Innermost, so every use of the broker (poller, loss guard, overview, routes) is held back alike.
   const pausedBroker = withPause(given.broker, pause);
+  // Below the answers kept for idle accounts: a kept one says nothing about the time since.
+  const dealStore = new DealStore({ db, accounts, log: app.log });
+  const storingBroker = withDealStore(pausedBroker, dealStore);
   const idle =
     config.idleAccountPollSeconds > 0
       ? new IdleAccounts({
-          broker: pausedBroker,
+          broker: storingBroker,
           runtime: given.runtime,
           labelPrefix,
           refreshMs: config.idleAccountPollSeconds * 1000,
@@ -131,7 +137,7 @@ export async function buildApp({
     withChangeNotice(
       {
         ...given,
-        broker: idle?.broker ?? pausedBroker,
+        broker: idle?.broker ?? storingBroker,
         runtime: withLogArchive(given.runtime, logArchive, app.log),
       },
       (change) => {
@@ -149,7 +155,7 @@ export async function buildApp({
   const symbols = createSymbolCache(adapters.broker);
   const chartSource = chartBroker(adapters.broker);
   const charts = chartSource && { broker: chartSource, candles: createCandleCache(chartSource) };
-  const history = createDealHistory(adapters.broker, app.log);
+  const history = createDealHistory(pausedBroker, dealStore, app.log);
   const readLog = logReader(adapters.runtime, logArchive);
   const logTracker = new LogTracker(adapters.runtime, app.log);
   const marketHours = new MarketHoursCache({ adapters, log: app.log, db });
@@ -177,7 +183,7 @@ export async function buildApp({
   });
   const accountPause = new AccountPause({
     db,
-    broker: pausedBroker,
+    broker: storingBroker,
     runtime: given.runtime,
     labelPrefix,
     // Read again with the runtime: what the pause holds changes now, not at the next check.
@@ -188,6 +194,7 @@ export async function buildApp({
     },
   });
   app.decorate("overview", overview);
+  app.decorate("dealHistory", history);
   app.decorate("pause", pause);
   app.decorate("adapters", adapters);
   app.decorate("marketHours", marketHours);

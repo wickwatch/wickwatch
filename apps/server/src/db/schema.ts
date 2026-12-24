@@ -1,4 +1,4 @@
-import type { LogRuleEvent, SilenceSettings } from "@wickwatch/core";
+import type { LogRuleEvent, Side, SilenceSettings } from "@wickwatch/core";
 import type { Generated } from "kysely";
 
 // Table types for Kysely. Timestamps are ISO 8601 strings in UTC.
@@ -324,6 +324,39 @@ export interface PositionHistoryTable {
   at: string;
 }
 
+/** A closed deal as the broker named it (services/deal-store.ts); kept forever, also when the broker forgets it. */
+export interface DealsTable {
+  account_id: number;
+  /** The broker's id; several fills of one order may share it. */
+  deal_id: string;
+  time: string;
+  /** Counts the deals of the same id and time, from 0. */
+  fill: number;
+  position_id: string;
+  symbol: string;
+  side: Side;
+  /** In lots. */
+  volume: number;
+  price: number;
+  /** Before commission and swap, in the account currency. */
+  pnl: number;
+  commission: number | null;
+  swap: number | null;
+  label: string | null;
+  entry_price: number | null;
+  initial_stop_loss: number | null;
+  opened_at: string | null;
+}
+
+/** The time for which all deals of an account are stored, without a gap. */
+export interface DealCoverageTable {
+  account_id: number;
+  covered_from: string;
+  covered_to: string;
+  /** 1 when the broker has no older deals. */
+  complete: Generated<number>;
+}
+
 export interface Database {
   users: UsersTable;
   credentials: CredentialsTable;
@@ -345,6 +378,8 @@ export interface Database {
   daily_summaries: DailySummariesTable;
   guard_trips: GuardTripsTable;
   position_history: PositionHistoryTable;
+  deals: DealsTable;
+  deal_coverage: DealCoverageTable;
   schedules: SchedulesTable;
   instance_schedules: InstanceSchedulesTable;
   news_events: NewsEventsTable;

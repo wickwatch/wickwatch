@@ -12,6 +12,7 @@ import { findAccountById, type AccountDirectory, type AccountEntry } from "../ac
 import type { Adapters } from "../adapters";
 import { readProfile, readProfiles } from "../challenges/store";
 import type { Db } from "../db";
+import type { DealHistory } from "./deal-history";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Without a challenge profile, trading days are recorded for this long. */
@@ -31,6 +32,8 @@ export interface PollerOptions {
   adapters: Adapters;
   accounts: AccountDirectory;
   log: FastifyBaseLogger;
+  /** Asked after each run for what the stored deals still miss; runs on its own, as the first load can take minutes. */
+  history?: Pick<DealHistory, "catchUp">;
   statsIntervalMs?: number;
   dealsIntervalMs?: number;
   now?: () => Date;
@@ -148,6 +151,7 @@ export class AccountPoller {
   async pollDeals(): Promise<void> {
     const [entries, profiles] = await Promise.all([this.options.accounts.list(), readProfiles(this.options.db)]);
     await Promise.all(entries.map((entry) => this.syncDeals(entry, profiles.get(entry.id))));
+    for (const entry of entries) void this.options.history?.catchUp(entry);
   }
 
   /** Marks the trading days of one account right away and in full, e.g. after its challenge profile was saved. */
