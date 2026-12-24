@@ -1,9 +1,9 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { LogLine, LogRule, RuntimeAdapter, RuntimeInstance } from "@wickwatch/core";
+import type { LogLine, LogRule, Overview, RuntimeAdapter, RuntimeInstance } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LogRules, logRuleEvents } from "../src/services/log-rules";
+import { knownOpenPositions, LogRules, logRuleEvents } from "../src/services/log-rules";
 import { loginAs, startApp, type TestApp } from "./helpers";
 
 let t: TestApp;
@@ -90,6 +90,7 @@ function harness(
   });
   return {
     runtime,
+    instance,
     /** Log lines this many seconds after START. */
     write: (...entries: [number, string][]) => lines.push(...entries.map(([seconds, text]) => line(seconds, text))),
     /** A check this many seconds after START. */
@@ -291,6 +292,63 @@ describe("silent instances", () => {
     h.write([HOUR + 120, "fatal"]);
     await h.checkAt(HOUR + 130);
     expect(h.runtime.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the emergency stop or the user stopped it", { stopped_by_user: 1 }],
+    ["a schedule pauses it", { paused_until: "2026-11-04T08:00:00.000Z" }],
+    ["everything is paused", { held_by_pause: 1 }],
+    ["the setting was changed", { on_silence: "alert" as const }],
+  ])("are not restarted when meanwhile %s", async (_case, values) => {
+    await setSilence("restart");
+    // While the open positions are asked for, the instance is held; its container may still be running.
+    const h = harness(async () => {
+      await t.db.updateTable("instances").set(values).where("name", "=", "bot-a").execute();
+      return 0;
+    }, silent);
+    await h.checkAt(0);
+    expect(h.runtime.restart).not.toHaveBeenCalled();
+    expect((await h.events()).size).toBe(0);
+  });
+
+  it("are not started again when they stopped meanwhile, and stopped when that came during the restart", async () => {
+    await setSilence("restart");
+    const h = harness(async () => 0, silent);
+    h.instance.status = "stopped";
+    await h.checkAt(0);
+    expect(h.runtime.restart).not.toHaveBeenCalled();
+
+    h.instance.status = "running";
+    h.runtime.restart.mockImplementationOnce(async () => {
+      await t.db.updateTable("instances").set({ stopped_by_user: 1 }).where("name", "=", "bot-a").execute();
+    });
+    await h.checkAt(60);
+    expect(h.runtime.restart).toHaveBeenCalledTimes(1);
+    expect(h.runtime.stop).toHaveBeenCalledWith("bot-a");
+  });
+
+  it("do not keep a log rule from asking for the open positions", async () => {
+    await setSilence("restart");
+    await saveRules(rule({ pattern: "fatal", action: "stop", withOpenPosition: false }));
+    let open = 1;
+    const h = harness(async () => open, silent);
+    await h.checkAt(0);
+    open = 0;
+    h.write([5, "fatal"]);
+    await h.checkAt(15);
+    expect(h.runtime.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("have unknown positions while an older answer of the broker stands in", () => {
+    const overview = (account: object) =>
+      ({
+        instances: [{ name: "bot-a", account: "1", openPositions: 0 }],
+        accounts: [{ number: "1", ...account }],
+      }) as unknown as Overview;
+    expect(knownOpenPositions(overview({}), "bot-a")).toBe(0);
+    expect(knownOpenPositions(overview({ asOf: at(0) }), "bot-a")).toBeUndefined();
+    expect(knownOpenPositions(overview({ error: "timeout" }), "bot-a")).toBeUndefined();
+    expect(knownOpenPositions(overview({}), "nope")).toBeUndefined();
   });
 
   it("have a setting that only admins change, with an alert by default", async () => {

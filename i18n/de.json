@@ -420,8 +420,8 @@
     "instance_log_rule_open_position": "{subject}: Im Log stand „{pattern}“; wegen einer offenen Position hat die Log-Regel nichts getan",
     "instance_silence_restarted": "{subject} wurde neu gestartet, weil kein Lebenszeichen kam ({count}-mal heute, zuletzt um {last})",
     "instance_silence_failed": "{subject} gab kein Lebenszeichen und konnte nicht neu gestartet werden",
-    "instance_silence_limit": "{subject} gibt wieder kein Lebenszeichen, wurde heute aber schon {count}-mal neu gestartet; bitte selbst nachsehen",
-    "instance_silence_open_position": "{subject} gibt kein Lebenszeichen; wegen einer offenen Position wurde nicht neu gestartet",
+    "instance_silence_limit": "{subject} gab um {last} wieder kein Lebenszeichen, wurde heute aber schon {count}-mal neu gestartet; bitte selbst nachsehen",
+    "instance_silence_open_position": "{subject} gab um {last} kein Lebenszeichen; wegen einer offenen Position wurde nicht neu gestartet",
     "account_error": "Konto {subject} nicht erreichbar: {reason}",
     "challenge_breached": "Konto {subject}: Challenge-Regel verletzt – {rule}",
     "challenge_limit": "Konto {subject}: {used} % des Limits {rule} verbraucht",
@@ -989,7 +989,7 @@
       "restart": "Alarm und Neustart"
     },
     "withOpenPosition": "Auch bei offener Position neu starten",
-    "restartHint": "Höchstens zweimal am Tag, mindestens eine Stunde auseinander; danach nur noch der Alarm. Manche Bots schließen beim Stoppen ihre Position. Bei zwei gegenläufigen Pending Orders wird während des Neustarts keine gelöscht, wenn die andere ausgeführt wird.",
+    "restartHint": "Höchstens zweimal am Tag, mindestens eine Stunde auseinander; danach nur noch der Alarm. Hängt ein Bot nach dem Neustart wieder, bevor er ein Lebenszeichen schreibt, wird er nicht überwacht. Manche Bots schließen beim Stoppen ihre Position. Bei zwei gegenläufigen Pending Orders wird während des Neustarts keine gelöscht, wenn die andere ausgeführt wird.",
     "saved": "Einstellungen zum Lebenszeichen von {name} gespeichert."
   },
   "risk": {
@@ -1083,6 +1083,10 @@
       "instance_schedule": "Zeitplan gewählt",
       "instance_schedule_pause": "Vom Zeitplan pausiert",
       "instance_schedule_resume": "Nach der Pause wieder gestartet",
+      "instance_log_rule": "Log-Regel ausgelöst",
+      "instance_log_rules": "Log-Regeln für eine Instanz umgeschaltet",
+      "instance_silence": "Einstellung zum Lebenszeichen geändert",
+      "instance_silence_restart": "Ohne Lebenszeichen neu gestartet",
       "platform_image": "Plattform-Version gewählt",
       "instance_apply_settings": "Laufzeit-Einstellungen auf alle Instanzen angewendet",
       "instance_update_images": "Alle Instanzen auf die Plattform-Version aktualisiert",

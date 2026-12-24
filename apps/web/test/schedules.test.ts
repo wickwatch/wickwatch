@@ -285,6 +285,11 @@ describe("sign of life settings of an instance", () => {
     expect(form.find("input[type=checkbox]").exists()).toBe(false);
     expect(form.find("button").attributes("disabled")).toBeDefined();
     await form.find("select").setValue("restart");
+    // Another setting was saved and the instance loaded again: the unsaved choice stays.
+    await wrapper.setProps({
+      managed: { ...managed, logRules: false, scheduleIds: [], silence: { ...managed.silence } },
+    });
+    expect(form.find<HTMLSelectElement>("select").element.value).toBe("restart");
     await form.find("input[type=checkbox]").setValue(true);
     await form.trigger("submit");
     await flushPromises();

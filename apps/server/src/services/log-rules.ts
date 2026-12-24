@@ -1,4 +1,11 @@
-import { tradingDayStart, type LogLine, type LogRule, type LogRuleEvent, type RuntimeAdapter } from "@wickwatch/core";
+import {
+  tradingDayStart,
+  type Overview,
+  type LogLine,
+  type LogRule,
+  type LogRuleEvent,
+  type RuntimeAdapter,
+} from "@wickwatch/core";
 import { logRuleMatchers } from "@wickwatch/core/rules";
 import type { FastifyBaseLogger } from "fastify";
 import type { Db } from "../db";
@@ -68,7 +75,7 @@ export class LogRules {
   private readonly follower: LogFollower;
   /** Per instance, when each rule whose line was seen acts unless its recovery line comes first, by ruleKey. */
   private readonly waiting = new Map<string, Map<string, number>>();
-  /** Per instance, when its open positions were last asked for. */
+  /** Per instance, when its open positions were last asked for, by log rules and for silence on their own. */
   private readonly positionsAsked = new Map<string, number>();
   private silenceChecked: number | undefined;
   private readonly now: () => Date;
@@ -215,16 +222,22 @@ export class LogRules {
         .insertInto("log_rule_actions")
         .values({ instance_id: target.id, rule: key, pattern: rule.pattern, variant, at: now.toISOString() })
         .execute();
-    if (seen(TRIED, cooldown) || others.some((r) => TRIED.includes(r.variant) && r.at >= cooldown)) return false;
+    if (seen(TRIED, cooldown)) return false;
+    if (others.some((r) => TRIED.includes(r.variant) && r.at >= cooldown)) {
+      // The rule's line is not looked at again; a silent instance is asked about again every minute.
+      if (!silence) log.warn({ instance: target.name, pattern: rule.pattern }, "Log rule held back after a restart");
+      return false;
+    }
     // Said once a day, and once per cooldown for an open position: the alert stays up meanwhile.
     if (seen(ACTED, day) >= rule.maxPerDay) {
       if (!seen(["limit"], day)) await record("limit");
       return false;
     }
     if (!rule.withOpenPosition) {
-      const asked = this.positionsAsked.get(target.name);
+      const askedKey = `${silence ? SILENCE_RULE : "rules"}\u0000${target.name}`;
+      const asked = this.positionsAsked.get(askedKey);
       if (asked !== undefined && now.getTime() - asked < POSITION_RECHECK_MS) return false;
-      this.positionsAsked.set(target.name, now.getTime());
+      this.positionsAsked.set(askedKey, now.getTime());
       const open = await this.options.openPositions(target.name);
       if (open === undefined) return false;
       if (open > 0) {
@@ -232,6 +245,8 @@ export class LogRules {
         return false;
       }
     }
+    // The checks above took time: a restart would start a bot again that was stopped meanwhile.
+    if (rule.action === "restart" && !(await this.mayRestart(target, silence))) return false;
     const details = silence ? { action: rule.action } : { pattern: rule.pattern, action: rule.action };
     const variant = await auditOutcome(
       db,
@@ -245,6 +260,8 @@ export class LogRules {
           return "stopped" as const;
         }
         await runtime.restart(target.name);
+        // Stopped while it restarted: the restart may have come last.
+        if (await this.isHeld(target)) await runtime.stop(target.name);
         return "restarted" as const;
       },
       () => details,
@@ -259,6 +276,30 @@ export class LogRules {
     await record(variant);
     return true;
   }
+
+  /** Whether the instance still runs and is meant to, and for a silent one, its settings still ask for a restart. */
+  private async mayRestart(target: Pick<Target, "id" | "name">, silence: boolean): Promise<boolean> {
+    const instance = (await this.options.runtime.list()).find((i) => i.ref === target.name);
+    return instance?.status === "running" && !(await this.isHeld(target, silence));
+  }
+
+  /** Stopped by the user, the emergency stop, the loss guard or a pause, or gone; the flags are set before the stop. */
+  private async isHeld(target: Pick<Target, "id">, silence = false): Promise<boolean> {
+    const row = await this.options.db
+      .selectFrom("instances")
+      .select(["stopped_by_user", "paused_until", "held_by_pause", "on_silence"])
+      .where("id", "=", target.id)
+      .executeTakeFirst();
+    if (!row || (silence && row.on_silence !== "restart")) return true;
+    return row.stopped_by_user === 1 || row.held_by_pause === 1 || row.paused_until !== null;
+  }
+}
+
+/** Open positions of an instance; undefined when unknown: the broker cannot be asked, or an older answer stands in. */
+export function knownOpenPositions({ instances, accounts }: Overview, name: string): number | undefined {
+  const instance = instances.find((i) => i.name === name);
+  const account = accounts.find((a) => a.number === instance?.account);
+  return instance && account && !account.error && !account.asOf ? instance.openPositions : undefined;
 }
 
 /**

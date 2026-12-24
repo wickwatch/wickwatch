@@ -420,8 +420,8 @@
     "instance_log_rule_open_position": "{subject}: its log showed “{pattern}”; a log rule left it alone because of an open position",
     "instance_silence_restarted": "{subject} was restarted because it gave no sign of life ({count} today, last at {last})",
     "instance_silence_failed": "{subject} gave no sign of life and could not be restarted",
-    "instance_silence_limit": "{subject} again gives no sign of life, but was already restarted {count} times today; check it yourself",
-    "instance_silence_open_position": "{subject} gives no sign of life; it was not restarted because of an open position",
+    "instance_silence_limit": "{subject} again gave no sign of life at {last}, but was already restarted {count} times today; check it yourself",
+    "instance_silence_open_position": "{subject} gave no sign of life at {last}; it was not restarted because of an open position",
     "account_error": "Account {subject} not reachable: {reason}",
     "challenge_breached": "Account {subject}: challenge rule breached – {rule}",
     "challenge_limit": "Account {subject}: {used} % of the {rule} limit used",
@@ -989,7 +989,7 @@
       "restart": "Alert and restart"
     },
     "withOpenPosition": "Restart also with an open position",
-    "restartHint": "At most twice a day, at least an hour apart; after that only the alert. Some bots close their position when they stop. With two opposite pending orders, neither is cancelled while the bot restarts if the other one fills.",
+    "restartHint": "At most twice a day, at least an hour apart; after that only the alert. A bot that hangs again before its first sign of life after the restart is not watched. Some bots close their position when they stop. With two opposite pending orders, neither is cancelled while the bot restarts if the other one fills.",
     "saved": "Sign of life settings of {name} saved."
   },
   "risk": {
@@ -1083,6 +1083,10 @@
       "instance_schedule": "Schedule chosen",
       "instance_schedule_pause": "Paused by its schedule",
       "instance_schedule_resume": "Started again after its pause",
+      "instance_log_rule": "Log rule acted",
+      "instance_log_rules": "Log rules switched for an instance",
+      "instance_silence": "Sign of life setting changed",
+      "instance_silence_restart": "Restarted without a sign of life",
       "platform_image": "Platform version chosen",
       "instance_apply_settings": "Runtime settings applied to all instances",
       "instance_update_images": "All instances updated to the platform version",

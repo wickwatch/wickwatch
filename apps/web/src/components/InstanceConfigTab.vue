@@ -53,7 +53,8 @@ const saved = computed(() => (typeof route.query["saved"] === "string" ? route.q
 const schedules = ref<Schedule[]>([]);
 const chosen = ref<number[]>([]);
 const own = () => props.managed?.scheduleIds ?? [];
-watch(own, (ids) => (chosen.value = [...ids]), { immediate: true });
+// By value: every reload brings new objects, and saving one setting must not discard an unsaved change to another.
+watch([() => props.managed?.name, () => own().join()], () => (chosen.value = [...own()]), { immediate: true });
 const sameSchedules = computed(
   () => chosen.value.length === own().length && chosen.value.every((id) => own().includes(id)),
 );
@@ -68,8 +69,9 @@ const scheduleNames = computed(
 /** The edited settings for a silent instance; `managed.silence` are the saved ones. */
 const silence = ref<SilenceSettings>({ reaction: "alert", withOpenPosition: false });
 watch(
-  () => props.managed?.silence,
-  (saved) => {
+  [() => props.managed?.name, () => props.managed?.silence.reaction, () => props.managed?.silence.withOpenPosition],
+  () => {
+    const saved = props.managed?.silence;
     if (saved) silence.value = { ...saved };
   },
   { immediate: true },
@@ -383,8 +385,10 @@ function changes(index: number): string[] {
               <input v-model="chosen" type="checkbox" :value="s.id" /> {{ s.name }}
             </label>
             <button
+              id="schedules-save"
               type="button"
               class="btn btn--small"
+              aria-labelledby="schedules-save schedules-title"
               :disabled="busy || sameSchedules"
               :aria-busy="deploying === 'schedule'"
               @click="saveSchedules"
@@ -439,7 +443,9 @@ function changes(index: number): string[] {
           </template>
           <button
             v-if="isAdmin"
+            id="silence-save"
             type="submit"
+            aria-labelledby="silence-save silence-title"
             class="btn btn--small"
             :disabled="busy || sameSilence"
             :aria-busy="deploying === 'silence'"

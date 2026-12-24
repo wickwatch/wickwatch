@@ -168,6 +168,27 @@ describe("AlertNotifier", () => {
     expect(await resolvedWith("2026-09-28T16:39:00.000Z")).toBe("Resolved: alpha gives signs of life again");
   });
 
+  it("posts every restart of a silent bot, also while the alert about the last one stands", async () => {
+    const restarted = (last: string, count: number): Alert => ({
+      level: "warning",
+      code: "instance_silence_restarted",
+      subject: "alpha",
+      params: { last, count },
+    });
+    const n = notifier();
+    alerts = [restarted("2026-09-28T15:39:00.000Z", 1)];
+    await n.check();
+    await n.check();
+    expect(posted()).toHaveLength(1);
+    alerts = [restarted("2026-09-28T16:40:00.000Z", 2)];
+    await n.check();
+    await n.check();
+    expect(posted().map((e) => [e.event, e.params.count])).toEqual([
+      ["alert_raised", 1],
+      ["alert_raised", 2],
+    ]);
+  });
+
   it("posts a lost connection only once it outlasted the grace time", async () => {
     // Lost 5 min 10 s before NOW.
     const n = notifier({ disconnectGraceMs: 10 * 60_000 });
