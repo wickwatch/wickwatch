@@ -139,7 +139,7 @@ A bot can keep running and stop working, e.g. when no prices reach it any more a
 
 A restart begins a new log: a bot that hangs again before its first sign of life is not watched any more, so there is no second restart and no lasting alert. The alert about the restart, up for an hour, is the hint to look. So a bot should log its first line right at the start.
 
-Restarts by log rules and by a missing sign of life count towards each other's waiting time, so a bot is not restarted twice in a row. A public holiday looks like silence: give the instance a schedule that pauses it.
+Restarts by log rules and by a missing sign of life count towards each other's waiting time, so a bot is not restarted twice in a row. A log rule that stops the bot goes first: while it waits for the open positions, nothing restarts the bot. A public holiday looks like silence: give the instance a schedule that pauses it.
 
 ## 9. After a restart
 

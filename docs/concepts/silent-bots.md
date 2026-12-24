@@ -71,7 +71,7 @@ Pending orders: a bot that cancels the opposite order itself (OCO) cannot do so 
 ## Where it goes
 
 - Step 1: `packages/core/src/alive-log.ts` (line, silence rule, alert), `LogTracker` (last sign of life per instance).
-- Step 2: `LogRules` restarts silent instances too, with the same cooldown, daily limit, open position check and audit. One service does both, one after the other, and each counts the other's restarts towards its cooldown, so a bot is not restarted twice in a row. A log rule that stops an instance is not held back.
+- Step 2: `LogRules` restarts silent instances too, with the same cooldown, daily limit, open position check and audit. One service does both, one after the other, and each counts the other's restarts towards its cooldown, so a bot is not restarted twice in a row. A log rule that stops an instance is not held back, and nothing restarts the instance while such a rule waits for the open positions.
 - Database: one migration, `on_silence` and `on_silence_with_position` on `instances`.
 - Web: the setting.
 

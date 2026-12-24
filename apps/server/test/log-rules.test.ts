@@ -273,6 +273,23 @@ describe("log rules that leave open positions alone", () => {
     expect(h.runtime.stop).toHaveBeenCalledTimes(2);
   });
 
+  it("ask again for each check, as the bot may have opened a position since", async () => {
+    await saveRules(
+      rule({ pattern: "hang", action: "restart", withOpenPosition: false }),
+      rule({ pattern: "fatal", action: "stop", withOpenPosition: false }),
+    );
+    const positions = vi.fn(async (): Promise<number | undefined> => 0);
+    const h = harness(positions);
+    h.write([1, "hang"]);
+    await h.checkAt(2);
+    expect(h.runtime.restart).toHaveBeenCalledTimes(1);
+    positions.mockResolvedValue(1);
+    h.write([10, "fatal"]);
+    await h.checkAt(15);
+    expect(h.runtime.stop).not.toHaveBeenCalled();
+    expect((await h.events()).get("bot-a")?.variant).toBe("open_position");
+  });
+
   it("do not keep back another rule while they wait", async () => {
     await saveRules(
       rule({ pattern: "fatal", action: "restart", withOpenPosition: false }),

@@ -77,7 +77,8 @@ interface PositionQuery {
   /** When (ms). */
   asked: number;
   answer?: { open: number | undefined; at: number };
-  used: boolean;
+  /** The check that used the answer: another rule may use it in the same check, but not later. */
+  used?: number;
 }
 
 const positionsKey = (name: string, silence: boolean) => `${silence ? SILENCE_RULE : "rules"}\u0000${name}`;
@@ -105,6 +106,8 @@ export class LogRules {
   private readonly positions = new Map<string, PositionQuery>();
   /** By name, instances still to be stopped again after a restart, as stopping them failed. */
   private readonly toStop = new Map<string, Pick<Target, "id" | "name">>();
+  /** Counts the checks. */
+  private round = 0;
   private silenceChecked: number | undefined;
   private readonly now: () => Date;
   private readonly since: string;
@@ -127,6 +130,7 @@ export class LogRules {
   async check(): Promise<void> {
     if (this.running) return;
     this.running = true;
+    this.round++;
     try {
       for (const target of [...this.toStop.values()]) await this.stopIfHeld(target);
       await this.checkLogs();
@@ -344,6 +348,8 @@ export class LogRules {
     });
     log.warn({ instance: target.name, ...details, variant }, silence ? "Acted on a silent instance" : "Log rule acted");
     await record(variant);
+    // Said about the bot before it was restarted.
+    for (const forSilence of [true, false]) this.positions.delete(positionsKey(target.name, forSilence));
     return true;
   }
 
@@ -358,13 +364,15 @@ export class LogRules {
     const age = (time: number) => now - time;
     let query = this.positions.get(key);
     // An open or unknown answer already used holds back until POSITION_RECHECK_MS.
-    const holds = query?.used && query.answer?.open !== 0;
+    const holds = query?.used !== undefined && query.answer?.open !== 0;
+    // A position may have been opened since an earlier check.
+    const spent = query?.used !== undefined && !holds && query.used !== this.round;
     const stale =
       query &&
       !holds &&
       (query.answer ? age(query.answer.at) > POSITION_FRESH_MS : age(query.asked) > POSITION_LOST_MS);
-    if (!query || stale || (holds && age(query.asked) >= POSITION_RECHECK_MS)) {
-      const started: PositionQuery = { asked: now, used: false };
+    if (!query || spent || stale || (holds && age(query.asked) >= POSITION_RECHECK_MS)) {
+      const started: PositionQuery = { asked: now };
       const done = this.options
         .openPositions(name)
         .catch((error: unknown) => {
@@ -380,8 +388,8 @@ export class LogRules {
     }
     if (!query.answer) return "later";
     const { open } = query.answer;
-    if (query.used && open !== 0) return open === undefined ? "later" : "held";
-    query.used = true;
+    if (query.used !== undefined && open !== 0) return open === undefined ? "later" : "held";
+    query.used = this.round;
     if (open === undefined) this.options.log.warn({ instance: name }, "Open positions unknown, asked again later");
     return open ?? "later";
   }
