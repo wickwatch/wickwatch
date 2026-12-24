@@ -166,3 +166,7 @@ export function deviceName(userAgent: string | undefined): string | undefined {
   const parts = [BROWSERS, SYSTEMS].flatMap((list) => list.find(([pattern]) => pattern.test(userAgent))?.[1] ?? []);
   return parts.length ? parts.join(" · ") : undefined;
 }
+
+/** Whether the locale writes 1,5 rather than 1.5. */
+export const usesDecimalComma = (locale: string): boolean =>
+  new Intl.NumberFormat(locale).formatToParts(1.5).some((p) => p.type === "decimal" && p.value === ",");

@@ -6,6 +6,7 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ### Added
 - **Statistics** page: closed trades compared by bot (all versions together), instance, symbol or account, over 30, 90 or 365 days or all, for all accounts or one: trades, win rate, profit factor, average and total R, net result and max. drawdown. Amounts in different currencies are never added up, and groups with fewer than 30 trades are marked. Also in the API (`GET /statistics`).
+- Statistics by the **weekday** and **time of day** trades were opened, for all bots or one, with the longest series of wins and losses, and a **CSV export** of the trades (`GET /statistics/trades.csv`).
 
 ### Changed
 - Closed trades are now kept in the database, from the answers wickwatch gets from the broker anyway. The older history of each account is loaded in the background after the update and then checked once a month, instead of every day; an account that is paused then follows once it is resumed.

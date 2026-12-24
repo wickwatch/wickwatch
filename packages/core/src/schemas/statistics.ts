@@ -2,12 +2,17 @@ import Type from "typebox";
 import { IsoTime } from "./common";
 import { DealStats } from "./instance";
 
-/** What the figures are grouped by. `bot` is an algo in all its versions, on whatever instances it ran. */
+/**
+ * What the figures are grouped by. `bot` is an algo in all its versions, on whatever instances it ran; `weekday` and
+ * `hour` are those the trades were opened in.
+ */
 export const StatisticsDimension = Type.Union([
   Type.Literal("bot"),
   Type.Literal("instance"),
   Type.Literal("symbol"),
   Type.Literal("account"),
+  Type.Literal("weekday"),
+  Type.Literal("hour"),
 ]);
 export type StatisticsDimension = Type.Static<typeof StatisticsDimension>;
 
@@ -23,6 +28,9 @@ export type CurrencyStats = Type.Static<typeof CurrencyStats>;
 /** Key figures of a group of closed trades. */
 export const TradeGroupStats = Type.Object({
   ...Type.Pick(DealStats, ["trades", "wins", "losses", "winRate", "averageR", "totalR", "rTrades"]).properties,
+  /** The most wins and losses in a row, in the order the trades closed; one that ended at 0 is passed over. */
+  longestWinStreak: Type.Integer({ minimum: 0 }),
+  longestLossStreak: Type.Integer({ minimum: 0 }),
   /** One entry per account currency, the one with the most trades first; empty without trades. */
   money: Type.Array(CurrencyStats),
 });
@@ -31,7 +39,10 @@ export type TradeGroupStats = Type.Static<typeof TradeGroupStats>;
 export const TradeGroup = Type.Object({
   /** Unique within its dimension. */
   key: Type.String(),
-  /** Missing for the trades of no instance (manual ones, unclear ones), in the dimensions `bot` and `instance`. */
+  /**
+   * A `weekday` is a number, "0" for Sunday, and so is an `hour`, "0" to "23". Missing for the trades of no instance
+   * (manual ones, unclear ones) in `bot` and `instance`, and for those without a known opening time in the last two.
+   */
   name: Type.Optional(Type.String()),
   /** The account number, for `instance` and `account`, and a `bot` that counts by its instance. */
   account: Type.Optional(Type.String()),
@@ -51,7 +62,14 @@ export const Statistics = Type.Object({
     instance: Type.Array(TradeGroup),
     symbol: Type.Array(TradeGroup),
     account: Type.Array(TradeGroup),
+    /** From Monday on. */
+    weekday: Type.Array(TradeGroup),
+    hour: Type.Array(TradeGroup),
   }),
+  /** The bots with trades in the range, to choose one from; also when only one was asked for. */
+  bots: Type.Array(Type.Pick(TradeGroup, ["key", "name", "account"])),
+  /** The time zone of `weekday` and `hour`. */
+  timeZone: Type.String(),
   /** The accounts asked for that miss trades of the range. */
   incomplete: Type.Array(
     Type.Object({

@@ -1,6 +1,8 @@
 import {
+  botKey,
   buildStatistics,
   createAttributor,
+  dealsCsv,
   readLabels,
   toIsoTime,
   type RuntimeAdapter,
@@ -28,15 +30,20 @@ export interface StatisticsDeps {
   pause: Pick<GlobalPauseService, "holds">;
 }
 
-/**
- * Key figures of the stored deals, of all accounts or one; undefined if wickwatch does not know that account. The
- * broker is not asked, so it works for paused accounts, too; the runtime is, as its instances decide whose trades they are.
- */
-export async function loadStatistics(
-  { db, accounts, deals: store, runtime, brokerId, labelPrefix, pause }: StatisticsDeps,
-  { days, account }: { days?: number | undefined; account?: string | undefined },
-  now = new Date(),
-): Promise<Statistics | undefined> {
+export interface StatisticsQuery {
+  days?: number | undefined;
+  account?: string | undefined;
+  /** Only this bot, by its botKey. */
+  bot?: string | undefined;
+  timeZone?: string | undefined;
+}
+
+/** The stored deals of the range with the instance and algo they belong to; undefined for an unknown account. */
+async function loadDeals(
+  { db, accounts, deals: store, runtime, brokerId, labelPrefix }: StatisticsDeps,
+  { days, account }: StatisticsQuery,
+  now: Date,
+) {
   const entries = (await accounts.list()).filter((e) => account === undefined || e.number === account);
   if (account !== undefined && !entries.length) return undefined;
   const from = days === undefined ? undefined : new Date(now.getTime() - days * DAY_MS);
@@ -65,7 +72,36 @@ export async function loadStatistics(
       };
     }),
   );
-  const { total, groups } = buildStatistics(items);
+  return { from, instances, loaded, items };
+}
+
+/** The trades of the statistics as a CSV file; undefined if wickwatch does not know the account. */
+export async function exportDeals(
+  deps: StatisticsDeps,
+  query: StatisticsQuery & { decimalComma: boolean },
+  now = new Date(),
+): Promise<string | undefined> {
+  const { bot, timeZone = "UTC", decimalComma } = query;
+  const items = (await loadDeals(deps, query, now))?.items;
+  return (
+    items && dealsCsv(bot === undefined ? items : items.filter((i) => botKey(i) === bot), { timeZone, decimalComma })
+  );
+}
+
+/**
+ * Key figures of the stored deals, of all accounts or one; undefined if wickwatch does not know that account. The
+ * broker is not asked, so it works for paused accounts, too; the runtime is, as its instances decide whose trades they are.
+ */
+export async function loadStatistics(
+  deps: StatisticsDeps,
+  query: StatisticsQuery,
+  now = new Date(),
+): Promise<Statistics | undefined> {
+  const { labelPrefix, pause } = deps;
+  const read = await loadDeals(deps, query, now);
+  if (!read) return undefined;
+  const { from, instances, loaded, items } = read;
+  const { total, groups, bots, timeZone } = buildStatistics(items, query);
   const refs = new Map(
     instances.map((i) => {
       const labels = readLabels(labelPrefix, i.labels);
@@ -82,6 +118,8 @@ export async function loadStatistics(
         return ref === undefined ? group : { ...group, ref };
       }),
     },
+    bots,
+    timeZone,
     incomplete: loaded.flatMap(({ entry, covered }) => {
       const older = !covered || !(covered.walkedAt || (from && covered.from <= from));
       // Nothing could trade on a paused account, so its trades are complete up to the pause.

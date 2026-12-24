@@ -144,6 +144,16 @@ export interface TotpSetup {
   qr: string;
 }
 
+/** Without `days` all trades, without `account` all accounts, without `bot` (its key) all bots. */
+export interface StatisticsQuery {
+  days?: number;
+  account?: string;
+  bot?: string;
+  timeZone: string;
+}
+const statisticsParams = (query: StatisticsQuery) =>
+  new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString();
+
 export const api = {
   session: () => request<SessionInfo>("auth/session"),
   /** Throws ApiError "totp_required" when 2FA is on and no code was given. */
@@ -172,11 +182,9 @@ export const api = {
   /** The account's deals of the last `days`, also those of no instance. Asks the broker: not for every poll. */
   accountDeals: (number: string, days: number) =>
     request<AccountDeals>(`accounts/${encodeURIComponent(number)}/deals?days=${String(days)}`),
-  /** Without `days` all trades, without `account` all accounts. */
-  statistics: (query: { days?: number; account?: string }) => {
-    const params = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]));
-    return request<Statistics>(`statistics?${params.toString()}`);
-  },
+  statistics: (query: StatisticsQuery) => request<Statistics>(`statistics?${statisticsParams(query)}`),
+  tradesCsvUrl: (query: StatisticsQuery, decimal: "point" | "comma") =>
+    url(`statistics/trades.csv?${statisticsParams(query)}&decimal=${decimal}`).toString(),
   host: () => request<HostStatus>("host"),
   instanceAction: (ref: string, action: InstanceAction) =>
     post<undefined>(`instances/${encodeURIComponent(ref)}/${action}`),

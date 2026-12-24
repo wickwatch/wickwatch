@@ -3,27 +3,48 @@ import type { Statistics, StatisticsDimension, TradeGroup, TradeGroupStats } fro
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
-import { api, errorKey } from "../api";
+import { api, downloadFile, errorKey } from "../api";
 import AppBanner from "../components/AppBanner.vue";
 import AppSpinner from "../components/AppSpinner.vue";
+import IconButton from "../components/IconButton.vue";
 import SignedValue from "../components/SignedValue.vue";
-import { accountLabel, formatDateTime, formatNumber, formatPercent } from "../format";
+import { accountLabel, formatDateTime, formatNumber, formatPercent, usesDecimalComma, weekdayName } from "../format";
 
-/** Closed trades compared by bot, instance, symbol or account. */
+/** Closed trades compared by bot, instance, symbol, account, or the weekday or hour they were opened in. */
 const { t, locale } = useI18n();
 
 const RANGES = [30, 90, 365, "all"] as const;
-const DIMENSIONS = ["bot", "instance", "symbol", "account"] as const satisfies readonly StatisticsDimension[];
+const DIMENSIONS = [
+  "bot",
+  "instance",
+  "symbol",
+  "account",
+  "weekday",
+  "hour",
+] as const satisfies readonly StatisticsDimension[];
 /** Below that, a good or bad result says little about the bot. */
 const FEW_TRADES = 30;
 
 const days = ref<(typeof RANGES)[number]>(90);
 const account = ref("");
+/** Key of the only bot to show, or "". */
+const bot = ref("");
+/** For weekdays and hours; all other times on the page are the browser's, too. */
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const dimension = ref<StatisticsDimension>("bot");
 const data = shallowRef<Statistics>();
 const accounts = shallowRef<{ number: string; displayName: string }[]>([]);
+const bots = shallowRef<Statistics["bots"]>([]);
 const loading = ref(true);
 const error = ref<string>();
+
+const query = () => ({
+  ...(days.value === "all" ? {} : { days: days.value }),
+  ...(account.value ? { account: account.value } : {}),
+  ...(bot.value ? { bot: bot.value } : {}),
+  timeZone,
+});
+const exportCsv = () => downloadFile(api.tradesCsvUrl(query(), usesDecimalComma(locale.value) ? "comma" : "point"));
 
 let latest = 0;
 async function load() {
@@ -31,11 +52,14 @@ async function load() {
   loading.value = true;
   error.value = undefined;
   try {
-    const loaded = await api.statistics({
-      ...(days.value === "all" ? {} : { days: days.value }),
-      ...(account.value ? { account: account.value } : {}),
-    });
-    if (asked === latest) data.value = loaded;
+    const loaded = await api.statistics(query());
+    if (asked !== latest) return;
+    data.value = loaded;
+    // The chosen bot stays in the list, also without trades in the new range or account.
+    const chosen = bots.value.find((b) => b.key === bot.value);
+    bots.value = [...loaded.bots, ...(chosen && !loaded.bots.some((b) => b.key === chosen.key) ? [chosen] : [])].sort(
+      (a, b) => botLabel(a).localeCompare(botLabel(b), locale.value),
+    );
   } catch (e) {
     if (asked !== latest) return;
     // Not the figures of the filter before under the new one.
@@ -58,7 +82,16 @@ function setDays(value: (typeof RANGES)[number]) {
   void load();
 }
 
-type Column = "trades" | "winRate" | "profitFactor" | "averageR" | "totalR" | "net" | "maxDrawdown";
+type Column =
+  | "trades"
+  | "winRate"
+  | "profitFactor"
+  | "averageR"
+  | "totalR"
+  | "net"
+  | "maxDrawdown"
+  | "longestWinStreak"
+  | "longestLossStreak";
 const COLUMNS: { id: Column; label: string }[] = [
   { id: "trades", label: "kpi.trades" },
   { id: "winRate", label: "kpi.winRate" },
@@ -67,10 +100,19 @@ const COLUMNS: { id: Column; label: string }[] = [
   { id: "totalR", label: "kpi.totalR" },
   { id: "net", label: "kpi.net" },
   { id: "maxDrawdown", label: "statistics.maxDrawdown" },
+  { id: "longestWinStreak", label: "statistics.winStreak" },
+  { id: "longestLossStreak", label: "statistics.lossStreak" },
 ];
-const sort = ref<{ column: Column; descending: boolean }>({ column: "net", descending: true });
+const BY_NET = { column: "net", descending: true } as const;
+/** Undefined: as they come, for weekdays and hours in their order. */
+const sort = ref<{ column: Column; descending: boolean } | undefined>(BY_NET);
+const isTime = (d: StatisticsDimension) => d === "weekday" || d === "hour";
+function setDimension(value: StatisticsDimension) {
+  if (isTime(value) !== isTime(dimension.value)) sort.value = isTime(value) ? undefined : BY_NET;
+  dimension.value = value;
+}
 function sortBy(column: Column) {
-  sort.value = { column, descending: sort.value.column === column ? !sort.value.descending : true };
+  sort.value = { column, descending: sort.value?.column === column ? !sort.value.descending : true };
 }
 const isMoney = (column: Column): column is "profitFactor" | "net" | "maxDrawdown" =>
   column === "profitFactor" || column === "net" || column === "maxDrawdown";
@@ -82,6 +124,7 @@ const sortValue = ({ stats }: TradeGroup, column: Column) =>
  * Rows without the value come last.
  */
 const rows = computed(() => {
+  if (!sort.value) return data.value?.groups[dimension.value] ?? [];
   const { column, descending } = sort.value;
   const currencies = data.value?.total.money.map((m) => m.currency) ?? [];
   const rank = ({ stats }: TradeGroup) => currencies.indexOf(stats.money[0]?.currency ?? "");
@@ -100,7 +143,19 @@ const lines = computed((): { key: string; group?: TradeGroup; stats: TradeGroupS
   ...(data.value && rows.value.length > 1 ? [{ key: "total", stats: data.value.total }] : []),
 ]);
 
+/** As accountLabel for a bot that counts by its instance: two of one name are told apart by the account. */
+const botLabel = ({ key, name, account: number }: Statistics["bots"][number]) => {
+  if (name === undefined) return t("statistics.noInstance");
+  const twin = bots.value.some((b) => b.key !== key && b.name === name);
+  return number && twin ? accountLabel({ displayName: name, number }) : name;
+};
 const nameOf = (group: TradeGroup) => {
+  if (isTime(dimension.value)) {
+    if (group.name === undefined) return t("statistics.noOpening");
+    if (dimension.value === "weekday") return weekdayName(locale.value, Number(group.name));
+    const hour = group.name.padStart(2, "0");
+    return `${hour}:00–${hour}:59`;
+  }
   if (group.name === undefined) return t("statistics.noInstance");
   // Rows of the same name, e.g. an instance name used on two accounts, are told apart by the account.
   const twin = rows.value.some((row) => row.key !== group.key && row.name === group.name);
@@ -155,6 +210,20 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
           <option v-for="a in accounts" :key="a.number" :value="a.number">{{ accountLabel(a) }}</option>
         </select>
       </label>
+      <label v-if="bots.length > 1 || bot" class="field">
+        {{ $t("statistics.dimensions.bot") }}
+        <select v-model="bot" class="input" @change="load()">
+          <option value="">{{ $t("statistics.allBots") }}</option>
+          <option v-for="b in bots" :key="b.key" :value="b.key">{{ botLabel(b) }}</option>
+        </select>
+      </label>
+      <IconButton
+        v-if="data?.total.trades"
+        icon="download"
+        :label="$t('statistics.export')"
+        show-label
+        @click="exportCsv()"
+      />
     </div>
 
     <p v-if="error" class="tone-negative" role="alert">{{ $t(error) }}</p>
@@ -182,12 +251,12 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
           type="button"
           class="btn btn--ghost btn--small"
           :aria-pressed="dimension === d"
-          @click="dimension = d"
+          @click="setDimension(d)"
         >
           {{ $t(`statistics.dimensions.${d}`) }}
         </button>
       </div>
-      <p class="muted hint">{{ $t(`statistics.hints.${dimension}`) }}</p>
+      <p class="muted hint">{{ $t(`statistics.hints.${dimension}`, { timeZone: data.timeZone }) }}</p>
       <p v-if="!rows.length" class="muted hint">{{ $t("statistics.none") }}</p>
       <div v-else class="table-wrap">
         <table class="table">
@@ -199,11 +268,11 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
                 :key="c.id"
                 scope="col"
                 class="num"
-                :aria-sort="sort.column === c.id ? (sort.descending ? 'descending' : 'ascending') : undefined"
+                :aria-sort="sort?.column === c.id ? (sort.descending ? 'descending' : 'ascending') : undefined"
               >
                 <button type="button" class="sort" @click="sortBy(c.id)">
                   <span aria-hidden="true" class="sort__mark">{{
-                    sort.column === c.id ? (sort.descending ? "↓" : "↑") : ""
+                    sort?.column === c.id ? (sort.descending ? "↓" : "↑") : ""
                   }}</span>{{ $t(c.label) }}
                 </button>
               </th>
@@ -247,6 +316,8 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
                   ><SignedValue :value="-m.maxDrawdown" /> {{ m.currency }}</span
                 >
               </td>
+              <td class="num mono">{{ stats.longestWinStreak }}</td>
+              <td class="num mono">{{ stats.longestLossStreak }}</td>
             </tr>
           </tbody>
         </table>
@@ -254,6 +325,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
       <div v-if="rows.length" class="muted notes">
         <p v-if="fewShown">{{ $t("statistics.fewHint", { few: $t("statistics.few"), min: FEW_TRADES }) }}</p>
         <p>{{ $t("statistics.maxDrawdownHint") }}</p>
+        <p>{{ $t("statistics.streakHint") }}</p>
       </div>
     </section>
   </div>

@@ -13,6 +13,7 @@ export * from "./alive-log";
 export * from "./overview";
 export * from "./operations";
 export * from "./risk";
+export * from "./deals-csv";
 export * from "./stats";
 export * from "./statistics";
 export * from "./instance-detail";

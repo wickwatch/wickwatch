@@ -544,13 +544,17 @@
       "bot": "Bot",
       "instance": "Instance",
       "symbol": "Symbol",
-      "account": "Account"
+      "account": "Account",
+      "weekday": "Weekday",
+      "hour": "Time of day"
     },
     "hints": {
       "bot": "All versions of a bot together, on all its instances. Trades from before wickwatch set the instance up count by the instance, as do bots set up elsewhere.",
       "instance": "Deleted instances are listed as long as wickwatch knows their trades.",
       "symbol": "Brokers may name the same market differently.",
-      "account": "Manual trades included."
+      "account": "Manual trades included.",
+      "weekday": "The weekday the trades were opened on, in the time zone {timeZone}.",
+      "hour": "The hour the trades were opened in, in the time zone {timeZone}."
     },
     "noInstance": "No instance",
     "total": "Total",
@@ -563,7 +567,13 @@
     "older": "Older trades are still missing for: {accounts}. They are loaded in the background; for a paused account once it is resumed.",
     "behind": "wickwatch could not ask the broker about {account} since {since}: trades closed after that are missing.",
     "loaded": "{count} trade | {count} trades",
-    "behindPaused": "The broker was last asked about {account} on {since} and is not asked now because of a pause: trades closed since then are loaded once it ends."
+    "behindPaused": "The broker was last asked about {account} on {since} and is not asked now because of a pause: trades closed since then are loaded once it ends.",
+    "allBots": "All bots",
+    "export": "Export CSV",
+    "winStreak": "Wins in a row",
+    "lossStreak": "Losses in a row",
+    "streakHint": "Wins and losses in a row: the longest series, in the order the trades closed.",
+    "noOpening": "Opening time unknown"
   },
   "trade": {
     "opened": "Opened",
