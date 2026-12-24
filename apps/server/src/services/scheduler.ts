@@ -3,6 +3,7 @@ import { isUp } from "@wickwatch/core/rules";
 import type { Updateable } from "kysely";
 import type { FastifyBaseLogger } from "fastify";
 import type { Db } from "../db";
+import { setShouldRun } from "./instance-keeper";
 import type { InstancesTable } from "../db/schema";
 import { auditOutcome } from "./audit";
 import type { NewsCalendar } from "./news-calendar";
@@ -79,7 +80,14 @@ export class Scheduler {
       .selectFrom("instances")
       .leftJoin("instance_schedules", "instance_schedules.instance_id", "instances.id")
       .leftJoin("schedules", "schedules.id", "instance_schedules.schedule_id")
-      .select(["instances.name", "instances.schedule_window", "instances.paused_until", "schedules.rules"])
+      .select([
+        "instances.name",
+        "instances.schedule_window",
+        "instances.paused_until",
+        "instances.stop_pending",
+        "instances.stopped_by_user",
+        "schedules.rules",
+      ])
       .where((eb) =>
         eb.or([
           eb("schedules.id", "is not", null),
@@ -89,9 +97,24 @@ export class Scheduler {
       )
       .execute();
     if (!rows.length) return;
-    const instances = new Map<string, { window: string | null; until: string | null; rules: ScheduleRules[] }>();
+    const instances = new Map<
+      string,
+      {
+        window: string | null;
+        until: string | null;
+        stopPending: boolean;
+        stoppedByUser: number;
+        rules: ScheduleRules[];
+      }
+    >();
     for (const row of rows) {
-      const entry = instances.get(row.name) ?? { window: row.schedule_window, until: row.paused_until, rules: [] };
+      const entry = instances.get(row.name) ?? {
+        window: row.schedule_window,
+        until: row.paused_until,
+        stopPending: row.stop_pending !== null,
+        stoppedByUser: row.stopped_by_user,
+        rules: [],
+      };
       const rules = row.rules === null ? undefined : rulesOf(row.rules);
       if (rules) entry.rules.push(rules);
       instances.set(row.name, entry);
@@ -114,14 +137,21 @@ export class Scheduler {
     const beginning = plan.some((p) => p.pause && p.window !== p.pause.start);
     const status = new Map(beginning ? (await runtime.list()).map((i) => [i.ref, i.status]) : []);
 
-    for (const { name, window, until: pausedUntil, pause } of plan) {
+    for (const { name, window, until: pausedUntil, stopPending, stoppedByUser, pause } of plan) {
       try {
         if (pause && window !== pause.start) {
-          if (isUp(status.get(name))) await this.pause(name, pause);
+          // One that is to be stopped anyway is not the schedule's to start again; the instance keeper stops it.
+          if (isUp(status.get(name)) && !stopPending) await this.pause(name, pause, stoppedByUser);
           else await this.set(name, { schedule_window: pause.start });
         } else if (pause && pausedUntil && pausedUntil !== pause.end) {
           // The pause grew, e.g. news right after a weekend.
-          await this.set(name, { paused_until: pause.end, pause_reasons: pause.reasons.join(",") });
+          await this.options.db
+            .updateTable("instances")
+            .set({ paused_until: pause.end, pause_reasons: pause.reasons.join(",") })
+            .where("name", "=", name)
+            // Not when the user or an emergency stop ended the pause meanwhile.
+            .where("paused_until", "=", pausedUntil)
+            .execute();
         } else if (!pause && pausedUntil) {
           await this.resume(name);
         } else if (!pause && window) {
@@ -139,16 +169,28 @@ export class Scheduler {
 
   /**
    * Not meant to run and stopped on purpose, in one step before the stop, so neither the instance keeper nor an alert
-   * reacts to it; `paused_until` marks it as the scheduler's to start again.
+   * reacts to it; `paused_until` marks it as the scheduler's to start again. One stopped by the user or an emergency
+   * stop since the check read it (`stoppedByUser`) stays theirs: stopping the instances before it takes a while.
    */
-  private async pause(name: string, pause: PauseWindow): Promise<void> {
-    await this.set(name, {
-      should_run: 0,
-      stopped_by_user: 1,
-      schedule_window: pause.start,
-      paused_until: pause.end,
-      pause_reasons: pause.reasons.join(","),
-    });
+  private async pause(name: string, pause: PauseWindow, stoppedByUser: number): Promise<void> {
+    const { numUpdatedRows } = await this.options.db
+      .updateTable("instances")
+      .set({
+        should_run: 0,
+        stopped_by_user: 1,
+        stop_pending: this.now().toISOString(),
+        schedule_window: pause.start,
+        paused_until: pause.end,
+        pause_reasons: pause.reasons.join(","),
+      })
+      .where("name", "=", name)
+      .where("stop_pending", "is", null)
+      .where("stopped_by_user", "=", stoppedByUser)
+      .executeTakeFirst();
+    if (!numUpdatedRows) {
+      await this.set(name, { schedule_window: pause.start });
+      return;
+    }
     await auditOutcome(
       this.options.db,
       { action: "instance.schedule_pause", target: name },
@@ -160,19 +202,22 @@ export class Scheduler {
   private async resume(name: string): Promise<void> {
     // The global pause may have begun while this check ran: its end starts the instance instead.
     if (this.options.paused?.()) return;
+    // Nor one stopped by the user or an emergency stop meanwhile, which ends the pause.
+    const { numUpdatedRows } = await this.options.db
+      .updateTable("instances")
+      .set({ stop_pending: null })
+      .where("name", "=", name)
+      .where("paused_until", "is not", null)
+      .executeTakeFirst();
+    if (!numUpdatedRows) return;
     try {
       await auditOutcome(this.options.db, { action: "instance.schedule_resume", target: name }, () =>
         this.options.runtime.start(name),
       );
     } finally {
-      // Meant to run either way: if the start failed, the "stopped" alert says so.
-      await this.set(name, {
-        should_run: 1,
-        stopped_by_user: 0,
-        schedule_window: null,
-        paused_until: null,
-        pause_reasons: null,
-      });
+      // Meant to run either way: if the start failed, the "stopped" alert says so. Not when stopped meanwhile.
+      await setShouldRun(this.options.db, name, true);
+      await this.set(name, { schedule_window: null, paused_until: null, pause_reasons: null });
     }
   }
 }

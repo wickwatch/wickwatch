@@ -329,4 +329,9 @@ describe("StatusBadge", () => {
     expect(badge(true)).toBe("Paused");
     expect(badge(false)).toBe("Stopped");
   });
+
+  it("puts a failed stop before every other state", () => {
+    const props = { instance: "running" as const, stopFailed: true, paused: true, connectionLost: true };
+    expect(mount(StatusBadge, { props, global: { plugins: [i18n] } }).text()).toBe("Stop failed");
+  });
 });

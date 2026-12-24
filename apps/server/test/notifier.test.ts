@@ -356,6 +356,15 @@ describe("alertText", () => {
 
   it("names what is fine again, and falls back to the alert where nothing is known", () => {
     expect(alertText(stopped, "de", "recovered")).toBe("Behoben: alpha läuft wieder");
+    const stopFailed: Alert = {
+      level: "error",
+      code: "instance_stop_failed",
+      subject: "alpha",
+      params: { since: "2026-09-28T16:29:01.899Z" },
+    };
+    expect(alertText(stopFailed, "en", "recovered")).toBe(
+      "Resolved: The failed stop of alpha is settled: it is down or was started again",
+    );
     const limit: Alert = {
       level: "warning",
       code: "challenge_limit",

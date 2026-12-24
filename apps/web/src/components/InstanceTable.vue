@@ -85,6 +85,7 @@ const log = useLogStream(() =>
           <td>
             <StatusBadge
               :instance="instance.status"
+              :stop-failed="!!instance.stopFailedSince"
               :connection-lost="!!instance.connectionLostSince"
               :silent="!!instance.silentSince"
               :paused="!!instance.paused"
@@ -110,7 +111,7 @@ const log = useLogStream(() =>
               />
               <template v-if="canAct">
                 <IconButton
-                  v-if="isUp(instance.status)"
+                  v-if="isUp(instance.status) || instance.stopFailedSince"
                   icon="stop"
                   :label="$t('table.actionOn', { action: $t('action.stop'), name: instance.name })"
                   small

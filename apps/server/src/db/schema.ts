@@ -174,6 +174,8 @@ export interface InstancesTable {
   image: string | null;
   /** 1 while the global pause holds it stopped; resuming starts exactly these again. */
   held_by_pause: Generated<number>;
+  /** Since when it is to be stopped, until it was seen down; null when no stop is under way. */
+  stop_pending: string | null;
 }
 
 /** Settings changed in the dashboard, by key, e.g. `platform_image`. */

@@ -57,7 +57,7 @@ import {
   type ConfigRow,
 } from "../services/instance-configs";
 import type { Images } from "../services/images";
-import { endPause, setShouldRun } from "../services/instance-keeper";
+import { endPause, notePendingStop, startOnPurpose, setShouldRun } from "../services/instance-keeper";
 import type { SymbolCache } from "../services/symbols";
 
 /** A rejected configuration; `issues` and `unknown` are set for `invalid_parameters`. */
@@ -511,66 +511,85 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
     const replaced = instance.deployment !== undefined;
     const row = await db
       .selectFrom("instances")
-      .select(["paused_until", "image"])
+      .select(["paused_until", "image", "stopped_by_user", "stop_pending"])
       .where("name", "=", name)
       .executeTakeFirst();
     const paused = row?.paused_until != null;
     const image = options.image ?? row?.image ?? instance.deployment?.image;
+    /** Whether a stop on purpose still stands: one that came during the deploy, or without `start` one still pending. */
+    const stoppedMeanwhile = async () => {
+      const now = await db
+        .selectFrom("instances")
+        .select(["stopped_by_user", "stop_pending"])
+        .where("name", "=", name)
+        .executeTakeFirst();
+      if (now?.stopped_by_user !== 1) return false;
+      return now.stop_pending !== null || row?.stopped_by_user === 0 || (!options.start && row?.stop_pending != null);
+    };
+    const apply = async () => {
+      const launched = await launch({
+        credentials: await entry.credentials(),
+        account: entry.number,
+        algo: {
+          // The platform knows it by its own name, whatever algo it is filed under here.
+          name: metadataName(algo.metadata, algo.name),
+          file: await readFile(join(algosDir, algo.file_path)),
+          fullAccess: algo.full_access === 1,
+          parameters: schema,
+        },
+        symbol: config.symbol,
+        period: config.period,
+        parameters: config.parameters,
+        ...(image ? { image } : {}),
+      });
+      const spec = {
+        ...launched,
+        name,
+        labels: managedLabels(labelPrefix, {
+          name,
+          account: entry.number,
+          symbol: config.symbol,
+          period: config.period,
+          algoVersion: config.algo.version,
+          configVersion: config.version,
+          attribution: config.attribution.mode,
+          orderLabel: config.attribution.orderLabel,
+        }),
+      };
+      let runtime = replaced ? await adapters.runtime.update(name, spec) : await adapters.runtime.create(spec);
+      await db.updateTable("instances").set({ image: launched.image }).where("name", "=", name).execute();
+      const started = options.start && runtime.status !== "running";
+      if (started) {
+        await adapters.runtime.start(name);
+        // Started by hand: no longer one the global pause stopped, so its state shows and alerts again.
+        app.pause.release({ ref: name, run: true });
+        // It started: an unreadable status must not count as a failed start, which would bring back an earlier stop.
+        const instances = await adapters.runtime.list().catch(() => []);
+        runtime = instances.find((i) => i.ref === name) ?? { ...runtime, status: "running" };
+      }
+      // A new version for an instance its schedule holds stopped keeps the pause: it starts when the pause ends.
+      // Settings alone change nothing about whether it is meant to run: a crashed one was not stopped by the user.
+      if (await stoppedMeanwhile()) {
+        // The runtime started the replacement as the old one ran when it began: the instance keeper stops it.
+        if (isUp(runtime.status)) {
+          await db.updateTable("instances").set(notePendingStop()).where("name", "=", name).execute();
+        }
+      } else if (!options.onlySettings && (options.start || !paused)) {
+        await endPause(db, name);
+        await setShouldRun(db, name, isUp(runtime.status), true);
+        // The start's change notice read the pause before it ended: the account's quiet time ends now, not at the next
+        // check. The deploy is done either way; a failure here only waits for that check.
+        await app.pause.refresh({ runtime: false }).catch((error: unknown) => {
+          app.log.warn({ err: error }, "Global pause check failed");
+        });
+      }
+      return { runtime, started, image: launched.image };
+    };
     const { runtime } = await auditOutcome(
       db,
       { action: "instance.deploy", target: name, ...who },
-      async () => {
-        const launched = await launch({
-          credentials: await entry.credentials(),
-          account: entry.number,
-          algo: {
-            // The platform knows it by its own name, whatever algo it is filed under here.
-            name: metadataName(algo.metadata, algo.name),
-            file: await readFile(join(algosDir, algo.file_path)),
-            fullAccess: algo.full_access === 1,
-            parameters: schema,
-          },
-          symbol: config.symbol,
-          period: config.period,
-          parameters: config.parameters,
-          ...(image ? { image } : {}),
-        });
-        const spec = {
-          ...launched,
-          name,
-          labels: managedLabels(labelPrefix, {
-            name,
-            account: entry.number,
-            symbol: config.symbol,
-            period: config.period,
-            algoVersion: config.algo.version,
-            configVersion: config.version,
-            attribution: config.attribution.mode,
-            orderLabel: config.attribution.orderLabel,
-          }),
-        };
-        let runtime = replaced ? await adapters.runtime.update(name, spec) : await adapters.runtime.create(spec);
-        await db.updateTable("instances").set({ image: launched.image }).where("name", "=", name).execute();
-        const started = options.start && runtime.status !== "running";
-        if (started) {
-          await adapters.runtime.start(name);
-          // Started by hand: no longer one the global pause stopped, so its state shows and alerts again.
-          app.pause.release({ ref: name, run: true });
-          runtime = (await adapters.runtime.list()).find((i) => i.ref === name) ?? runtime;
-        }
-        // A new version for an instance its schedule holds stopped keeps the pause: it starts when the pause ends.
-        // Settings alone change nothing about whether it is meant to run: a crashed one was not stopped by the user.
-        if (!options.onlySettings && (started || !paused)) {
-          await endPause(db, name);
-          await setShouldRun(db, name, isUp(runtime.status), true);
-          // The start's change notice read the pause before it ended: the account's quiet time ends now, not at the next
-          // check. The deploy is done either way; a failure here only waits for that check.
-          await app.pause.refresh({ runtime: false }).catch((error: unknown) => {
-            app.log.warn({ err: error }, "Global pause check failed");
-          });
-        }
-        return { runtime, started, image: launched.image };
-      },
+      // Without `start`, a stop still pending stays so: a replacement that runs on is stopped by the instance keeper.
+      () => (options.start ? startOnPurpose(db, name, apply) : apply()),
       ({ started, image }) => ({ version: config.version, replaced, started, image }),
     );
     return { ok: true, status: runtime.status, configVersion: config.version };

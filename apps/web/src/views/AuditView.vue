@@ -76,6 +76,7 @@ const SYSTEM_ACTIONS = new Set([
   "instance.schedule_resume",
   "instance.log_rule",
   "instance.silence_restart",
+  "instance.stop_retry",
 ]);
 
 /** Result of an action that can fail (`ok` in its details), in words, not colour alone. */

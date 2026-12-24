@@ -170,6 +170,7 @@ async function remove() {
             <h1 class="mono">{{ name }}</h1>
             <StatusBadge
               :instance="status"
+              :stop-failed="!!data?.instance.stopFailedSince"
               :connection-lost="!!data?.instance.connectionLostSince"
               :silent="!!data?.instance.silentSince"
               :not-created="!data && !!managed && !managed.deployment"
@@ -194,7 +195,7 @@ async function remove() {
         <div v-if="isAdmin" class="head__actions">
           <template v-if="status">
             <IconButton
-              v-if="isUp(status)"
+              v-if="isUp(status) || data?.instance.stopFailedSince"
               icon="stop"
               :label="$t('action.stop')"
               show-label
@@ -238,6 +239,9 @@ async function remove() {
 
       <p v-if="notice" class="notice" :class="`tone-${notice.tone}`" role="alert">{{ notice.text }}</p>
       <p v-if="pauseText" class="muted" role="status">{{ pauseText }}</p>
+      <p v-if="data?.instance.stopFailedSince" class="tone-negative" role="alert">
+        {{ $t("instance.stopFailed", { since: formatDateTime(locale, data.instance.stopFailedSince) }) }}
+      </p>
       <p v-if="data?.instance.connectionLostSince" class="tone-warning" role="alert">
         {{ $t("instance.connectionLost", { since: formatDateTime(locale, data.instance.connectionLostSince) }) }}
       </p>
@@ -281,7 +285,13 @@ async function remove() {
           {{ $t("instance.notCreated") }}
         </p>
       </template>
-      <InstanceConfigTab v-else :managed="managed" :labels="data?.instance.labels" @changed="reload" />
+      <InstanceConfigTab
+        v-else
+        :managed="managed"
+        :stop-failed="!!data?.instance.stopFailedSince"
+        :labels="data?.instance.labels"
+        @changed="reload"
+      />
     </template>
 
     <ConfirmDialog

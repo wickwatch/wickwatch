@@ -11,7 +11,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { Db } from "../db";
 import { auditOutcome } from "./audit";
 import { latestConfigIds } from "./instance-configs";
-import { setShouldRun } from "./instance-keeper";
+import { notePendingStop, setShouldRun } from "./instance-keeper";
 import { LogFollower } from "./log-tracker";
 import { logRulesOf } from "./parameter-checks";
 
@@ -104,8 +104,6 @@ export class LogRules {
   private readonly waiting = new Map<string, Map<string, Match>>();
   /** Per instance, the last query of its open positions, by log rules and for silence on their own. */
   private readonly positions = new Map<string, PositionQuery>();
-  /** By name, instances still to be stopped again after a restart, as stopping them failed. */
-  private readonly toStop = new Map<string, Pick<Target, "id" | "name">>();
   /** Counts the checks. */
   private round = 0;
   private silenceChecked: number | undefined;
@@ -132,7 +130,6 @@ export class LogRules {
     this.running = true;
     this.round++;
     try {
-      for (const target of [...this.toStop.values()]) await this.stopIfHeld(target);
       await this.checkLogs();
       await this.checkSilence();
     } catch (error) {
@@ -400,16 +397,22 @@ export class LogRules {
     return instance?.status === "running" && !(await this.isHeld(target, rule));
   }
 
-  /** Stops an instance that is not meant to run after a restart; when that fails, the next check tries again. */
+  /** Stops an instance that is not meant to run after a restart; when that fails, the instance keeper tries again. */
   private async stopIfHeld(target: Pick<Target, "id" | "name">): Promise<void> {
-    const { runtime, log } = this.options;
-    this.toStop.delete(target.name);
+    const { db, runtime, log } = this.options;
     try {
       if (!(await this.isHeld(target))) return;
+      await db
+        .updateTable("instances")
+        .set(notePendingStop(this.now()))
+        .where("id", "=", target.id)
+        .execute()
+        .catch((error: unknown) => {
+          log.error({ err: error, instance: target.name }, "Noting the pending stop failed");
+        });
       // Gone when it was deleted meanwhile.
       if ((await runtime.list()).some((i) => i.ref === target.name)) await runtime.stop(target.name);
     } catch (error) {
-      this.toStop.set(target.name, target);
       log.error({ err: error, instance: target.name }, "Instance stopped during its restart may still run");
     }
   }

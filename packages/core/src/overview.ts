@@ -1,6 +1,7 @@
 import type { AdapterErrorCode } from "./errors";
 import { createAttributor, type AttributionOverrides, type Attributor, type TradeItem } from "./attribution";
 import { readLabels } from "./labels";
+import { mayTrade } from "./operations";
 import { withPositionR, withRisk } from "./risk";
 import type {
   AccountDeal,
@@ -60,6 +61,8 @@ export interface OverviewInput {
   updates?: Updates;
   /** Runtime refs of instances stopped on purpose through wickwatch. */
   stoppedByUser?: ReadonlySet<string>;
+  /** Since when instances are to be stopped that were not seen down yet, by runtime ref. */
+  stopPending?: ReadonlyMap<string, string>;
   /** Instances their schedule holds stopped, by runtime ref. */
   paused?: ReadonlyMap<string, InstancePause>;
   /** What a log rule last did to an instance, within the last CRASH_ALERT_MS, by runtime ref. */
@@ -159,12 +162,14 @@ function overviewWith(input: OverviewInput, attributor: Attributor): Overview {
     );
     const byUser = input.stoppedByUser?.has(instance.ref) ?? false;
     // A stop on purpose is no crash, whatever exit code the bot ends with (the cTrader CLI ends with 1).
-    const status = byUser && summary.status === "error" ? "stopped" : summary.status;
-    const paused = shownPause(status, input.paused?.get(instance.ref));
+    const stopFailed = stopFailedSince(instance, input.stopPending?.get(instance.ref), input.time);
+    const status = byUser && summary.status === "error" && !stopFailed ? "stopped" : summary.status;
+    const paused = stopFailed ? undefined : shownPause(status, input.paused?.get(instance.ref));
     return {
       ...summary,
       status,
       ...(byUser ? { stoppedByUser: true } : {}),
+      ...(stopFailed ? { stopFailedSince: stopFailed } : {}),
       ...(paused ? { paused } : {}),
     };
   });
@@ -265,6 +270,17 @@ function accountState(account: AccountSnapshot, total: number, running: number):
   return running === 0 ? "stopped" : "attention";
 }
 
+/** An instance still up this long after it was to be stopped counts as not stopped: some bots shut down slowly. */
+const STOP_FAILED_MS = 60_000;
+
+/** Since when an instance was to be stopped (`pending`), if it should be down by now but may still trade. */
+export const stopFailedSince = (
+  instance: RuntimeInstance,
+  pending: string | null | undefined,
+  now: Date,
+): string | undefined =>
+  pending && mayTrade(instance) && now.getTime() - Date.parse(pending) >= STOP_FAILED_MS ? pending : undefined;
+
 /** A crash stays an alert for this long after the latest one, so a bot that keeps failing stays visible. */
 export const CRASH_ALERT_MS = 60 * 60 * 1000;
 /** A clock further off than this raises an alert and counts as not synced. */
@@ -329,6 +345,10 @@ function alerts(
     }
   }
   for (const i of instances) {
+    if (i.stopFailedSince) {
+      const params = { since: i.stopFailedSince };
+      result.push({ level: "error", code: "instance_stop_failed", subject: i.name, params });
+    }
     if (i.status === "error") {
       const params = { restarts: i.restartCount, detail: i.lastLog?.text ?? "" };
       result.push({ level: "error", code: "instance_error", subject: i.name, params });

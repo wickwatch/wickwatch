@@ -167,6 +167,41 @@ describe("buildOverview", () => {
     expect(result.alerts).toEqual([{ level: "warning", code: "instance_stopped", subject: "delta", params: {} }]);
   });
 
+  it("raises an alert for an instance that still runs a minute after it was to be stopped", () => {
+    const ago = (seconds: number) => new Date(time.getTime() - seconds * 1000).toISOString();
+    const names = ["runs", "unhealthy", "slow", "down", "crashed"];
+    const { instances, alerts } = buildOverview({
+      time,
+      labelPrefix: "ww",
+      instances: [
+        instance("runs", "111", "running"),
+        instance("unhealthy", "111", "error"),
+        instance("slow", "111", "running"),
+        instance("down", "111", "stopped"),
+        { ...instance("crashed", "111", "error"), exitCode: 1 },
+      ],
+      lastLogs: new Map(),
+      accounts: [],
+      stoppedByUser: new Set(names.map((n) => `ww-${n}`)),
+      stopPending: new Map(names.map((n) => [`ww-${n}`, n === "slow" ? ago(59) : ago(60)])),
+    });
+    expect(instances.map((i) => [i.name, i.status, i.stopFailedSince])).toEqual([
+      ["runs", "running", ago(60)],
+      ["unhealthy", "error", ago(60)],
+      ["slow", "running", undefined],
+      ["down", "stopped", undefined],
+      ["crashed", "stopped", undefined],
+    ]);
+    expect(alerts.filter((a) => a.code === "instance_stop_failed")).toEqual(
+      ["runs", "unhealthy"].map((subject) => ({
+        level: "error",
+        code: "instance_stop_failed",
+        subject,
+        params: { since: ago(60) },
+      })),
+    );
+  });
+
   it("shows an instance stopped on purpose as stopped, even when its exit code reads as an error", () => {
     const result = buildOverview({
       time,

@@ -69,6 +69,8 @@ export const InstanceSummary = Type.Object({
   silentSince: Type.Optional(IsoTime),
   /** Stopped on purpose through wickwatch (stop, emergency stop, loss guard); its being stopped is no alert. */
   stoppedByUser: Type.Optional(Type.Boolean()),
+  /** It was to be stopped at this time (stop, emergency stop, loss guard, schedule), but still runs. */
+  stopFailedSince: Type.Optional(IsoTime),
   /** Stopped by its schedule (weekend, holiday, news) and started again when the pause ends. */
   paused: Type.Optional(InstancePause),
   /** When its symbol can be traded; missing while unknown or when the broker adapter cannot tell. */
@@ -112,6 +114,8 @@ export const AlertCode = Type.Union([
   Type.Literal("instance_stopped"),
   Type.Literal("instance_disconnected"),
   Type.Literal("instance_crashed"),
+  /** It still runs although it was stopped; wickwatch goes on trying. */
+  Type.Literal("instance_stop_failed"),
   Type.Literal("instance_silent"),
   /** A log rule of the instance's algo restarted or stopped it, failed to, or held back (daily limit, open position). */
   Type.Literal("instance_log_rule_restarted"),

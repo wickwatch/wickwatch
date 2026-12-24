@@ -3,6 +3,7 @@ import type { AccountState, InstanceStatus } from "@wickwatch/core";
 import { computed } from "vue";
 
 /**
+ * `stopFailed`: the instance was to be stopped but still runs, which matters more than anything else.
  * `connectionLost`: the instance runs but has no broker connection, which matters more than "running".
  * `silent`: the instance runs but its bot gives no sign of life although its market is open.
  * `notCreated`: wickwatch has a configuration for the instance but no container yet.
@@ -12,6 +13,7 @@ import { computed } from "vue";
 const props = defineProps<{
   instance?: InstanceStatus | undefined;
   account?: AccountState;
+  stopFailed?: boolean;
   connectionLost?: boolean;
   silent?: boolean;
   notCreated?: boolean;
@@ -26,6 +28,7 @@ const TONES: Record<string, string> = {
   attention: "tone-warning",
   unknown: "tone-muted",
   idle: "tone-muted",
+  stopFailed: "tone-negative",
   connectionLost: "tone-warning",
   silent: "tone-negative",
   notCreated: "tone-muted",
@@ -35,13 +38,15 @@ const TONES: Record<string, string> = {
 const status = computed(() =>
   props.notCreated
     ? "notCreated"
-    : props.paused
-      ? "paused"
-      : props.instance === "running" && props.connectionLost
-        ? "connectionLost"
-        : props.instance === "running" && props.silent
-          ? "silent"
-          : (props.instance ?? props.account ?? "unknown"),
+    : props.stopFailed
+      ? "stopFailed"
+      : props.paused
+        ? "paused"
+        : props.instance === "running" && props.connectionLost
+          ? "connectionLost"
+          : props.instance === "running" && props.silent
+            ? "silent"
+            : (props.instance ?? props.account ?? "unknown"),
 );
 const tone = computed(() => TONES[status.value] ?? "tone-muted");
 </script>

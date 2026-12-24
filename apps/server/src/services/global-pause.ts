@@ -1,10 +1,10 @@
 import {
   AdapterError,
+  mayTrade,
   readLabels,
   type BrokerAdapter,
   type GlobalPause,
   type RuntimeAdapter,
-  type RuntimeInstance,
 } from "@wickwatch/core";
 import { isUp } from "@wickwatch/core/rules";
 import type { FastifyBaseLogger } from "fastify";
@@ -28,13 +28,6 @@ const READS = new Set([
 ]);
 
 type Actor = Pick<AuditEntry, "userId" | "token">;
-
-/**
- * A container that may be trading: up, in an unknown state, or running but unhealthy (`error` without an exit code).
- * One that crashed and exited (`error` with an exit code, dead) does not count: it neither trades nor logs in.
- */
-export const mayTrade = (i: RuntimeInstance): boolean =>
-  isUp(i.status) || i.status === "unknown" || (i.status === "error" && i.exitCode === undefined);
 
 /**
  * Whether the shape read back from `settings` is a stored pause; an entry of `unmanaged` may be a bare ref. What it
@@ -469,6 +462,7 @@ export class GlobalPauseService {
             .select([
               "instances.name as name",
               "instances.paused_until as paused_until",
+              "instances.stop_pending as stop_pending",
               "accounts.number",
               "accounts.adapter",
             ])
@@ -482,11 +476,14 @@ export class GlobalPauseService {
         const trading = new Set(instances.filter(mayTrade).map((i) => i.ref));
         const up = new Set(instances.filter((i) => isUp(i.status)).map((i) => i.ref));
         const managed = new Set(rows.map((r) => r.name));
-        // A schedule's pause keeps its own: the scheduler starts it when that ends, after this one.
+        // A schedule's pause keeps its own: the scheduler starts it when that ends, after this one. One whose stop
+        // failed was stopped on purpose: not started on resume.
         const held = rows
-          .filter((r) => up.has(r.name) && r.paused_until === null && !haltedRows.has(r.name))
+          .filter(
+            (r) => up.has(r.name) && r.paused_until === null && r.stop_pending === null && !haltedRows.has(r.name),
+          )
           .map((r) => r.name);
-        // Managed and trading although not held: running unhealthy, or its schedule's stop failed (that mark stays).
+        // Managed and trading although not held: running unhealthy, or an earlier stop failed (that mark stays).
         const alsoStopped = [...trading].filter(
           (ref) => !held.includes(ref) && managed.has(ref) && !haltedRows.has(ref),
         );
@@ -514,6 +511,8 @@ export class GlobalPauseService {
               .updateTable("instances")
               .set({ should_run: 0, stopped_by_user: 1, held_by_pause: 1 })
               .where("name", "in", held)
+              // Stopped on purpose since the rows were read.
+              .where("stop_pending", "is", null)
               .execute();
           }
         });
