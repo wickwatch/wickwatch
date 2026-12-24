@@ -244,10 +244,13 @@ describe("deal store", () => {
     await record(NOW - 2 * DAY_MS, NOW, a, b);
     await record(NOW - 2 * DAY_MS, NOW, b);
     expect(await volumes()).toEqual([1, 2]);
+    // As many as are stored, but one of them new.
+    await record(NOW - 2 * DAY_MS, NOW, b, c);
+    expect(await volumes()).toEqual([1, 2, 3]);
     await record(NOW - 2 * DAY_MS, NOW, c, b, a);
     expect(await volumes()).toEqual([1, 2, 3]);
-    // A complete answer corrects one, without adding it a second time.
-    await record(NOW - 2 * DAY_MS, NOW, a, { ...b, price: 111 }, c);
+    // One is corrected, not added a second time, also when the answer misses another.
+    await record(NOW - 2 * DAY_MS, NOW, a, { ...b, price: 111 });
     expect(await volumes()).toEqual([1, 2, 3]);
     await record(NOW - 2 * DAY_MS, NOW, a, b, c);
     // Two that look the same are still two.
