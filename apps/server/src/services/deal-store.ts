@@ -203,24 +203,21 @@ const sameDeal = (row: Row) => JSON.stringify([row.time, row.deal_id]);
 
 /**
  * An adapter may name several fills of one order by the same id and time: each gets the number of the stored fill with
- * its volume and price, whatever the order or completeness of the answer. Of the others, a complete answer (at least as
- * many as stored) corrects what is left of the stored ones, any other adds a fill.
+ * its volume and price, whatever the order or completeness of the answer. One that matches none corrects a
+ * stored fill of the same volume that is left, or else is another fill.
  */
 function numberFills(answer: Row[], stored: Row[]): Row[] {
   const known = groupBy(stored, sameDeal);
   return [...groupBy(answer, sameDeal)].flatMap(([key, rows]) => {
     const left = [...(known.get(key) ?? [])];
-    const complete = rows.length >= left.length;
     let next = Math.max(-1, ...left.map((row) => row.fill)) + 1;
-    const matched = rows.map((row) => {
-      const at = left.findIndex((old) => old.volume === row.volume && old.price === row.price);
-      const [match] = at < 0 ? [] : left.splice(at, 1);
-      return { row, fill: match?.fill };
-    });
-    return matched.map(({ row, fill }) => ({
-      ...row,
-      fill: fill ?? (complete ? left.shift()?.fill : undefined) ?? next++,
-    }));
+    const take = (matches: (old: Row) => boolean) => {
+      const at = left.findIndex(matches);
+      return at < 0 ? undefined : left.splice(at, 1)[0]?.fill;
+    };
+    return rows
+      .map((row) => ({ row, fill: take((old) => old.volume === row.volume && old.price === row.price) }))
+      .map(({ row, fill }) => ({ ...row, fill: fill ?? take((old) => old.volume === row.volume) ?? next++ }));
   });
 }
 
