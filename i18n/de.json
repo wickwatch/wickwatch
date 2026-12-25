@@ -563,7 +563,7 @@
       "side": "Die Richtung der Position.",
       "weekday": "Der Wochentag, an dem die Trades eröffnet wurden, in der Zeitzone {timeZone}.",
       "hour": "Die Stunde, in der die Trades eröffnet wurden, in der Zeitzone {timeZone}.",
-      "heatmap": "Wann die Trades eröffnet wurden, in der Zeitzone {timeZone}. Jede Zelle zeigt das Ergebnis und darunter die Zahl der Trades; blassere haben weniger als {min} und können Zufall sein. Ein Klick auf eine Zelle zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst."
+      "heatmap": "Wann die Trades eröffnet wurden, in der Zeitzone {timeZone}. Jede Zelle zeigt das Ergebnis und darunter, aus wie vielen Trades es stammt; je kräftiger die Farbe, desto größer das Ergebnis. Fette Ergebnisse stammen aus mindestens {min} Trades, andere können Zufall sein. Ein Klick auf eine Zelle zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst."
     },
     "noInstance": "Keine Instanz",
     "total": "Gesamt",
@@ -599,7 +599,10 @@
     "only": "Nur {name}",
     "narrowHint": "Ein Klick auf eine Zeile zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst.",
     "netIn": "Netto {currency}",
-    "colourBy": "Einfärben nach"
+    "colourBy": "Einfärben nach",
+    "zoneHint": "Wochentag und Uhrzeit sind in der Zeitzone {timeZone} gefiltert.",
+    "notLoaded": "Nicht geladen.",
+    "withoutOpening": "{count} Trade ohne bekannte Eröffnungszeit ist nicht dabei. | {count} Trades ohne bekannte Eröffnungszeit sind nicht dabei."
   },
   "trade": {
     "opened": "Eröffnet",

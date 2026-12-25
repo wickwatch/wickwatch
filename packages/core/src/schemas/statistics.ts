@@ -64,9 +64,15 @@ export const HeatmapCell = Type.Object({
   /** As the keys of `weekday` and `hour`. */
   weekday: Type.String(),
   hour: Type.String(),
-  ...Type.Pick(TradeGroupStats, ["trades", "averageR"]).properties,
-  /** As in TradeGroupStats. */
-  money: Type.Array(Type.Pick(CurrencyStats, ["currency", "net"])),
+  /** `rTrades`: those `averageR` is from. */
+  ...Type.Pick(TradeGroupStats, ["trades", "averageR", "rTrades"]).properties,
+  /** As in TradeGroupStats, with the trades each net is from. */
+  money: Type.Array(
+    Type.Object({
+      ...Type.Pick(CurrencyStats, ["currency", "net"]).properties,
+      trades: Type.Integer({ minimum: 0 }),
+    }),
+  ),
 });
 export type HeatmapCell = Type.Static<typeof HeatmapCell>;
 

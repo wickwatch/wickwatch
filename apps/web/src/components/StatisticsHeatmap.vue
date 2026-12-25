@@ -6,13 +6,14 @@ import { formatDateTime, formatSigned, weekdayName } from "../format";
 
 /**
  * Weekdays by hours of the opening, coloured by the net result of one currency or the average R. A click on a cell
- * emits it, to filter by. The sign and the trades are always in it as text, never the colour alone.
+ * emits it, to filter by. The sign is always in it as text, never the colour alone, and so are the trades the value is
+ * from: not all of the cell, when some are in another currency or without R.
  */
 const props = defineProps<{
   cells: HeatmapCell[];
   /** Those of all trades shown, the one with the most trades first. */
   currencies: string[];
-  /** Cells with fewer trades are paler: they may be chance. */
+  /** Values from at least that many trades are bold: others may be chance. */
   fewTrades: number;
   /** The only weekday and hour chosen, if so. */
   chosen?: { weekday: string; hour: string } | undefined;
@@ -28,9 +29,12 @@ const metrics = computed(() => [
 ]);
 const metric = computed(() => metrics.value.find((m) => m.id === picked.value)?.id ?? metrics.value[0]?.id);
 
-const valueOf = (cell: HeatmapCell) =>
-  metric.value === "R" ? cell.averageR : cell.money.find((m) => m.currency === metric.value)?.net;
-const highest = computed(() => Math.max(...props.cells.map((c) => Math.abs(valueOf(c) ?? 0))));
+function read(cell: HeatmapCell): { value?: number | undefined; trades: number } {
+  if (metric.value === "R") return { value: cell.averageR, trades: cell.rTrades ?? 0 };
+  const money = cell.money.find((m) => m.currency === metric.value);
+  return { value: money?.net, trades: money?.trades ?? 0 };
+}
+const highest = computed(() => Math.max(...props.cells.map((c) => Math.abs(read(c).value ?? 0))));
 
 const byPlace = computed(() => new Map(props.cells.map((c) => [`${c.weekday} ${c.hour}`, c])));
 /** Monday to Friday, and the weekend when something was opened then. */
@@ -54,23 +58,25 @@ const rows = computed(() =>
     cells: weekdays.value.map((weekday) => {
       const cell = byPlace.value.get(`${weekday} ${hour}`);
       if (!cell) return { weekday };
-      const value = valueOf(cell);
-      const few = cell.trades < props.fewTrades;
+      const { value, trades } = read(cell);
+      const few = trades < props.fewTrades;
+      // Small amounts with decimals: rounded to 0 they would lose their sign.
+      const digits = metric.value === "R" || Math.abs(value ?? 0) < 10 ? 2 : 0;
       const strength = value === undefined || !highest.value ? 0 : Math.abs(value) / highest.value;
-      const text =
-        value === undefined ? t("format.none") : formatSigned(locale.value, value, metric.value === "R" ? 2 : 0);
+      const text = value === undefined ? t("format.none") : formatSigned(locale.value, value, digits);
       return {
         weekday,
         shown: {
           text,
-          trades: cell.trades,
+          trades,
+          few,
           tone: (value ?? 0) < 0 ? "heat--negative" : "heat--positive",
-          strength: `${String(Math.round(strength * (few ? 28 : 50)))}%`,
+          strength: `${String(Math.round(strength * 45))}%`,
           pressed: props.chosen?.weekday === weekday && props.chosen.hour === hour,
           label: [
             `${weekdayName(locale.value, Number(weekday))} ${clock(hour)}`,
             value === undefined ? text : `${text} ${metric.value ?? ""}`,
-            t("statistics.loaded", { count: cell.trades }, cell.trades),
+            t("statistics.loaded", { count: trades }, trades),
             ...(few ? [t("statistics.few")] : []),
           ].join(", "),
         },
@@ -82,7 +88,7 @@ const rows = computed(() =>
 
 <template>
   <div class="heatmap">
-    <div v-if="metrics.length > 1" class="metrics" role="group" :aria-label="$t('statistics.colourBy')">
+    <div v-if="metrics.length" class="metrics" role="group" :aria-label="$t('statistics.colourBy')">
       <button
         v-for="m in metrics"
         :key="m.id"
@@ -115,7 +121,7 @@ const rows = computed(() =>
                 v-if="shown"
                 type="button"
                 class="heat mono"
-                :class="shown.tone"
+                :class="[shown.tone, { 'heat--sound': !shown.few }]"
                 :style="{ '--strength': shown.strength }"
                 :aria-label="shown.label"
                 :aria-pressed="shown.pressed"
@@ -184,6 +190,7 @@ td {
   background: var(--ww-inset);
 }
 
+/* Centred, unlike numbers in other tables: each cell is read on its own, not as a column of digits. */
 .heat {
   display: block;
   width: 100%;
@@ -208,6 +215,10 @@ td {
 .heat:hover,
 .heat[aria-pressed="true"] {
   border-color: var(--ww-text);
+}
+
+.heat--sound {
+  font-weight: 700;
 }
 
 .heat__trades {

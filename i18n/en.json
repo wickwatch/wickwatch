@@ -563,7 +563,7 @@
       "side": "The direction of the position.",
       "weekday": "The weekday the trades were opened on, in the time zone {timeZone}.",
       "hour": "The hour the trades were opened in, in the time zone {timeZone}.",
-      "heatmap": "When the trades were opened, in the time zone {timeZone}. Each cell has the result and below it the number of trades; paler cells have fewer than {min} and may be chance. Click a cell to see only its trades, then compare them by something else."
+      "heatmap": "When the trades were opened, in the time zone {timeZone}. Each cell has the result and below it the number of trades it is from; the stronger the colour, the larger the result. Bold results are from at least {min} trades, others may be chance. Click a cell to see only its trades, then compare them by something else."
     },
     "noInstance": "No instance",
     "total": "Total",
@@ -599,7 +599,10 @@
     "only": "Only {name}",
     "narrowHint": "Click a row to see only its trades, then compare them by something else.",
     "netIn": "Net {currency}",
-    "colourBy": "Colour by"
+    "colourBy": "Colour by",
+    "zoneHint": "Weekday and time of day are filtered in the time zone {timeZone}.",
+    "notLoaded": "Not loaded.",
+    "withoutOpening": "{count} trade without a known opening time is not shown. | {count} trades without a known opening time are not shown."
   },
   "trade": {
     "opened": "Opened",

@@ -210,12 +210,13 @@ describe("buildStatistics", () => {
         hour: "1",
         trades: 2,
         averageR: 1,
+        rTrades: 1,
         money: [
-          { currency: "USD", net: 5 },
-          { currency: "EUR", net: -2 },
+          { currency: "USD", net: 5, trades: 1 },
+          { currency: "EUR", net: -2, trades: 1 },
         ],
       },
-      { weekday: "1", hour: "12", trades: 1, money: [{ currency: "USD", net: 3 }] },
+      { weekday: "1", hour: "12", trades: 1, money: [{ currency: "USD", net: 3, trades: 1 }] },
     ]);
   });
 

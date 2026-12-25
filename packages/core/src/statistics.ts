@@ -161,7 +161,9 @@ export function buildStatistics(
   const heatmap = [...groupBy(sorted, (i) => `${keys.weekday(i)} ${keys.hour(i)}`).values()].flatMap((own) => {
     const [first] = own;
     if (!first?.deal.openedAt) return [];
-    const { trades, averageR, money } = tradeGroupStats(own);
+    const { trades, averageR, rTrades, money } = tradeGroupStats(own);
+    const tradesIn = (currency: string) =>
+      dealStats(own.filter((i) => i.account.currency === currency).map((i) => i.deal)).trades;
     if (!trades) return [];
     return [
       {
@@ -169,7 +171,8 @@ export function buildStatistics(
         hour: keys.hour(first),
         trades,
         ...(averageR !== undefined ? { averageR } : {}),
-        money: money.map(({ currency, net }) => ({ currency, net })),
+        ...(rTrades !== undefined ? { rTrades } : {}),
+        money: money.map(({ currency, net }) => ({ currency, net, trades: tradesIn(currency) })),
       },
     ];
   });

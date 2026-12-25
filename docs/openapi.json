@@ -7066,13 +7066,18 @@
                           "averageR": {
                             "type": "number"
                           },
+                          "rTrades": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
                           "money": {
                             "type": "array",
                             "items": {
                               "type": "object",
                               "required": [
                                 "currency",
-                                "net"
+                                "net",
+                                "trades"
                               ],
                               "properties": {
                                 "currency": {
@@ -7080,6 +7085,10 @@
                                 },
                                 "net": {
                                   "type": "number"
+                                },
+                                "trades": {
+                                  "type": "integer",
+                                  "minimum": 0
                                 }
                               }
                             }
