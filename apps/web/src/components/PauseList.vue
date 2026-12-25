@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import type { PauseWindow } from "@wickwatch/core";
 import { useI18n } from "vue-i18n";
-import { formatWhen } from "../format";
+import { formatWhen, holidayName } from "../format";
 
 /** Pauses of a schedule, in the viewer's time: when, why, and the holidays and news behind them. */
 defineProps<{ windows: PauseWindow[] }>();
 const { t, locale } = useI18n();
 
-const why = (w: PauseWindow) => [w.reasons.map((r) => t(`schedules.reasons.${r}`)).join(", "), ...w.labels].join(" · ");
+const why = (w: PauseWindow) =>
+  [
+    w.reasons.map((r) => t(`schedules.reasons.${r}`)).join(", "),
+    ...(w.holidays ?? []).map((name) => holidayName(locale.value, name)),
+    ...w.labels,
+  ].join(" · ");
 </script>
 
 <template>

@@ -142,6 +142,34 @@ describe("AlertNotifier", () => {
     ).toEqual(["Closed: account 5902789 was removed", "Closed: alpha was removed"]);
   });
 
+  it("does not take the subject of a general alert for an account", async () => {
+    const calendar: Alert = {
+      level: "warning",
+      code: "holiday_calendar_ending",
+      subject: "Test exchange",
+      params: { year: "2027" },
+    };
+    const update: Alert = {
+      level: "info",
+      code: "wickwatch_update",
+      subject: "wickwatch",
+      params: { latest: "2.0.0", current: "1.0.0" },
+    };
+    const n = notifier();
+    alerts = [calendar, update];
+    await n.check();
+    alerts = [];
+    await n.check();
+    const events = posted();
+    expect(events).toHaveLength(4);
+    expect(events.every((e) => !("account" in e) && !("instance" in e))).toBe(true);
+    const resolved = events.filter((e) => e.event === "alert_resolved").map((e) => e.text);
+    expect(resolved.every((text) => text.startsWith("Resolved: "))).toBe(true);
+    expect(resolved).toContain(
+      "Resolved: The holiday calendar Test exchange has days for 2027 or is no longer used by a schedule",
+    );
+  });
+
   it("says a silent bot is back only after a new sign of life", async () => {
     const silent: Alert = {
       level: "error",

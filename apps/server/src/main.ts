@@ -12,6 +12,7 @@ import { seedDemoAccounts, seedDemoChallenges } from "./demo-seed";
 import { createCipher } from "./security/cipher";
 import { refreshAlgoMetadata } from "./services/algo-metadata";
 import { encryptStoredParameters } from "./services/instance-configs";
+import { syncHolidayCalendars } from "./services/holiday-calendars";
 import { InstanceKeeper } from "./services/instance-keeper";
 import { Scheduler } from "./services/scheduler";
 import { LogRules } from "./services/log-rules";
@@ -61,6 +62,7 @@ try {
   for (const result of await migrateToLatest(db)) {
     app.log.info({ migration: result.migrationName, status: result.status }, "Database migration");
   }
+  await syncHolidayCalendars(db, config.holidayCalendarsDir, app.log);
   await deleteExpiredSessions(db);
   // After the migrations: the platform version chosen in the dashboard, for the broker's tools and new instances.
   await app.images.load();

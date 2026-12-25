@@ -1,0 +1,224 @@
+{
+  "id": "uk",
+  "name": "London Stock Exchange",
+  "source": "https://www.londonstockexchange.com/equities-trading/business-days",
+  "asOf": "2026-12-25",
+  "days": [
+    {
+      "day": "2026-01-01",
+      "name": {
+        "en": "New Year's Day",
+        "de": "Neujahr"
+      }
+    },
+    {
+      "day": "2026-04-03",
+      "name": {
+        "en": "Good Friday",
+        "de": "Karfreitag"
+      }
+    },
+    {
+      "day": "2026-04-06",
+      "name": {
+        "en": "Easter Monday",
+        "de": "Ostermontag"
+      }
+    },
+    {
+      "day": "2026-05-04",
+      "name": {
+        "en": "Early May Bank Holiday",
+        "de": "Bank Holiday Anfang Mai"
+      }
+    },
+    {
+      "day": "2026-05-25",
+      "name": {
+        "en": "Spring Bank Holiday",
+        "de": "Bank Holiday Ende Mai"
+      }
+    },
+    {
+      "day": "2026-08-31",
+      "name": {
+        "en": "Summer Bank Holiday",
+        "de": "Bank Holiday Ende August"
+      }
+    },
+    {
+      "day": "2026-12-24",
+      "name": {
+        "en": "Christmas Eve",
+        "de": "Heiligabend"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-12-25",
+      "name": {
+        "en": "Christmas Day",
+        "de": "1. Weihnachtstag"
+      }
+    },
+    {
+      "day": "2026-12-28",
+      "name": {
+        "en": "Boxing Day (substitute)",
+        "de": "2. Weihnachtstag (nachgeholt)"
+      }
+    },
+    {
+      "day": "2026-12-31",
+      "name": {
+        "en": "New Year's Eve",
+        "de": "Silvester"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-01-01",
+      "name": {
+        "en": "New Year's Day",
+        "de": "Neujahr"
+      }
+    },
+    {
+      "day": "2027-03-26",
+      "name": {
+        "en": "Good Friday",
+        "de": "Karfreitag"
+      }
+    },
+    {
+      "day": "2027-03-29",
+      "name": {
+        "en": "Easter Monday",
+        "de": "Ostermontag"
+      }
+    },
+    {
+      "day": "2027-05-03",
+      "name": {
+        "en": "Early May Bank Holiday",
+        "de": "Bank Holiday Anfang Mai"
+      }
+    },
+    {
+      "day": "2027-05-31",
+      "name": {
+        "en": "Spring Bank Holiday",
+        "de": "Bank Holiday Ende Mai"
+      }
+    },
+    {
+      "day": "2027-08-30",
+      "name": {
+        "en": "Summer Bank Holiday",
+        "de": "Bank Holiday Ende August"
+      }
+    },
+    {
+      "day": "2027-12-24",
+      "name": {
+        "en": "Christmas Eve",
+        "de": "Heiligabend"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-12-27",
+      "name": {
+        "en": "Christmas Day (substitute)",
+        "de": "1. Weihnachtstag (nachgeholt)"
+      }
+    },
+    {
+      "day": "2027-12-28",
+      "name": {
+        "en": "Boxing Day (substitute)",
+        "de": "2. Weihnachtstag (nachgeholt)"
+      }
+    },
+    {
+      "day": "2027-12-31",
+      "name": {
+        "en": "New Year's Eve",
+        "de": "Silvester"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-01-03",
+      "name": {
+        "en": "New Year's Day (substitute)",
+        "de": "Neujahr (nachgeholt)"
+      }
+    },
+    {
+      "day": "2028-04-14",
+      "name": {
+        "en": "Good Friday",
+        "de": "Karfreitag"
+      }
+    },
+    {
+      "day": "2028-04-17",
+      "name": {
+        "en": "Easter Monday",
+        "de": "Ostermontag"
+      }
+    },
+    {
+      "day": "2028-05-01",
+      "name": {
+        "en": "Early May Bank Holiday",
+        "de": "Bank Holiday Anfang Mai"
+      }
+    },
+    {
+      "day": "2028-05-29",
+      "name": {
+        "en": "Spring Bank Holiday",
+        "de": "Bank Holiday Ende Mai"
+      }
+    },
+    {
+      "day": "2028-08-28",
+      "name": {
+        "en": "Summer Bank Holiday",
+        "de": "Bank Holiday Ende August"
+      }
+    },
+    {
+      "day": "2028-12-22",
+      "name": {
+        "en": "Last trading day before Christmas",
+        "de": "Letzter Handelstag vor Weihnachten"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-12-25",
+      "name": {
+        "en": "Christmas Day",
+        "de": "1. Weihnachtstag"
+      }
+    },
+    {
+      "day": "2028-12-26",
+      "name": {
+        "en": "Boxing Day",
+        "de": "2. Weihnachtstag"
+      }
+    },
+    {
+      "day": "2028-12-29",
+      "name": {
+        "en": "Last trading day of the year",
+        "de": "Letzter Handelstag des Jahres"
+      },
+      "early": true
+    }
+  ]
+}

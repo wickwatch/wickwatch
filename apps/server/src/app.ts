@@ -26,6 +26,7 @@ import { pauseRoutes } from "./routes/pause";
 import { mcpRoutes } from "./routes/mcp";
 import { overviewRoutes } from "./routes/overview";
 import { parameterTemplateRoutes } from "./routes/parameter-templates";
+import { holidayCalendarRoutes } from "./routes/holiday-calendars";
 import { scheduleRoutes } from "./routes/schedules";
 import { systemRoutes } from "./routes/system";
 import { createCipher } from "./security/cipher";
@@ -256,6 +257,7 @@ export async function buildApp({
     require2fa: config.apiTokensRequire2fa,
     prefix: api,
   });
+  await app.register(holidayCalendarRoutes, { db, prefix: api });
   await app.register(scheduleRoutes, { db, news: newsCalendar, brokerId: adapters.broker.id, prefix: api });
   await app.register(managedInstanceRoutes, {
     images,
