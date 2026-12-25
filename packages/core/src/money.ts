@@ -4,8 +4,11 @@ import type { Deal, Position } from "./schemas";
 export const tradeCosts = (trade: { commission?: number; swap?: number }) =>
   (trade.commission ?? 0) + (trade.swap ?? 0);
 
-/** Result of a deal in the account currency, including commission and swap (a deal's `pnl` is before them). */
-export const dealResult = (deal: Deal) => deal.pnl + tradeCosts(deal);
+/**
+ * Result of a deal in the account currency, including commission and swap (a deal's `pnl` is before them). Without the
+ * noise of the sum: 0.3 - 0.1 - 0.2 is 0, not a loss.
+ */
+export const dealResult = (deal: Deal) => Math.round((deal.pnl + tradeCosts(deal)) * 1e8) / 1e8;
 
 export const round2 = (value: number) => Math.round(value * 100) / 100;
 

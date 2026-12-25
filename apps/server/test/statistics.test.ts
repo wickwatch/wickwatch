@@ -150,4 +150,34 @@ describe("GET /statistics", () => {
       .execute();
     expect(await incomplete()).toEqual([]);
   });
+
+  it("counts for one bot and in a time zone, and refuses an unknown zone", async () => {
+    await store.record(accountId, daysAgo(30), new Date(), [deal(3), deal(2, { label: "bot-b" })], new Date());
+    const { body } = await get("?account=1111111&timeZone=europe/BERLIN");
+    expect(body.timeZone).toBe("Europe/Berlin");
+    expect(body.bots.map((b) => b.name)).toEqual(["bot-a", "bot-b"]);
+    const one = await get(`?timeZone=UTC&bot=${encodeURIComponent(body.bots[1]!.key)}`);
+    expect(one.body.total.trades).toBe(1);
+    expect(one.body.bots).toHaveLength(2);
+    expect((await get("?timeZone=Mars/Base")).status).toBe(400);
+  });
+
+  it("exports the trades as CSV, to users only", async () => {
+    const url = "/api/v1/statistics/trades.csv";
+    expect((await t.app.inject(url)).statusCode).toBe(401);
+    await store.record(accountId, daysAgo(30), new Date(), [deal(3), deal(2, { label: "bot-b" })], new Date());
+    const csv = (query: string) => t.app.inject({ url: `${url}?${query}`, headers: { cookie } });
+    const res = await csv("account=1111111&days=30&decimal=comma");
+    expect(res.headers["content-type"]).toBe("text/csv; charset=utf-8");
+    expect(res.headers["content-disposition"]).toMatch(/^attachment; filename="wickwatch-trades-\d{8}-\d{4}\.csv"$/);
+    // Older trades are not loaded yet.
+    expect((await csv("account=1111111")).headers["content-disposition"]).toContain("-incomplete.csv");
+    const lines = res.body.trimEnd().split("\r\n");
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toContain(";bot-a;");
+    const { key } = (await get("?account=1111111")).body.bots[1]!;
+    expect((await csv(`bot=${encodeURIComponent(key)}`)).body.trimEnd().split("\r\n")).toHaveLength(2);
+    expect((await csv("account=999")).statusCode).toBe(404);
+    expect((await csv("timeZone=Mars/Base")).statusCode).toBe(400);
+  });
 });

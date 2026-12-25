@@ -1,6 +1,6 @@
 // Trading days with a configurable reset time and time zone, e.g. 00:00 Europe/Prague.
 
-interface Parts {
+export interface ZonedParts {
   year: number;
   month: number;
   day: number;
@@ -11,7 +11,8 @@ interface Parts {
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
-function zonedParts(date: Date, timeZone: string): Parts {
+/** The local date and time of an instant in a time zone. */
+export function zonedParts(date: Date, timeZone: string): ZonedParts {
   let format = formatters.get(timeZone);
   if (!format) {
     format = new Intl.DateTimeFormat("en-US", {
@@ -83,6 +84,11 @@ export function isTimeZone(timeZone: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The one spelling of a time zone given in any (`europe/berlin`); undefined if it is none. */
+export function canonicalTimeZone(timeZone: string): string | undefined {
+  return isTimeZone(timeZone) ? new Intl.DateTimeFormat("en-US", { timeZone }).resolvedOptions().timeZone : undefined;
 }
 
 /** Start of the trading day that contains `time`. */

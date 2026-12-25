@@ -9,7 +9,18 @@ const money = (currency: string, net: number) => ({ currency, net, maxDrawdown: 
 const group = (name: string | undefined, trades: number, amounts: TradeGroup["stats"]["money"]): TradeGroup => ({
   key: name ?? "none",
   ...(name ? { name } : {}),
-  stats: { trades, wins: 1, losses: 1, winRate: 0.5, averageR: 0.2, totalR: 4, rTrades: trades, money: amounts },
+  stats: {
+    trades,
+    wins: 1,
+    losses: 1,
+    winRate: 0.5,
+    averageR: 0.2,
+    totalR: 4,
+    rTrades: trades,
+    longestWinStreak: 4,
+    longestLossStreak: 3,
+    money: amounts,
+  },
 });
 const bots = [
   group("Loser", 40, [money("USD", -100)]),
@@ -28,7 +39,15 @@ const STATS: Statistics = {
     ],
     symbol: [],
     account: [{ ...group("Main", 40, [money("USD", 1)]), account: "1111111" }],
+    weekday: [
+      group("1", 40, [money("USD", 1)]),
+      group("0", 40, [money("USD", 9)]),
+      group(undefined, 3, [money("USD", -5)]),
+    ],
+    hour: [group("9", 40, [money("USD", 1)])],
   },
+  bots: bots.map(({ key, name }) => ({ key, name: name! })),
+  timeZone: "Europe/Berlin",
   incomplete: [
     { number: "2222222", displayName: "Paused", older: true, paused: true, until: "2026-11-01T12:00:00.000Z" },
     { number: "1111111", displayName: "Main", older: false, paused: false, until: "2026-12-01T12:00:00.000Z" },
@@ -48,8 +67,12 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: URL) => {
-      if (!input.pathname.endsWith("/statistics")) return Promise.resolve(new Response(JSON.stringify(ACCOUNTS)));
-      searches.push(input.search);
+      if (!/\/statistics(\/trades\.csv)?$/.test(input.pathname))
+        return Promise.resolve(new Response(JSON.stringify(ACCOUNTS)));
+      const params = new URLSearchParams(input.search);
+      expect(params.get("timeZone")).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      params.delete("timeZone");
+      searches.push(params.size ? `?${params.toString()}` : "");
       return answer();
     }),
   );
@@ -114,8 +137,71 @@ describe("StatisticsView", () => {
     expect(names()).toEqual(["Main · 1111111"]);
     expect(wrapper.find("tbody a").attributes("href")).toBe("/accounts/1111111");
     await click("Symbol");
-    expect(wrapper.text()).toContain("No closed trades in this time range.");
+    expect(wrapper.text()).toContain("No closed trades for this selection.");
     expect(searches).toEqual(["?days=90"]);
+  });
+
+  it("shows weekdays and hours in their order until sorted, and goes back to net", async () => {
+    const { wrapper, click, names } = await render();
+    await click("Weekday");
+    expect(names()).toEqual(["Monday", "Sunday", "Opening time unknown", "Total"]);
+    expect(wrapper.text()).toContain("in the time zone Europe/Berlin");
+    await click("Net");
+    expect(names()).toEqual(["Sunday", "Monday", "Opening time unknown", "Total"]);
+    await click("Time of day");
+    expect(names()).toEqual(["09:00 AM–09:59 AM"]);
+    await click("Bot");
+    expect(names()[0]).toBe("Lucky");
+  });
+
+  it("asks for one bot, which stays chosen without trades, and exports what is shown", async () => {
+    const { wrapper, click } = await render();
+    const select = wrapper.findAll("select")[1]!;
+    await select.setValue("Euro");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90&bot=Euro");
+    const exported = (init: ResponseInit) => {
+      answer = () => Promise.resolve(new Response(JSON.stringify({ error: "internal" }), init));
+      return click("Export CSV");
+    };
+    const saved: string[] = [];
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    await exported({ headers: { "content-disposition": 'attachment; filename="trades.csv"' } });
+    expect(searches.at(-1)).toBe("?days=90&bot=Euro&decimal=point");
+    expect(saved).toEqual(["trades.csv"]);
+    await exported({ status: 500 });
+    expect(saved).toHaveLength(1);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    vi.restoreAllMocks();
+
+    const without = { ...STATS, bots: STATS.bots.filter((b) => b.key !== "Euro") };
+    answer = () => Promise.resolve(new Response(JSON.stringify(without)));
+    await click("30 days");
+    expect(searches.at(-1)).toBe("?days=30&bot=Euro");
+    expect((select.element as HTMLSelectElement).value).toBe("Euro");
+  });
+
+  it("falls back to UTC when the server does not know the browser's time zone", async () => {
+    const zones: (string | null)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: URL) => {
+        if (!input.pathname.endsWith("/statistics")) return Promise.resolve(new Response(JSON.stringify(ACCOUNTS)));
+        zones.push(input.searchParams.get("timeZone"));
+        const known = zones.at(-1) === "UTC";
+        const body = known ? STATS : { error: "invalid_timezone" };
+        return Promise.resolve(new Response(JSON.stringify(body), { status: known ? 200 : 400 }));
+      }),
+    );
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+    zone.mockReturnValue({ timeZone: "Etc/Unknown" } as Intl.ResolvedDateTimeFormatOptions);
+    const { names } = await render();
+    zone.mockRestore();
+    expect(zones).toEqual(["Etc/Unknown", "UTC"]);
+    expect(names()).toContain("Total");
   });
 
   it("names the account of instances with the same name", async () => {

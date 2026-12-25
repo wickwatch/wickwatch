@@ -72,15 +72,20 @@ export function setUnauthenticatedHandler(handler: () => void): void {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await respond(path, init);
+  return res.status === 204 ? (undefined as T) : ((await res.json().catch(() => undefined)) as T);
+}
+
+/** The answer of a successful request; throws an ApiError for any other. */
+async function respond(path: string, init?: RequestInit): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(url(path), { headers: { accept: "application/json" }, ...init });
   } catch {
     throw new ApiError(0, "network");
   }
-  if (res.status === 204) return undefined as T;
-  const body: unknown = await res.json().catch(() => undefined);
   if (!res.ok) {
+    const body: unknown = await res.json().catch(() => undefined);
     const code = typeof body === "object" && body && "error" in body ? String(body.error) : "internal";
     if (res.status === 401 && code === "unauthenticated") onUnauthenticated?.();
     const details = typeof body === "object" && body ? (body as ApiError["details"]) : {};
@@ -90,7 +95,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...(typeof details.message === "string" ? { message: details.message } : {}),
     });
   }
-  return body as T;
+  return res;
 }
 
 const send = <T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) =>
@@ -146,6 +151,16 @@ export interface TotpSetup {
   qr: string;
 }
 
+/** Without `days` all trades, without `account` all accounts, without `bot` (its key) all bots. */
+export interface StatisticsQuery {
+  days?: number;
+  account?: string;
+  bot?: string;
+  timeZone: string;
+}
+const statisticsParams = (query: StatisticsQuery) =>
+  new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString();
+
 export const api = {
   session: () => request<SessionInfo>("auth/session"),
   /** Throws ApiError "totp_required" when 2FA is on and no code was given. */
@@ -174,10 +189,11 @@ export const api = {
   /** The account's deals of the last `days`, also those of no instance. Asks the broker: not for every poll. */
   accountDeals: (number: string, days: number) =>
     request<AccountDeals>(`accounts/${encodeURIComponent(number)}/deals?days=${String(days)}`),
-  /** Without `days` all trades, without `account` all accounts. */
-  statistics: (query: { days?: number; account?: string }) => {
-    const params = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]));
-    return request<Statistics>(`statistics?${params.toString()}`);
+  statistics: (query: StatisticsQuery) => request<Statistics>(`statistics?${statisticsParams(query)}`),
+  tradesCsv: async (query: StatisticsQuery, decimal: "point" | "comma") => {
+    const res = await respond(`statistics/trades.csv?${statisticsParams(query)}&decimal=${decimal}`);
+    const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1];
+    return { name: name ?? "wickwatch-trades.csv", blob: await res.blob() };
   },
   host: () => request<HostStatus>("host"),
   instanceAction: (ref: string, action: InstanceAction) =>
@@ -390,9 +406,19 @@ export const errorKey = (error: unknown): string =>
   error instanceof ApiError ? codeKey(error.code) : "error.api.internal";
 
 /** Starts the download of a file the server sends as an attachment (parameter file, log), as a download link would. */
-export function downloadFile(href: string) {
+export function downloadFile(href: string, name = "") {
   const link = document.createElement("a");
   link.href = href;
-  link.download = "";
+  link.download = name;
   link.click();
+}
+
+/** Saves a file that was fetched, so an error could be shown instead. */
+export function saveBlob({ name, blob }: { name: string; blob: Blob }) {
+  const href = URL.createObjectURL(blob);
+  downloadFile(href, name);
+  // Not at once: some browsers read it only after the click.
+  setTimeout(() => {
+    URL.revokeObjectURL(href);
+  }, 60_000);
 }

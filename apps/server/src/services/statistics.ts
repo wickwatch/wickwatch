@@ -1,6 +1,8 @@
 import {
+  botKey,
   buildStatistics,
   createAttributor,
+  dealsCsv,
   readLabels,
   toIsoTime,
   type RuntimeAdapter,
@@ -28,15 +30,20 @@ export interface StatisticsDeps {
   pause: Pick<GlobalPauseService, "holds">;
 }
 
-/**
- * Key figures of the stored deals, of all accounts or one; undefined if wickwatch does not know that account. The
- * broker is not asked, so it works for paused accounts, too; the runtime is, as its instances decide whose trades they are.
- */
-export async function loadStatistics(
-  { db, accounts, deals: store, runtime, brokerId, labelPrefix, pause }: StatisticsDeps,
-  { days, account }: { days?: number | undefined; account?: string | undefined },
-  now = new Date(),
-): Promise<Statistics | undefined> {
+export interface StatisticsQuery {
+  days?: number | undefined;
+  account?: string | undefined;
+  /** Only this bot, by its botKey. */
+  bot?: string | undefined;
+  timeZone?: string | undefined;
+}
+
+/** The stored deals of the range with the instance and algo they belong to; undefined for an unknown account. */
+async function loadDeals(
+  { db, accounts, deals: store, runtime, brokerId, labelPrefix }: StatisticsDeps,
+  { days, account }: StatisticsQuery,
+  now: Date,
+) {
   const entries = (await accounts.list()).filter((e) => account === undefined || e.number === account);
   if (account !== undefined && !entries.length) return undefined;
   const from = days === undefined ? undefined : new Date(now.getTime() - days * DAY_MS);
@@ -65,7 +72,57 @@ export async function loadStatistics(
       };
     }),
   );
-  const { total, groups } = buildStatistics(items);
+  return { from, instances, loaded, items };
+}
+
+/** The accounts that miss trades of the range. */
+function missingTrades(
+  { from, loaded }: Pick<NonNullable<Awaited<ReturnType<typeof loadDeals>>>, "from" | "loaded">,
+  pause: StatisticsDeps["pause"],
+  now: Date,
+): Statistics["incomplete"] {
+  return loaded.flatMap(({ entry, covered }) => {
+    const older = !covered || !(covered.walkedAt || (from && covered.from <= from));
+    // Nothing could trade on a paused account, so its trades are complete up to the pause.
+    const end = entry.paused ? Math.min(now.getTime(), Date.parse(entry.paused.since)) : now.getTime();
+    const behind = covered !== undefined && end - covered.to.getTime() > BEHIND_MS;
+    if (!older && !behind) return [];
+    const { number, displayName } = entry;
+    const until = behind ? { until: toIsoTime(covered.to) } : {};
+    return [{ number, displayName, older, paused: entry.paused !== undefined || pause.holds(number), ...until }];
+  });
+}
+
+/** The trades of the statistics as a CSV file, and whether some are missing; undefined if wickwatch does not know the account. */
+export async function exportDeals(
+  deps: StatisticsDeps,
+  query: StatisticsQuery & { decimalComma: boolean },
+  now = new Date(),
+): Promise<{ csv: string; incomplete: boolean } | undefined> {
+  const { bot, timeZone = "UTC", decimalComma } = query;
+  const read = await loadDeals(deps, query, now);
+  if (!read) return undefined;
+  const items = bot === undefined ? read.items : read.items.filter((i) => botKey(i) === bot);
+  return {
+    csv: dealsCsv(items, { timeZone, decimalComma }),
+    incomplete: missingTrades(read, deps.pause, now).length > 0,
+  };
+}
+
+/**
+ * Key figures of the stored deals, of all accounts or one; undefined if wickwatch does not know that account. The
+ * broker is not asked, so it works for paused accounts, too; the runtime is, as its instances decide whose trades they are.
+ */
+export async function loadStatistics(
+  deps: StatisticsDeps,
+  query: StatisticsQuery,
+  now = new Date(),
+): Promise<Statistics | undefined> {
+  const { labelPrefix, pause } = deps;
+  const read = await loadDeals(deps, query, now);
+  if (!read) return undefined;
+  const { from, instances, items } = read;
+  const { total, groups, bots, timeZone } = buildStatistics(items, query);
   const refs = new Map(
     instances.map((i) => {
       const labels = readLabels(labelPrefix, i.labels);
@@ -82,15 +139,8 @@ export async function loadStatistics(
         return ref === undefined ? group : { ...group, ref };
       }),
     },
-    incomplete: loaded.flatMap(({ entry, covered }) => {
-      const older = !covered || !(covered.walkedAt || (from && covered.from <= from));
-      // Nothing could trade on a paused account, so its trades are complete up to the pause.
-      const end = entry.paused ? Math.min(now.getTime(), Date.parse(entry.paused.since)) : now.getTime();
-      const behind = covered !== undefined && end - covered.to.getTime() > BEHIND_MS;
-      if (!older && !behind) return [];
-      const { number, displayName } = entry;
-      const until = behind ? { until: toIsoTime(covered.to) } : {};
-      return [{ number, displayName, older, paused: entry.paused !== undefined || pause.holds(number), ...until }];
-    }),
+    bots,
+    timeZone,
+    incomplete: missingTrades(read, pause, now),
   };
 }
