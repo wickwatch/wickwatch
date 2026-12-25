@@ -182,7 +182,11 @@ describe("GET /statistics", () => {
     expect(await count("weekday=1&hour=10")).toBe(1);
     expect(await count("weekday=unknown&account=1111111&account=2222222")).toBe(3);
     expect((await get("?account=1111111&account=999")).status).toBe(404);
-    for (const wrong of ["weekday=7", "hour=24", "side=long"]) expect((await get(`?${wrong}`)).status).toBe(400);
+    const months = (await get()).body.groups.month;
+    expect(months.reduce((sum, m) => sum + m.stats.trades, 0)).toBe(4);
+    expect(await count(`month=${months[0]!.key}`)).toBe(months[0]!.stats.trades);
+    for (const wrong of ["month=2026-13", "month=2026", "weekday=7", "hour=24", "side=long"])
+      expect((await get(`?${wrong}`)).status).toBe(400);
   });
 
   it("exports the trades as CSV, to users only", async () => {

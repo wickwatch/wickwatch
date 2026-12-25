@@ -156,6 +156,30 @@ describe("buildStatistics", () => {
     ]);
   });
 
+  it("groups by the month of the closing in the time zone, oldest first over the turn of the year", () => {
+    const closed = (time: string, openedAt: string) => item(1, {}, { time, openedAt });
+    const items = [
+      closed("2027-01-04T10:00:00.000Z", "2026-12-30T10:00:00.000Z"),
+      // Already January in Berlin.
+      closed("2026-12-31T23:30:00.000Z", "2026-12-31T10:00:00.000Z"),
+      closed("2026-09-30T10:00:00.000Z", "2026-09-30T09:00:00.000Z"),
+    ];
+    const names = (timeZone?: string) =>
+      buildStatistics(items, { timeZone }).groups.month.map((g) => [g.name, g.stats.trades]);
+    expect(names("Europe/Berlin")).toEqual([
+      ["2026-09", 1],
+      ["2027-01", 2],
+    ]);
+    expect(names()).toEqual([
+      ["2026-09", 1],
+      ["2026-12", 1],
+      ["2027-01", 1],
+    ]);
+    const { total, months } = buildStatistics(items, { filters: { month: ["2026-12"] } });
+    expect(total.trades).toBe(1);
+    expect(months.map((m) => m.key)).toEqual(["2026-09", "2026-12", "2027-01"]);
+  });
+
   it("covers one bot only when asked, and still names all there is to filter by", () => {
     const one = item(1, { algo: "Sample-v1" });
     const items = [one, item(2, { algo: "Sample-v2" }), item(3, { instance: "own" })];

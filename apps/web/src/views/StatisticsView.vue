@@ -12,9 +12,17 @@ import IconButton from "../components/IconButton.vue";
 import SignedValue from "../components/SignedValue.vue";
 import StatisticsHeatmap from "../components/StatisticsHeatmap.vue";
 import { useAsyncAction } from "../composables/useAsyncAction";
-import { accountLabel, formatDateTime, formatNumber, formatPercent, usesDecimalComma, weekdayName } from "../format";
+import {
+  accountLabel,
+  formatDateTime,
+  formatNumber,
+  formatPercent,
+  monthName,
+  usesDecimalComma,
+  weekdayName,
+} from "../format";
 
-/** Closed trades compared by bot, instance, symbol, account, direction, or the weekday or hour they were opened in. */
+/** Closed trades compared by bot, instance, symbol, account, direction, the month they closed in, or the weekday or hour they were opened in. */
 const { t, locale } = useI18n();
 
 const RANGES = [30, 90, 365, "all"] as const;
@@ -26,6 +34,7 @@ const DIMENSIONS = [
   "symbol",
   "account",
   "side",
+  "month",
   "weekday",
   "hour",
 ] as const satisfies readonly StatisticsDimension[];
@@ -34,6 +43,9 @@ const WEEKDAYS = ["1", "2", "3", "4", "5", "6", "0", "unknown"];
 const HOURS = [...Array.from({ length: 24 }, (_, hour) => String(hour)), "unknown"];
 /** The dimensions with fixed keys. */
 const FIXED: Partial<Record<StatisticsDimension, string[]>> = { side: ["buy", "sell"], weekday: WEEKDAYS, hour: HOURS };
+/** Whether an address may name this key; the server refuses a month or fixed key that does not exist. */
+const isKey = (d: StatisticsDimension, key: string) =>
+  d === "month" ? /^\d{4}-(0[1-9]|1[0-2])$/.test(key) : key !== "" && (FIXED[d]?.includes(key) ?? true);
 /** Below that, a good or bad result says little about the bot. */
 const FEW_TRADES = 30;
 
@@ -55,7 +67,7 @@ const router = useRouter();
 function readQuery(query: LocationQuery): Selection {
   const values = (name: string) => [query[name] ?? []].flat().filter((v) => v !== null);
   const filters = Object.fromEntries(
-    DIMENSIONS.map((d) => [d, [...new Set(values(d))].filter((key) => key && (FIXED[d]?.includes(key) ?? true))]),
+    DIMENSIONS.map((d) => [d, [...new Set(values(d))].filter((key) => isKey(d, key))]),
   ) as Filters;
   return {
     days: RANGES.find((r) => String(r) === values("days")[0]) ?? DEFAULT_RANGE,
@@ -98,11 +110,11 @@ const view = computed(() => selection.value.by);
 const dimension = computed(() => (view.value === "heatmap" ? "weekday" : view.value));
 const filters = computed(() => selection.value.filters);
 
-/** For weekdays and hours; all other times on the page are the browser's, too. */
+/** For months, weekdays and hours; all other times on the page are the browser's, too. */
 let timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const data = shallowRef<Statistics>();
 /** What the filters offer; unlike the figures it stays after a failed load. */
-const offers = shallowRef<Pick<Statistics, "bots" | "instances" | "symbols">>();
+const offers = shallowRef<Pick<Statistics, "bots" | "instances" | "symbols" | "months">>();
 const accounts = shallowRef<{ number: string; displayName: string }[]>([]);
 const loading = ref(true);
 const error = ref<string>();
@@ -186,8 +198,8 @@ const COLUMNS: { id: Column; label: string }[] = [
   { id: "longestLossStreak", label: "statistics.lossStreak" },
 ];
 const BY_NET = { column: "net", descending: true } as const;
-const isTime = (d: StatisticsDimension) => d === "weekday" || d === "hour";
-/** Undefined: as they come, for weekdays and hours in their order. */
+const isTime = (d: StatisticsDimension) => d === "month" || d === "weekday" || d === "hour";
+/** Undefined: as they come, for months, weekdays and hours in their order. */
 const sort = ref<{ column: Column; descending: boolean } | undefined>(isTime(dimension.value) ? undefined : BY_NET);
 watch(dimension, (now, before) => {
   if (isTime(now) !== isTime(before)) sort.value = isTime(now) ? undefined : BY_NET;
@@ -228,6 +240,7 @@ const lines = computed((): { key: string; group?: TradeGroup; stats: TradeGroupS
 function labelOf(d: StatisticsDimension, item: StatisticsOption, list: readonly StatisticsOption[]): string {
   const { key, name, account } = item;
   if (d === "side") return t(`trade.${key}`);
+  if (d === "month") return monthName(locale.value, key);
   if (isTime(d)) {
     if (key === "unknown") return t("statistics.noOpening");
     if (d === "weekday") return weekdayName(locale.value, Number(key));
@@ -263,6 +276,7 @@ const filterFields = computed(() =>
       bot: offers.value?.bots,
       instance: offers.value?.instances,
       symbol: offers.value?.symbols,
+      month: offers.value?.months,
       account: accounts.value.map((a) => ({ key: a.number, name: a.displayName, account: a.number })),
     };
     const listed = offered[d] ?? FIXED[d]?.map((key) => ({ key })) ?? [];
@@ -270,7 +284,9 @@ const filterFields = computed(() =>
     const missing = chosen.filter((key) => !listed.some((o) => o.key === key)).map((key) => unlisted(d, key));
     const all = [...listed, ...missing];
     const options = all.map((o) => ({ key: o.key, label: labelOf(d, o, all) }));
-    if (!FIXED[d]) options.sort((a, b) => a.label.localeCompare(b.label, locale.value));
+    // The newest month first: it is the one looked for most.
+    if (d === "month") options.sort((a, b) => b.key.localeCompare(a.key));
+    else if (!FIXED[d]) options.sort((a, b) => a.label.localeCompare(b.label, locale.value));
     return { dimension: d, options, chosen };
   }).filter((f) => f.dimension !== "account" || f.options.length > 1 || f.chosen.length),
 );
@@ -456,7 +472,10 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
         {{ $t(`statistics.hints.${view}`, { timeZone: data.timeZone, min: FEW_TRADES }) }}
         <template v-if="view !== 'heatmap'">{{ $t("statistics.narrowHint") }}</template>
       </p>
-      <p v-if="!isTime(dimension) && (filters.weekday.length || filters.hour.length)" class="muted hint">
+      <p
+        v-if="!isTime(dimension) && (filters.month.length || filters.weekday.length || filters.hour.length)"
+        class="muted hint"
+      >
         {{ $t("statistics.zoneHint", { timeZone: data.timeZone }) }}
       </p>
       <p v-if="view === 'heatmap' && withoutOpening" class="muted hint">
@@ -583,7 +602,8 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
 
 .fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  /* At most four in a row, so the eight filters fill two; two in a row on a phone. */
+  grid-template-columns: repeat(auto-fill, minmax(min(max(150px, 22%), 100%), 1fr));
   gap: var(--ww-space-3) var(--ww-space-4);
 }
 

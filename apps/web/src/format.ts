@@ -131,6 +131,7 @@ export function accountLabel(account: { displayName?: string | undefined; number
   return name && name !== account.number ? `${name} · ${account.number}` : account.number;
 }
 
+const monthCache = new Map<string, Intl.DateTimeFormat>();
 const weekdayCache = new Map<string, Intl.DateTimeFormat>();
 
 /** The name of a weekday, 0 for Sunday, e.g. "Friday" / "Freitag", or short "Fri" / "Fr". */
@@ -140,6 +141,16 @@ export function weekdayName(locale: string, day: number, weekday: "long" | "shor
   if (!format) weekdayCache.set(key, (format = new Intl.DateTimeFormat(locale, { weekday, timeZone: "UTC" })));
   // 4 January 1970 was a Sunday.
   return format.format(new Date(Date.UTC(1970, 0, 4 + day)));
+}
+
+/** A calendar month given as "2026-12", e.g. "December 2026" / "Dezember 2026". */
+export function monthName(locale: string, key: string): string {
+  let format = monthCache.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
+    monthCache.set(locale, format);
+  }
+  return format.format(new Date(`${key}-01T00:00:00Z`));
 }
 
 /** A time with its weekday, e.g. "Fri 23.10.2026, 21:00", for pauses that span days. */

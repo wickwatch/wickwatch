@@ -8,13 +8,17 @@ import { exportDeals, loadStatistics, type StatisticsDeps, type StatisticsQuery 
 const keys = (item: Type.TString, description: string) =>
   Type.Optional(Type.Array(item, { maxItems: 100, description: `${description}; repeat it for several` }));
 
-const Query = Type.Object({
+export const StatisticsQueryParams = Type.Object({
   days: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
   account: keys(Type.String({ minLength: 1, maxLength: 64 }), "Only these accounts, by number"),
   bot: keys(Type.String({ minLength: 1, maxLength: 500 }), "Only these bots: a `key` of `bots`"),
   instance: keys(Type.String({ minLength: 1, maxLength: 500 }), "Only these instances: a `key` of `instances`"),
   symbol: keys(Type.String({ minLength: 1, maxLength: 100 }), "Only these symbols"),
   side: keys(Type.String({ pattern: "^(buy|sell)$" }), "Only this direction: `buy` or `sell`"),
+  month: keys(
+    Type.String({ pattern: "^\\d{4}-(0[1-9]|1[0-2])$" }),
+    "Only trades closed in these months, e.g. `2026-12`",
+  ),
   weekday: keys(
     Type.String({ pattern: "^([0-6]|unknown)$" }),
     "Only trades opened on these weekdays: `0` for Sunday to `6`, or `unknown`",
@@ -27,7 +31,11 @@ const Query = Type.Object({
 });
 
 /** With one spelling per time zone, as formatters are kept for each; undefined for an unknown one. */
-function readQuery({ days, timeZone: zone, ...filters }: Type.Static<typeof Query>): StatisticsQuery | undefined {
+export function readStatisticsQuery({
+  days,
+  timeZone: zone,
+  ...filters
+}: Type.Static<typeof StatisticsQueryParams>): StatisticsQuery | undefined {
   if (zone === undefined) return { days, filters };
   const timeZone = canonicalTimeZone(zone);
   return timeZone === undefined ? undefined : { days, filters, timeZone };
@@ -39,20 +47,20 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
     {
       schema: {
         tags: ["overview"],
-        summary: "Key figures of the closed trades per bot, instance, symbol, account, side, weekday and hour",
+        summary: "Key figures of the closed trades per bot, instance, symbol, account, side, month, weekday and hour",
         description:
           "From the stored trades, without asking the broker. Without `days`, all trades. Money figures are per " +
           "currency (`money`) and never added up across currencies; win rate and R span the " +
           "currencies of a group, R only its trades with a known initial stop loss (`rTrades`). " +
-          "`weekday` and `hour` are those of the opening in `timeZone`. Filters of different kinds all apply; of several " +
+          "`month` is that of the closing, `weekday` and `hour` those of the opening, in `timeZone`. Filters of different kinds all apply; of several " +
           "values of one kind, any. " +
           "`incomplete` names accounts that miss trades of the range: `older` ones not loaded yet, or all since `until`.",
-        querystring: Query,
+        querystring: StatisticsQueryParams,
         response: { 200: Statistics, 400: ErrorBody, 404: ErrorBody, 502: ErrorBody, 503: ErrorBody },
       },
     },
     async (request, reply) => {
-      const query = readQuery(request.query);
+      const query = readStatisticsQuery(request.query);
       if (!query) return reply.code(400).send({ error: "invalid_timezone" });
       return (await loadStatistics(deps, query)) ?? reply.code(404).send({ error: "not_found" });
     },
@@ -69,7 +77,7 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
           "between the fields. The file name ends in `-incomplete` when trades of the range are missing (see `incomplete` " +
           "of `/statistics`).",
         querystring: Type.Object({
-          ...Query.properties,
+          ...StatisticsQueryParams.properties,
           decimal: Type.Optional(Type.Union([Type.Literal("point"), Type.Literal("comma")])),
         }),
         // No schema for 200 on purpose, as for the log file: the text goes out as it is.
@@ -78,7 +86,7 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
     },
     async (request, reply) => {
       const { decimal, ...rest } = request.query;
-      const query = readQuery(rest);
+      const query = readStatisticsQuery(rest);
       if (!query) return reply.code(400).send({ error: "invalid_timezone" });
       const file = await exportDeals(deps, { ...query, decimalComma: decimal === "comma" });
       if (!file) return reply.code(404).send({ error: "not_found" });

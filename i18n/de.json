@@ -551,6 +551,7 @@
       "symbol": "Symbol",
       "account": "Konto",
       "side": "Richtung",
+      "month": "Monat",
       "weekday": "Wochentag",
       "hour": "Uhrzeit",
       "heatmap": "Wochentag × Uhrzeit"
@@ -561,6 +562,7 @@
       "symbol": "Broker benennen denselben Markt manchmal unterschiedlich.",
       "account": "Manuelle Trades eingeschlossen.",
       "side": "Die Richtung der Position.",
+      "month": "Der Monat, in dem die Trades geschlossen wurden, in der Zeitzone {timeZone}. Bei einem begrenzten Zeitraum kann der erste Monat angeschnitten sein.",
       "weekday": "Der Wochentag, an dem die Trades eröffnet wurden, in der Zeitzone {timeZone}.",
       "hour": "Die Stunde, in der die Trades eröffnet wurden, in der Zeitzone {timeZone}.",
       "heatmap": "Wann die Trades eröffnet wurden, in der Zeitzone {timeZone}. Jede Zelle zeigt das Ergebnis und darunter, aus wie vielen Trades es stammt; je kräftiger die Farbe, desto größer das Ergebnis. Fette Ergebnisse stammen aus mindestens {min} Trades, andere können Zufall sein. Ein Klick auf eine Zelle zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst."
@@ -588,6 +590,7 @@
       "symbol": "Alle Symbole",
       "account": "Alle Konten",
       "side": "Buy und Sell",
+      "month": "Alle Monate",
       "weekday": "Alle Wochentage",
       "hour": "Ganzer Tag"
     },
@@ -600,7 +603,7 @@
     "narrowHint": "Ein Klick auf eine Zeile zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst.",
     "netIn": "Netto {currency}",
     "colourBy": "Einfärben nach",
-    "zoneHint": "Wochentag und Uhrzeit sind in der Zeitzone {timeZone} gefiltert.",
+    "zoneHint": "Monat, Wochentag und Uhrzeit sind in der Zeitzone {timeZone} gefiltert.",
     "notLoaded": "Nicht geladen.",
     "withoutOpening": "{count} Trade ohne bekannte Eröffnungszeit ist nicht dabei. | {count} Trades ohne bekannte Eröffnungszeit sind nicht dabei.",
     "coverage": "aus {count} von {total} Trades"
@@ -1231,7 +1234,7 @@
     "copy": "Token kopieren",
     "copied": "Kopiert",
     "mcpTitle": "MCP-Endpunkt",
-    "mcpIntro": "KI-Clients, die das Model Context Protocol sprechen, lesen hier Konten, Instanzen, Logs und Warnungen. Er ist nur lesend; Log-Text der Bots erreicht das Modell als nicht vertrauenswürdige Daten.",
+    "mcpIntro": "KI-Clients, die das Model Context Protocol sprechen, lesen hier Konten, Instanzen, Statistiken, Logs und Warnungen. Er ist nur lesend; Log-Text der Bots erreicht das Modell als nicht vertrauenswürdige Daten.",
     "mcpOn": "An",
     "mcpOff": "Aus",
     "mcpOffHint": "Auf dem Server ausgeschaltet (MCP=off). API-Tokens funktionieren weiter für die REST-API.",
