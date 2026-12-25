@@ -41,6 +41,7 @@ const STATS: Statistics = {
     symbol: [],
     side: [group("buy", 40, [money("USD", 1)])],
     account: [{ ...group("Main", 40, [money("USD", 1)]), account: "1111111" }],
+    month: [group("2026-11", 40, [money("USD", 1)]), group("2026-12", 40, [money("USD", 9)])],
     weekday: [
       group("1", 40, [money("USD", 1)]),
       group("0", 40, [money("USD", 9)]),
@@ -70,6 +71,7 @@ const STATS: Statistics = {
   bots: bots.map(({ key, name }) => ({ key, name: name! })),
   instances: [{ key: '["none"]' }, { key: '["instance","1111111","alpha"]', name: "alpha", account: "1111111" }],
   symbols: ["NAS100", "USTEC"].map((name) => ({ key: name, name })),
+  months: ["2026-11", "2026-12"].map((name) => ({ key: name, name })),
   timeZone: "Europe/Berlin",
   incomplete: [
     { number: "2222222", displayName: "Paused", older: true, paused: true, until: "2026-11-01T12:00:00.000Z" },
@@ -192,6 +194,46 @@ describe("StatisticsView", () => {
     expect(names()).toEqual(["09:00 AM–09:59 AM"]);
     await click("Bot");
     expect(names()[0]).toBe("Lucky");
+  });
+
+  it("compares by month in their order, offers the newest first and ignores one that does not exist", async () => {
+    await router.push("/statistics?month=2026-13&month=2026-10");
+    const { wrapper, field, names } = await render();
+    expect(searches).toEqual(["?days=90&month=2026-10"]);
+    expect(wrapper.text()).toContain("Month, weekday and time of day are filtered in the time zone Europe/Berlin");
+    // Not by its text alone: the chip of the filter begins with it, too.
+    await wrapper
+      .get(".card")
+      .findAll("button")
+      .find((b) => b.text() === "Month")!
+      .trigger("click");
+    expect(names()).toEqual(["November 2026", "December 2026", "Total"]);
+    await field("Month").get("button").trigger("click");
+    const offered = field("Month")
+      .findAll("label")
+      .map((l) => l.text());
+    // The chosen one has no trades in the range and is still offered, in its place.
+    expect(offered.slice(-3)).toEqual(["December 2026", "November 2026", "October 2026"]);
+    await wrapper.get('[aria-label="Only December 2026"]').trigger("click");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90&month=2026-12");
+  });
+
+  it("says when the time range leaves out trades of a chosen month, in every comparison", async () => {
+    const from = "2026-09-26T12:00:00.000Z";
+    answer = () => Promise.resolve(new Response(JSON.stringify({ ...STATS, range: { ...STATS.range, from } })));
+    const hint = "leaves out trades of a chosen month";
+    await router.push("/statistics?month=2026-10");
+    const { wrapper } = await render();
+    expect(wrapper.text()).not.toContain(hint);
+    await router.push("/statistics?month=2026-10&month=2026-09&by=heatmap");
+    await flushPromises();
+    // Where it is announced.
+    expect(wrapper.get(".notices[role=status]").text()).toContain(hint);
+    answer = () => Promise.resolve(new Response(JSON.stringify(STATS)));
+    await router.push("/statistics?month=2026-09&days=all");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain(hint);
   });
 
   it("asks for one bot, which stays chosen without trades, and exports what is shown", async () => {

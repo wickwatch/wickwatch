@@ -551,6 +551,7 @@
       "symbol": "Symbol",
       "account": "Account",
       "side": "Direction",
+      "month": "Month",
       "weekday": "Weekday",
       "hour": "Time of day",
       "heatmap": "Weekday × time"
@@ -561,6 +562,7 @@
       "symbol": "Brokers may name the same market differently.",
       "account": "Manual trades included.",
       "side": "The direction of the position.",
+      "month": "The month the trades closed in, in the time zone {timeZone}. Within a limited time range, the first month may be cut off.",
       "weekday": "The weekday the trades were opened on, in the time zone {timeZone}.",
       "hour": "The hour the trades were opened in, in the time zone {timeZone}.",
       "heatmap": "When the trades were opened, in the time zone {timeZone}. Each cell has the result and below it the number of trades it is from; the stronger the colour, the larger the result. Bold results are from at least {min} trades, others may be chance. Click a cell to see only its trades, then compare them by something else."
@@ -588,6 +590,7 @@
       "symbol": "All symbols",
       "account": "All accounts",
       "side": "Buy and sell",
+      "month": "All months",
       "weekday": "All weekdays",
       "hour": "All day"
     },
@@ -600,10 +603,11 @@
     "narrowHint": "Click a row to see only its trades, then compare them by something else.",
     "netIn": "Net {currency}",
     "colourBy": "Colour by",
-    "zoneHint": "Weekday and time of day are filtered in the time zone {timeZone}.",
+    "zoneHint": "Month, weekday and time of day are filtered in the time zone {timeZone}.",
     "notLoaded": "Not loaded.",
     "withoutOpening": "{count} trade without a known opening time is not shown. | {count} trades without a known opening time are not shown.",
-    "coverage": "from {count} of {total} trades"
+    "coverage": "from {count} of {total} trades",
+    "monthCutOff": "The time range leaves out trades of a chosen month. Choose “All” to count whole months."
   },
   "trade": {
     "opened": "Opened",
@@ -1231,7 +1235,7 @@
     "copy": "Copy token",
     "copied": "Copied",
     "mcpTitle": "MCP endpoint",
-    "mcpIntro": "AI clients that speak the Model Context Protocol read accounts, instances, logs and alerts here. It is read-only; log text written by bots reaches the model as untrusted data.",
+    "mcpIntro": "AI clients that speak the Model Context Protocol read accounts, instances, statistics, logs and alerts here. It is read-only; log text written by bots reaches the model as untrusted data.",
     "mcpOn": "On",
     "mcpOff": "Off",
     "mcpOffHint": "Switched off on the server (MCP=off). API tokens still work for the REST API.",

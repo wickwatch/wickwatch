@@ -4,7 +4,8 @@ import { DealStats } from "./instance";
 
 /**
  * What the figures are grouped and filtered by. `bot` is an algo in all its versions, on whatever instances it ran;
- * `side` is the direction of the position; `weekday` and `hour` are those the trades were opened in.
+ * `side` is the direction of the position; `month` is the one the trades closed in, as their result counts then;
+ * `weekday` and `hour` are those they were opened in.
  */
 export const StatisticsDimension = Type.Union([
   Type.Literal("bot"),
@@ -12,6 +13,7 @@ export const StatisticsDimension = Type.Union([
   Type.Literal("symbol"),
   Type.Literal("account"),
   Type.Literal("side"),
+  Type.Literal("month"),
   Type.Literal("weekday"),
   Type.Literal("hour"),
 ]);
@@ -44,8 +46,9 @@ export const TradeGroup = Type.Object({
   /** Unique within its dimension; filters take it. */
   key: Type.String(),
   /**
-   * A `weekday` is a number, "0" for Sunday, and so is an `hour`, "0" to "23". Missing for the trades of no instance
-   * (manual ones, unclear ones) in `bot` and `instance`, and for those without a known opening time in the last two.
+   * A `month` is a year and month, e.g. "2026-12". A `weekday` is a number, "0" for Sunday, and so is an `hour`, "0" to
+   * "23". Missing for the trades of no instance (manual ones, unclear ones) in `bot` and `instance`, and for those without
+   * a known opening time in `weekday` and `hour`.
    */
   name: Type.Optional(Type.String()),
   /** The account number, for `instance` and `account`, and a `bot` that counts by its instance. */
@@ -88,17 +91,20 @@ export const Statistics = Type.Object({
     account: Type.Array(TradeGroup),
     /** Named "buy" and "sell". */
     side: Type.Array(TradeGroup),
+    /** Oldest first; the range may begin within the first one. */
+    month: Type.Array(TradeGroup),
     /** From Monday on. */
     weekday: Type.Array(TradeGroup),
     hour: Type.Array(TradeGroup),
   }),
   /** Weekday by hour, only those with trades and in no order; trades without a known opening time are not in it. */
   heatmap: Type.Array(HeatmapCell),
-  /** What to filter by: the bots, instances and symbols with trades in the range and accounts, whatever else is filtered. */
+  /** What to filter by: the bots, instances, symbols and months (oldest first) with trades in the range and accounts, whatever else is filtered. */
   bots: Type.Array(StatisticsOption),
   instances: Type.Array(StatisticsOption),
   symbols: Type.Array(StatisticsOption),
-  /** The time zone of `weekday` and `hour`. */
+  months: Type.Array(StatisticsOption),
+  /** The time zone of `month`, `weekday` and `hour`. */
   timeZone: Type.String(),
   /** The accounts asked for that miss trades of the range. */
   incomplete: Type.Array(

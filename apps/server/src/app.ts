@@ -231,7 +231,7 @@ export async function buildApp({
     marketHours,
     prefix: api,
   });
-  await app.register(statisticsRoutes, {
+  const statistics = {
     db,
     accounts,
     deals: dealStore,
@@ -239,8 +239,8 @@ export async function buildApp({
     brokerId: adapters.broker.id,
     labelPrefix,
     pause,
-    prefix: api,
-  });
+  };
+  await app.register(statisticsRoutes, { ...statistics, prefix: api });
   await app.register(credentialRoutes, { db, cipher, adapters, prefix: api });
   await app.register(accountRoutes, {
     adapters,
@@ -303,6 +303,7 @@ export async function buildApp({
       history,
       marketHours,
       positionHistory,
+      statistics,
       cipher,
     });
   }

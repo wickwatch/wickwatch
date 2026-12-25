@@ -110,6 +110,7 @@ describe("MCP endpoint", () => {
       "get_account",
       "get_position_changes",
       "get_instance",
+      "get_statistics",
       "get_instance_logs",
       "list_parameter_templates",
       "get_host_status",
@@ -248,6 +249,48 @@ describe("MCP endpoint", () => {
 
     const host = parsed(await callTool(token, "get_host_status")) as { cpu?: unknown };
     expect(host).toBeTypeOf("object");
+  });
+
+  it("returns the statistics of one dimension, filtered, with account numbers as numbers or strings", async () => {
+    const { token } = await setup();
+    const { id } = await t.db
+      .selectFrom("accounts")
+      .select("id")
+      .where("number", "=", "1111111")
+      .executeTakeFirstOrThrow();
+    await t.db.deleteFrom("deals").execute();
+    const row = { account_id: id, fill: 0, side: "buy", volume: 1, price: 110, pnl: 10 } as const;
+    await t.db
+      .insertInto("deals")
+      .values([
+        { ...row, deal_id: "1", position_id: "1", symbol: "GER40", time: "2026-10-05T10:00:00.000Z" },
+        { ...row, deal_id: "2", position_id: "2", symbol: "US30", time: "2026-10-31T23:30:00.000Z" },
+      ])
+      .execute();
+    interface Answer {
+      groupBy: string;
+      total: { trades: number };
+      groups: { key: string }[];
+    }
+    const read = async (args: object) => {
+      const answer = parsed(await callTool(token, "get_statistics", args)) as Answer;
+      return [answer.groupBy, answer.total.trades, ...answer.groups.map((g) => g.key)];
+    };
+    expect(await read({ groupBy: "month" })).toEqual(["month", 2, "2026-10"]);
+    expect(await read({ groupBy: "month", timeZone: "Europe/Berlin", account: [1111111] })).toEqual([
+      "month",
+      2,
+      "2026-10",
+      "2026-11",
+    ]);
+    expect(await read({ groupBy: "symbol", symbol: ["US30"], account: ["1111111"] })).toEqual(["symbol", 1, "US30"]);
+    expect((await read({})).slice(0, 2)).toEqual(["bot", 2]);
+    const error = async (args: object) => (await callTool(token, "get_statistics", args)).content[0]?.text;
+    expect(await error({ account: ["999"] })).toBe("Error: not_found");
+    expect(await error({ timeZone: "Mars/Base" })).toBe("Error: invalid_input");
+    expect(await error({ month: ["2026-13"] })).toMatch(/^Invalid arguments/);
+    // Not the figures of all trades for a misnamed filter.
+    expect(await error({ months: ["2026-10"] })).toMatch(/^Invalid arguments/);
   });
 
   it("lists parameter templates with their parameter names, never their values, also for admins", async () => {

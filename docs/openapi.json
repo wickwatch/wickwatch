@@ -6037,11 +6037,11 @@
     },
     "/api/v1/statistics": {
       "get": {
-        "summary": "Key figures of the closed trades per bot, instance, symbol, account, side, weekday and hour",
+        "summary": "Key figures of the closed trades per bot, instance, symbol, account, side, month, weekday and hour",
         "tags": [
           "overview"
         ],
-        "description": "From the stored trades, without asking the broker. Without `days`, all trades. Money figures are per currency (`money`) and never added up across currencies; win rate and R span the currencies of a group, R only its trades with a known initial stop loss (`rTrades`). `weekday` and `hour` are those of the opening in `timeZone`. Filters of different kinds all apply; of several values of one kind, any. `incomplete` names accounts that miss trades of the range: `older` ones not loaded yet, or all since `until`.",
+        "description": "From the stored trades, without asking the broker. Without `days`, all trades. Money figures are per currency (`money`) and never added up across currencies; win rate and R span the currencies of a group, R only its trades with a known initial stop loss (`rTrades`). `month` is that of the closing, `weekday` and `hour` those of the opening, in `timeZone`. Filters of different kinds all apply; of several values of one kind, any. `incomplete` names accounts that miss trades of the range: `older` ones not loaded yet, or all since `until`.",
         "parameters": [
           {
             "schema": {
@@ -6066,7 +6066,7 @@
             "in": "query",
             "name": "account",
             "required": false,
-            "description": "Only these accounts, by number; repeat it for several"
+            "description": "Only these accounts, by number; any of several"
           },
           {
             "schema": {
@@ -6081,7 +6081,7 @@
             "in": "query",
             "name": "bot",
             "required": false,
-            "description": "Only these bots: a `key` of `bots`; repeat it for several"
+            "description": "Only these bots: a `key` of `bots`; any of several"
           },
           {
             "schema": {
@@ -6096,7 +6096,7 @@
             "in": "query",
             "name": "instance",
             "required": false,
-            "description": "Only these instances: a `key` of `instances`; repeat it for several"
+            "description": "Only these instances: a `key` of `instances`; any of several"
           },
           {
             "schema": {
@@ -6111,7 +6111,7 @@
             "in": "query",
             "name": "symbol",
             "required": false,
-            "description": "Only these symbols; repeat it for several"
+            "description": "Only these symbols; any of several"
           },
           {
             "schema": {
@@ -6125,7 +6125,21 @@
             "in": "query",
             "name": "side",
             "required": false,
-            "description": "Only this direction: `buy` or `sell`; repeat it for several"
+            "description": "Only this direction: `buy` or `sell`; any of several"
+          },
+          {
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+              },
+              "maxItems": 100
+            },
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "description": "Only trades closed in these months, e.g. `2026-12`; any of several"
           },
           {
             "schema": {
@@ -6139,7 +6153,7 @@
             "in": "query",
             "name": "weekday",
             "required": false,
-            "description": "Only trades opened on these weekdays: `0` for Sunday to `6`, or `unknown`; repeat it for several"
+            "description": "Only trades opened on these weekdays: `0` for Sunday to `6`, or `unknown`; any of several"
           },
           {
             "schema": {
@@ -6153,7 +6167,7 @@
             "in": "query",
             "name": "hour",
             "required": false,
-            "description": "Only trades opened in these hours: `0` to `23`, or `unknown`; repeat it for several"
+            "description": "Only trades opened in these hours: `0` to `23`, or `unknown`; any of several"
           },
           {
             "schema": {
@@ -6190,6 +6204,7 @@
                     "bots",
                     "instances",
                     "symbols",
+                    "months",
                     "timeZone",
                     "incomplete"
                   ],
@@ -6301,6 +6316,7 @@
                         "symbol",
                         "account",
                         "side",
+                        "month",
                         "weekday",
                         "hour"
                       ],
@@ -6830,6 +6846,111 @@
                             }
                           }
                         },
+                        "month": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "key",
+                              "stats"
+                            ],
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "ref": {
+                                "type": "string"
+                              },
+                              "stats": {
+                                "type": "object",
+                                "required": [
+                                  "trades",
+                                  "wins",
+                                  "losses",
+                                  "longestWinStreak",
+                                  "longestLossStreak",
+                                  "money"
+                                ],
+                                "properties": {
+                                  "trades": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "wins": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "losses": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "winRate": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "averageR": {
+                                    "type": "number"
+                                  },
+                                  "totalR": {
+                                    "type": "number"
+                                  },
+                                  "rTrades": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "longestWinStreak": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "longestLossStreak": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "money": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "currency",
+                                        "net",
+                                        "maxDrawdown"
+                                      ],
+                                      "properties": {
+                                        "currency": {
+                                          "type": "string"
+                                        },
+                                        "profitFactor": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "averageWin": {
+                                          "type": "number"
+                                        },
+                                        "averageLoss": {
+                                          "type": "number"
+                                        },
+                                        "net": {
+                                          "type": "number"
+                                        },
+                                        "maxDrawdown": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
                         "weekday": {
                           "type": "array",
                           "items": {
@@ -7156,6 +7277,26 @@
                         }
                       }
                     },
+                    "months": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "account": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
                     "timeZone": {
                       "type": "string"
                     },
@@ -7334,7 +7475,7 @@
             "in": "query",
             "name": "account",
             "required": false,
-            "description": "Only these accounts, by number; repeat it for several"
+            "description": "Only these accounts, by number; any of several"
           },
           {
             "schema": {
@@ -7349,7 +7490,7 @@
             "in": "query",
             "name": "bot",
             "required": false,
-            "description": "Only these bots: a `key` of `bots`; repeat it for several"
+            "description": "Only these bots: a `key` of `bots`; any of several"
           },
           {
             "schema": {
@@ -7364,7 +7505,7 @@
             "in": "query",
             "name": "instance",
             "required": false,
-            "description": "Only these instances: a `key` of `instances`; repeat it for several"
+            "description": "Only these instances: a `key` of `instances`; any of several"
           },
           {
             "schema": {
@@ -7379,7 +7520,7 @@
             "in": "query",
             "name": "symbol",
             "required": false,
-            "description": "Only these symbols; repeat it for several"
+            "description": "Only these symbols; any of several"
           },
           {
             "schema": {
@@ -7393,7 +7534,21 @@
             "in": "query",
             "name": "side",
             "required": false,
-            "description": "Only this direction: `buy` or `sell`; repeat it for several"
+            "description": "Only this direction: `buy` or `sell`; any of several"
+          },
+          {
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+              },
+              "maxItems": 100
+            },
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "description": "Only trades closed in these months, e.g. `2026-12`; any of several"
           },
           {
             "schema": {
@@ -7407,7 +7562,7 @@
             "in": "query",
             "name": "weekday",
             "required": false,
-            "description": "Only trades opened on these weekdays: `0` for Sunday to `6`, or `unknown`; repeat it for several"
+            "description": "Only trades opened on these weekdays: `0` for Sunday to `6`, or `unknown`; any of several"
           },
           {
             "schema": {
@@ -7421,7 +7576,7 @@
             "in": "query",
             "name": "hour",
             "required": false,
-            "description": "Only trades opened in these hours: `0` to `23`, or `unknown`; repeat it for several"
+            "description": "Only trades opened in these hours: `0` to `23`, or `unknown`; any of several"
           },
           {
             "schema": {

@@ -87,7 +87,7 @@ export const botKey = (i: StatisticsDeal): string =>
 export type StatisticsFilters = Partial<Record<StatisticsDimension, readonly string[] | undefined>>;
 
 export interface StatisticsOptions {
-  /** IANA time zone for weekdays and hours. */
+  /** IANA time zone for months, weekdays and hours. */
   timeZone?: string | undefined;
   filters?: StatisticsFilters | undefined;
 }
@@ -107,6 +107,10 @@ function keysIn(timeZone: string): Record<StatisticsDimension, (item: Statistics
     symbol: (i) => i.deal.symbol,
     account: (i) => i.account.number,
     side: (i) => i.deal.side,
+    month: ({ deal }) => {
+      const { year, month } = zonedParts(new Date(deal.time), timeZone);
+      return `${String(year)}-${String(month).padStart(2, "0")}`;
+    },
     weekday: byOpening((opened) => zonedDay(opened, timeZone).weekday),
     hour: byOpening((opened) => zonedParts(opened, timeZone).hour),
   };
@@ -129,7 +133,7 @@ export function filterDeals(
 export function buildStatistics(
   items: StatisticsDeal[],
   { timeZone = "UTC", filters }: StatisticsOptions = {},
-): Pick<Statistics, "total" | "groups" | "heatmap" | "bots" | "instances" | "symbols" | "timeZone"> {
+): Pick<Statistics, "total" | "groups" | "heatmap" | "bots" | "instances" | "symbols" | "months" | "timeZone"> {
   const all = [...items].sort((a, b) => a.deal.time.localeCompare(b.deal.time));
   const sorted = filterDeals(all, { timeZone, filters });
   const keys = keysIn(timeZone);
@@ -142,6 +146,7 @@ export function buildStatistics(
     symbol: ({ deal }) => ({ name: deal.symbol }),
     account: ({ account }) => ({ name: account.displayName, account: account.number }),
     side: ({ deal }) => ({ name: deal.side }),
+    month: (i) => ({ name: keys.month(i) }),
     weekday: (i) => opening(keys.weekday(i)),
     hour: (i) => opening(keys.hour(i)),
   };
@@ -185,6 +190,8 @@ export function buildStatistics(
       symbol: groups("symbol"),
       account: groups("account"),
       side: groups("side"),
+      // In their order already, as the deals are by closing time.
+      month: groups("month"),
       weekday: inOrder(groups("weekday"), (day) => (day + 6) % 7),
       hour: inOrder(groups("hour")),
     },
@@ -192,6 +199,7 @@ export function buildStatistics(
     bots: options("bot"),
     instances: options("instance"),
     symbols: options("symbol"),
+    months: options("month"),
     timeZone,
   };
 }

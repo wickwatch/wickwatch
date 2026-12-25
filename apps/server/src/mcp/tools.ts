@@ -1,9 +1,16 @@
-import { AdapterError, deployedConfigVersion, withoutSecretValues, type LogLine } from "@wickwatch/core";
+import {
+  AdapterError,
+  deployedConfigVersion,
+  StatisticsDimension,
+  withoutSecretValues,
+  type LogLine,
+} from "@wickwatch/core";
 import Type from "typebox";
 import { findAccountId, type AccountDirectory } from "../accounts";
 import type { Adapters } from "../adapters";
 import type { Db } from "../db";
 import { Ref } from "../routes/instances";
+import { readStatisticsQuery, StatisticsQueryParams } from "../routes/statistics";
 import { audit, AUDIT_MAX_LIMIT, readAuditLog } from "../services/audit";
 import type { DealHistory } from "../services/deal-history";
 import { loadHostStatus } from "../services/host-status";
@@ -15,6 +22,7 @@ import type { MarketHoursCache } from "../services/market-hours";
 import type { OverviewLoader } from "../services/overview";
 import { listTemplates, withParameterNames } from "../services/parameter-templates";
 import type { PositionHistory } from "../services/position-history";
+import { loadStatistics, type StatisticsDeps } from "../services/statistics";
 import type { Cipher } from "../security/cipher";
 import { defineTool, type McpTool } from "./protocol";
 
@@ -30,6 +38,7 @@ export interface ToolDeps {
   history: DealHistory;
   marketHours: MarketHoursCache;
   positionHistory: PositionHistory;
+  statistics: StatisticsDeps;
   /** Reads parameter values and the parameter names of templates; without the master key there are none. */
   cipher: Cipher | undefined;
 }
@@ -51,6 +60,15 @@ const Since = Type.String({ format: "date-time", description: "ISO 8601 time in 
 /** An all-digit id such as an account number: clients and models send it as a JSON number just as often as a string. */
 const Digits = (description: string) =>
   Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Integer({ minimum: 0 })], { description });
+
+/** A filter whose keys are not the names people use. */
+const GroupKeys = (dimension: "bot" | "instance") =>
+  Type.Optional(
+    Type.Array(Type.String({ minLength: 1, maxLength: 500 }), {
+      maxItems: 100,
+      description: `Only these: the \`key\` of groups from a call with \`groupBy\` ${dimension}, not their name.`,
+    }),
+  );
 
 /** The read-only tools of the MCP endpoint; they give the same data as the REST API, for the token's role. */
 export function wickwatchTools(deps: ToolDeps): McpTool[] {
@@ -134,6 +152,48 @@ export function wickwatchTools(deps: ToolDeps): McpTool[] {
           days ?? 30,
           log,
         ),
+    }),
+    defineTool({
+      name: "get_statistics",
+      title: "Statistics",
+      description:
+        "Key figures of the closed trades of all accounts, in total and per group of one dimension (`groupBy`): trades, " +
+        "win rate, average and total R, longest series of wins and losses and, per currency in `money`, net result with " +
+        "costs, profit factor and max. drawdown of the realised result. Call it again with a group's `key` as a filter " +
+        "to look into that group by another dimension, e.g. a bot by month, then its weakest month by symbol. Filters of " +
+        "different kinds all apply; of several values of one kind, any. `month` is the one the trades closed in, " +
+        "`weekday` (0 is Sunday) and `hour` those they were opened in, in `timeZone`. Never add up amounts of different " +
+        "currencies; compare by R across accounts, which only covers `rTrades` of the trades. A difference between groups " +
+        "with fewer than about 30 trades may be chance: name the number of trades. `incomplete` names accounts that miss " +
+        "trades of the range, and with `days` the first month may be cut off.",
+      // Strict: a misnamed filter would otherwise be passed over, and the figures of all trades taken for its own.
+      input: Type.Object(
+        {
+          groupBy: Type.Optional(StatisticsDimension),
+          ...StatisticsQueryParams.properties,
+          bot: GroupKeys("bot"),
+          instance: GroupKeys("instance"),
+          days: Type.Optional(
+            Type.Integer({
+              minimum: 1,
+              maximum: 3650,
+              description: "Only trades closed in the last days; default all.",
+            }),
+          ),
+          account: Type.Optional(
+            Type.Array(Digits("Account number."), { maxItems: 100, description: "Only these accounts, by number" }),
+          ),
+        },
+        { additionalProperties: false },
+      ),
+      run: async ({ groupBy = "bot", account, ...rest }) => {
+        const query = readStatisticsQuery({ ...rest, ...(account ? { account: account.map(String) } : {}) });
+        if (!query) throw new AdapterError("invalid_input", "Unknown time zone");
+        const found = await loadStatistics(deps.statistics, query);
+        if (!found) throw new AdapterError("not_found", "Unknown account");
+        const { range, timeZone, total, groups, incomplete } = found;
+        return { range, timeZone, groupBy, total, groups: groups[groupBy], incomplete };
+      },
     }),
     defineTool({
       name: "get_instance_logs",
