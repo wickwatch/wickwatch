@@ -4,6 +4,8 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.15.0 – 2026-12-25
+
 ### Added
 - **Holiday calendars:** schedules can pause for the holidays of an exchange instead of days typed in one by one, on request also on days it closes early. Calendars for NYSE/Nasdaq, Xetra/Frankfurt, London, Euronext, Tokyo and Hong Kong, and one for CFDs on gold and US indices, come with wickwatch (`templates/holidays/`) and get new years with updates; your changes to them stay. Calendars of your own can be typed in or imported from an `.ics` file. An alert says when a calendar in use has no days for the coming year. Existing schedules stay as they are.
 - **Statistics** page: closed trades compared by bot (all versions together), instance, symbol or account, over 30, 90 or 365 days or all, for all accounts or one: trades, win rate, profit factor, average and total R, net result and max. drawdown. Amounts in different currencies are never added up, and groups with fewer than 30 trades are marked. Also in the API (`GET /statistics`).

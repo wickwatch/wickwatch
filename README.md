@@ -21,7 +21,7 @@ wickwatch starts with a **demo adapter**: fake accounts, instances, positions an
 With Docker:
 
 ```sh
-docker run --rm -p 3000:3000 -e MASTER_KEY="$(openssl rand -base64 32)" -v wickwatch-data:/app/data ghcr.io/wickwatch/wickwatch:0.14.1
+docker run --rm -p 3000:3000 -e MASTER_KEY="$(openssl rand -base64 32)" -v wickwatch-data:/app/data ghcr.io/wickwatch/wickwatch:0.15.0
 ```
 
 To build the image yourself instead: `docker build -t wickwatch .` and run `wickwatch` in place of the image name.
@@ -47,7 +47,7 @@ How to use it: [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md). Running real bots and
 - **Instance detail:** key figures, realised P&L curve (7, 30, 90 days or all), live log, open positions with costs and current R, pending orders and trade history with risk in % and R per trade; a details panel per position, order and trade.
 - **Accounts:** broker logins stored encrypted, an account page with all its bots, positions and orders, and an **emergency stop** that stops the account's bots, cancels its orders and closes its positions (with confirmation, audit-logged).
 - **Statistics:** closed trades of all accounts compared by bot, instance, symbol, account, weekday or time of day: win rate, profit factor, R, net result, max. drawdown and streaks, with CSV export.
-- **Schedules:** pause bots on weekends, holidays and around economic news (from a calendar such as Forex Factory's), and start them again afterwards.
+- **Schedules:** pause bots on weekends, on exchange holidays (calendars for NYSE/Nasdaq, Xetra, London, Euronext, Tokyo and Hong Kong included) and around economic news (from a calendar such as Forex Factory's), and start them again afterwards.
 - **Log rules:** restart or stop a bot when its log shows a line you name (text or regular expression), optionally only if it does not report itself fine again in time; with cooldown, daily limit and an alert.
 - **Sign of life:** an alert, and if you want a restart, when a bot that logs signs of life stays silent although its market is open.
 - **Prop challenges:** a profile per account with profit target, daily loss (reset time and zone, balance or equity), max drawdown (static, trailing, or trailing on the end-of-day balance), minimum trading days, duration and the days without a trade after which the firm closes an inactive account. Templates for FTMO and The Trading Pit. An optional **loss guard** runs the emergency stop when a limit is nearly used up.
