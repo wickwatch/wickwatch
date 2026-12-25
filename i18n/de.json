@@ -602,7 +602,8 @@
     "colourBy": "Einfärben nach",
     "zoneHint": "Wochentag und Uhrzeit sind in der Zeitzone {timeZone} gefiltert.",
     "notLoaded": "Nicht geladen.",
-    "withoutOpening": "{count} Trade ohne bekannte Eröffnungszeit ist nicht dabei. | {count} Trades ohne bekannte Eröffnungszeit sind nicht dabei."
+    "withoutOpening": "{count} Trade ohne bekannte Eröffnungszeit ist nicht dabei. | {count} Trades ohne bekannte Eröffnungszeit sind nicht dabei.",
+    "coverage": "aus {count} von {total} Trades"
   },
   "trade": {
     "opened": "Eröffnet",

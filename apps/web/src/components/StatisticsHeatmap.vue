@@ -59,7 +59,8 @@ const rows = computed(() =>
       const cell = byPlace.value.get(`${weekday} ${hour}`);
       if (!cell) return { weekday };
       const { value, trades } = read(cell);
-      const few = trades < props.fewTrades;
+      const few = trades > 0 && trades < props.fewTrades;
+      const partly = trades < cell.trades;
       // Small amounts with decimals: rounded to 0 they would lose their sign.
       const digits = metric.value === "R" || Math.abs(value ?? 0) < 10 ? 2 : 0;
       const strength = value === undefined || !highest.value ? 0 : Math.abs(value) / highest.value;
@@ -68,15 +69,17 @@ const rows = computed(() =>
         weekday,
         shown: {
           text,
-          trades,
-          few,
+          trades: partly ? `${String(trades)}/${String(cell.trades)}` : String(trades),
+          sound: trades >= props.fewTrades,
           tone: (value ?? 0) < 0 ? "heat--negative" : "heat--positive",
           strength: `${String(Math.round(strength * 45))}%`,
           pressed: props.chosen?.weekday === weekday && props.chosen.hour === hour,
           label: [
             `${weekdayName(locale.value, Number(weekday))} ${clock(hour)}`,
             value === undefined ? text : `${text} ${metric.value ?? ""}`,
-            t("statistics.loaded", { count: trades }, trades),
+            partly
+              ? t("statistics.coverage", { count: trades, total: cell.trades })
+              : t("statistics.loaded", { count: trades }, trades),
             ...(few ? [t("statistics.few")] : []),
           ].join(", "),
         },
@@ -121,7 +124,7 @@ const rows = computed(() =>
                 v-if="shown"
                 type="button"
                 class="heat mono"
-                :class="[shown.tone, { 'heat--sound': !shown.few }]"
+                :class="[shown.tone, { 'heat--sound': shown.sound }]"
                 :style="{ '--strength': shown.strength }"
                 :aria-label="shown.label"
                 :aria-pressed="shown.pressed"

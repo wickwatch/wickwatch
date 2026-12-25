@@ -270,15 +270,15 @@ describe("StatisticsView", () => {
     const cells = () => wrapper.findAll(".heat").map((c) => c.attributes("aria-label"));
     expect(cells()).toEqual([
       "Monday 09:00 AM, +100 USD, 40 trades",
-      "Tuesday 11:00 AM, −50 USD, 5 trades, few trades",
+      "Tuesday 11:00 AM, −50 USD, from 5 of 40 trades, few trades",
     ]);
     await click("Net EUR");
     // Cents keep their sign.
-    expect(cells()[1]).toBe("Tuesday 11:00 AM, −0.40 EUR, 35 trades");
+    expect(cells()[1]).toBe("Tuesday 11:00 AM, −0.40 EUR, from 35 of 40 trades");
     await click("Avg R");
     expect(cells()).toEqual([
-      "Monday 09:00 AM, +0.25 R, 2 trades, few trades",
-      "Tuesday 11:00 AM, –, 0 trades, few trades",
+      "Monday 09:00 AM, +0.25 R, from 2 of 40 trades, few trades",
+      "Tuesday 11:00 AM, –, from 0 of 40 trades",
     ]);
 
     await wrapper.findAll(".heat")[1]!.trigger("click");
@@ -308,6 +308,27 @@ describe("StatisticsView", () => {
       await flushPromises();
       expect(searches.at(-1)).toBe(expected);
     }
+  });
+
+  it("undoes a row click also after a cell of the same weekday was clicked", async () => {
+    await router.push("/statistics?by=weekday&weekday=1&weekday=0");
+    const { wrapper, click } = await render();
+    const press = async (selector: string) => {
+      await wrapper.get(selector).trigger("click");
+      await flushPromises();
+      return searches.at(-1);
+    };
+    expect(await press('[aria-label="Only Monday"]')).toBe("?days=90&weekday=1");
+    await click("Weekday × time");
+    expect(await press(".heat")).toBe("?days=90&weekday=1&hour=9");
+    expect(await press(".heat")).toBe("?days=90&weekday=1");
+    // By its full text: the chip starts with "Weekday", too.
+    await wrapper
+      .findAll(".card button")
+      .find((b) => b.text() === "Weekday")!
+      .trigger("click");
+    await flushPromises();
+    expect(await press('[aria-label="Only Monday"]')).toBe("?days=90&weekday=1&weekday=0");
   });
 
   it("brings back several values chosen before a row was clicked", async () => {

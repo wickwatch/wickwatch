@@ -83,11 +83,14 @@ function select(change: Partial<Selection>) {
   void router.replace({ query });
 }
 function setFilter(d: StatisticsDimension, keys: string[]) {
-  before.delete(d);
+  for (const [kind, earlier] of before) if (d in earlier) before.delete(kind);
   select({ filters: { ...selection.value.filters, [d]: keys } });
 }
-/** What was chosen before a click narrowed it down to one value, for the second click. */
-const before = new Map<StatisticsDimension, string[]>();
+/**
+ * What was chosen before a click narrowed it down to one value, for the second click. Per kind of click (a row of a
+ * dimension, a cell of the heatmap), as one can follow the other.
+ */
+const before = new Map<string, Partial<Filters>>();
 
 const days = computed(() => selection.value.days);
 const view = computed(() => selection.value.by);
@@ -319,13 +322,12 @@ const isOnly = ({ key }: TradeGroup) => {
 function narrowTo(target: Partial<Record<StatisticsDimension, string>>) {
   const entries = Object.entries(target) as [StatisticsDimension, string][];
   const again = entries.every(([d, key]) => isOnlyKey(filters.value[d], key));
-  const next = { ...filters.value };
-  for (const [d, key] of entries) {
-    next[d] = again ? (before.get(d) ?? []) : [key];
-    if (again) before.delete(d);
-    else before.set(d, filters.value[d]);
-  }
-  select({ filters: next });
+  const kind = entries.map(([d]) => d).join();
+  const earlier = before.get(kind);
+  if (again) before.delete(kind);
+  else before.set(kind, Object.fromEntries(entries.map(([d]) => [d, filters.value[d]])));
+  const next = entries.map(([d, key]) => [d, again ? (earlier?.[d] ?? []) : [key]]);
+  select({ filters: { ...filters.value, ...(Object.fromEntries(next) as Partial<Filters>) } });
 }
 const narrow = (group: TradeGroup) => narrowTo({ [dimension.value]: group.key });
 /** The cell of the heatmap that is the only one chosen. */
