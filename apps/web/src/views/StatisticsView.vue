@@ -10,6 +10,7 @@ import AppSpinner from "../components/AppSpinner.vue";
 import FilterSelect from "../components/FilterSelect.vue";
 import IconButton from "../components/IconButton.vue";
 import SignedValue from "../components/SignedValue.vue";
+import StatisticsHeatmap from "../components/StatisticsHeatmap.vue";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import { accountLabel, formatDateTime, formatNumber, formatPercent, usesDecimalComma, weekdayName } from "../format";
 
@@ -36,10 +37,14 @@ const FIXED: Partial<Record<StatisticsDimension, string[]>> = { side: ["buy", "s
 /** Below that, a good or bad result says little about the bot. */
 const FEW_TRADES = 30;
 
+/** Besides a table per dimension: weekday by hour. */
+const VIEWS = [...DIMENSIONS, "heatmap"] as const;
+type View = (typeof VIEWS)[number];
+
 type Filters = Record<StatisticsDimension, string[]>;
 interface Selection {
   days: Range;
-  by: StatisticsDimension;
+  by: View;
   filters: Filters;
 }
 
@@ -54,7 +59,7 @@ function readQuery(query: LocationQuery): Selection {
   ) as Filters;
   return {
     days: RANGES.find((r) => String(r) === values("days")[0]) ?? DEFAULT_RANGE,
-    by: DIMENSIONS.find((d) => d === values("by")[0]) ?? "bot",
+    by: VIEWS.find((d) => d === values("by")[0]) ?? "bot",
     filters,
   };
 }
@@ -78,14 +83,19 @@ function select(change: Partial<Selection>) {
   void router.replace({ query });
 }
 function setFilter(d: StatisticsDimension, keys: string[]) {
-  before.delete(d);
+  for (const [kind, earlier] of before) if (d in earlier) before.delete(kind);
   select({ filters: { ...selection.value.filters, [d]: keys } });
 }
-/** What was chosen before a click narrowed it down to one value, for the second click. */
-const before = new Map<StatisticsDimension, string[]>();
+/**
+ * What was chosen before a click narrowed it down to one value, for the second click. Per kind of click (a row of a
+ * dimension, a cell of the heatmap), as one can follow the other.
+ */
+const before = new Map<string, Partial<Filters>>();
 
 const days = computed(() => selection.value.days);
-const dimension = computed(() => selection.value.by);
+const view = computed(() => selection.value.by);
+/** What the table compares by; behind the heatmap, one of its two. */
+const dimension = computed(() => (view.value === "heatmap" ? "weekday" : view.value));
 const filters = computed(() => selection.value.filters);
 
 /** For weekdays and hours; all other times on the page are the browser's, too. */
@@ -308,13 +318,26 @@ const isOnlyKey = (chosen: string[], key: string) => chosen.length === 1 && chos
 const isOnly = ({ key }: TradeGroup) => {
   return isOnlyKey(filters.value[dimension.value], key);
 };
-function narrow(group: TradeGroup) {
-  const d = dimension.value;
-  const earlier = before.get(d) ?? [];
-  const chosen = filters.value[d];
-  setFilter(d, isOnly(group) ? earlier : [group.key]);
-  if (!isOnlyKey(chosen, group.key)) before.set(d, chosen);
+/** Leaves one value in each dimension given; when they are the only ones already, brings back what was chosen before. */
+function narrowTo(target: Partial<Record<StatisticsDimension, string>>) {
+  const entries = Object.entries(target) as [StatisticsDimension, string][];
+  const again = entries.every(([d, key]) => isOnlyKey(filters.value[d], key));
+  const kind = entries.map(([d]) => d).join();
+  const earlier = before.get(kind);
+  if (again) before.delete(kind);
+  else before.set(kind, Object.fromEntries(entries.map(([d]) => [d, filters.value[d]])));
+  const next = entries.map(([d, key]) => [d, again ? (earlier?.[d] ?? []) : [key]]);
+  select({ filters: { ...filters.value, ...(Object.fromEntries(next) as Partial<Filters>) } });
 }
+const narrow = (group: TradeGroup) => narrowTo({ [dimension.value]: group.key });
+/** The cell of the heatmap that is the only one chosen. */
+const chosenCell = computed(() => {
+  const [weekday, otherDay] = filters.value.weekday;
+  const [hour, otherHour] = filters.value.hour;
+  return weekday && hour && !otherDay && !otherHour ? { weekday, hour } : undefined;
+});
+/** Trades the heatmap has no place for. */
+const withoutOpening = computed(() => data.value?.groups.hour.find((g) => g.key === "unknown")?.stats.trades ?? 0);
 /** A click anywhere on a row, except on its link and button or to mark text; the button is for the keyboard. */
 function onRow(event: MouseEvent, group: TradeGroup | undefined) {
   if (!group || (event.target as Element).closest("a, button") || window.getSelection()?.toString()) return;
@@ -419,23 +442,39 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
     <section v-else-if="data" ref="card" class="panel card" :aria-label="$t('statistics.title')" :aria-busy="loading">
       <div class="buttons" role="group" :aria-label="$t('statistics.groupBy')">
         <button
-          v-for="d in DIMENSIONS"
+          v-for="d in VIEWS"
           :key="d"
           type="button"
           class="btn btn--ghost btn--small"
-          :aria-pressed="dimension === d"
+          :aria-pressed="view === d"
           @click="select({ by: d })"
         >
           {{ $t(`statistics.dimensions.${d}`) }}
         </button>
       </div>
       <p class="muted hint">
-        {{ $t(`statistics.hints.${dimension}`, { timeZone: data.timeZone }) }} {{ $t("statistics.narrowHint") }}
+        {{ $t(`statistics.hints.${view}`, { timeZone: data.timeZone, min: FEW_TRADES }) }}
+        <template v-if="view !== 'heatmap'">{{ $t("statistics.narrowHint") }}</template>
       </p>
       <p v-if="!isTime(dimension) && (filters.weekday.length || filters.hour.length)" class="muted hint">
         {{ $t("statistics.zoneHint", { timeZone: data.timeZone }) }}
       </p>
-      <p v-if="!rows.length" class="muted hint">{{ $t("statistics.none") }}</p>
+      <p v-if="view === 'heatmap' && withoutOpening" class="muted hint">
+        {{ $t("statistics.withoutOpening", { count: withoutOpening }, withoutOpening) }}
+      </p>
+      <p v-if="view === 'heatmap' ? !data.total.trades : !rows.length" class="muted hint">
+        {{ $t("statistics.none") }}
+      </p>
+      <template v-else-if="view === 'heatmap'">
+        <StatisticsHeatmap
+          v-if="data.heatmap.length"
+          :cells="data.heatmap"
+          :currencies="data.total.money.map((m) => m.currency)"
+          :few-trades="FEW_TRADES"
+          :chosen="chosenCell"
+          @select="narrowTo"
+        />
+      </template>
       <div v-else class="table-wrap">
         <table class="table">
           <thead>
@@ -514,7 +553,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
           </tbody>
         </table>
       </div>
-      <div v-if="rows.length" class="muted notes">
+      <div v-if="rows.length && view !== 'heatmap'" class="muted notes">
         <p v-if="fewShown">{{ $t("statistics.fewHint", { few: $t("statistics.few"), min: FEW_TRADES }) }}</p>
         <p>{{ $t("statistics.maxDrawdownHint") }}</p>
         <p>{{ $t("statistics.streakHint") }}</p>

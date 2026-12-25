@@ -129,7 +129,7 @@ export function filterDeals(
 export function buildStatistics(
   items: StatisticsDeal[],
   { timeZone = "UTC", filters }: StatisticsOptions = {},
-): Pick<Statistics, "total" | "groups" | "bots" | "instances" | "symbols" | "timeZone"> {
+): Pick<Statistics, "total" | "groups" | "heatmap" | "bots" | "instances" | "symbols" | "timeZone"> {
   const all = [...items].sort((a, b) => a.deal.time.localeCompare(b.deal.time));
   const sorted = filterDeals(all, { timeZone, filters });
   const keys = keysIn(timeZone);
@@ -158,6 +158,24 @@ export function buildStatistics(
     const order = ({ name }: TradeGroup) => (name === undefined ? Infinity : rank(Number(name)));
     return list.sort((a, b) => order(a) - order(b));
   };
+  const heatmap = [...groupBy(sorted, (i) => `${keys.weekday(i)} ${keys.hour(i)}`).values()].flatMap((own) => {
+    const [first] = own;
+    if (!first?.deal.openedAt) return [];
+    const { trades, averageR, rTrades, money } = tradeGroupStats(own);
+    const tradesIn = (currency: string) =>
+      dealStats(own.filter((i) => i.account.currency === currency).map((i) => i.deal)).trades;
+    if (!trades) return [];
+    return [
+      {
+        weekday: keys.weekday(first),
+        hour: keys.hour(first),
+        trades,
+        ...(averageR !== undefined ? { averageR } : {}),
+        ...(rTrades !== undefined ? { rTrades } : {}),
+        money: money.map(({ currency, net }) => ({ currency, net, trades: tradesIn(currency) })),
+      },
+    ];
+  });
   const options = (dimension: StatisticsDimension) => groups(dimension, all).map(({ stats: _, ...rest }) => rest);
   return {
     total: tradeGroupStats(sorted),
@@ -170,6 +188,7 @@ export function buildStatistics(
       weekday: inOrder(groups("weekday"), (day) => (day + 6) % 7),
       hour: inOrder(groups("hour")),
     },
+    heatmap,
     bots: options("bot"),
     instances: options("instance"),
     symbols: options("symbol"),

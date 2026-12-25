@@ -48,6 +48,25 @@ const STATS: Statistics = {
     ],
     hour: [group("9", 40, [money("USD", 1)])],
   },
+  heatmap: [
+    {
+      weekday: "1",
+      hour: "9",
+      trades: 40,
+      averageR: 0.25,
+      rTrades: 2,
+      money: [{ currency: "USD", net: 100, trades: 40 }],
+    },
+    {
+      weekday: "2",
+      hour: "11",
+      trades: 40,
+      money: [
+        { currency: "USD", net: -50, trades: 5 },
+        { currency: "EUR", net: -0.4, trades: 35 },
+      ],
+    },
+  ],
   bots: bots.map(({ key, name }) => ({ key, name: name! })),
   instances: [{ key: '["none"]' }, { key: '["instance","1111111","alpha"]', name: "alpha", account: "1111111" }],
   symbols: ["NAS100", "USTEC"].map((name) => ({ key: name, name })),
@@ -239,6 +258,77 @@ describe("StatisticsView", () => {
     await router.push("/profile");
     await flushPromises();
     expect(searches).toHaveLength(2);
+  });
+
+  it("shows weekday by hour as a heatmap, and narrows to a cell and back", async () => {
+    const { wrapper, click, names } = await render();
+    await click("Weekday × time");
+    expect(router.currentRoute.value.query).toEqual({ by: "heatmap" });
+    // The hour without trades in between stays as a gap; no trades on the weekend.
+    expect(names()).toEqual(["09:00 AM", "10:00 AM", "11:00 AM"]);
+    expect(wrapper.findAll("thead th")).toHaveLength(6);
+    const cells = () => wrapper.findAll(".heat").map((c) => c.attributes("aria-label"));
+    expect(cells()).toEqual([
+      "Monday 09:00 AM, +100 USD, 40 trades",
+      "Tuesday 11:00 AM, −50 USD, from 5 of 40 trades, few trades",
+    ]);
+    await click("Net EUR");
+    // Cents keep their sign.
+    expect(cells()[1]).toBe("Tuesday 11:00 AM, −0.40 EUR, from 35 of 40 trades");
+    await click("Avg R");
+    expect(cells()).toEqual([
+      "Monday 09:00 AM, +0.25 R, from 2 of 40 trades, few trades",
+      "Tuesday 11:00 AM, –, from 0 of 40 trades",
+    ]);
+
+    await wrapper.findAll(".heat")[1]!.trigger("click");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90&weekday=2&hour=11");
+    expect(wrapper.findAll(".heat")[1]!.attributes("aria-pressed")).toBe("true");
+    await wrapper.findAll(".heat")[1]!.trigger("click");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90");
+  });
+
+  it("says which trades the heatmap leaves out, instead of that there are none", async () => {
+    const hour = [{ ...group(undefined, 3, [money("USD", 1)]) }];
+    const only = { ...STATS, heatmap: [], groups: { ...STATS.groups, hour } };
+    answer = () => Promise.resolve(new Response(JSON.stringify(only)));
+    await router.push("/statistics?by=heatmap");
+    const { wrapper } = await render();
+    expect(wrapper.text()).toContain("3 trades without a known opening time are not shown.");
+    expect(wrapper.text()).not.toContain("No closed trades");
+  });
+
+  it("brings back the weekdays chosen before a cell was clicked", async () => {
+    await router.push("/statistics?by=heatmap&weekday=2&weekday=3");
+    const { wrapper } = await render();
+    for (const expected of ["?days=90&weekday=2&hour=11", "?days=90&weekday=2&weekday=3"]) {
+      await wrapper.findAll(".heat")[1]!.trigger("click");
+      await flushPromises();
+      expect(searches.at(-1)).toBe(expected);
+    }
+  });
+
+  it("undoes a row click also after a cell of the same weekday was clicked", async () => {
+    await router.push("/statistics?by=weekday&weekday=1&weekday=0");
+    const { wrapper, click } = await render();
+    const press = async (selector: string) => {
+      await wrapper.get(selector).trigger("click");
+      await flushPromises();
+      return searches.at(-1);
+    };
+    expect(await press('[aria-label="Only Monday"]')).toBe("?days=90&weekday=1");
+    await click("Weekday × time");
+    expect(await press(".heat")).toBe("?days=90&weekday=1&hour=9");
+    expect(await press(".heat")).toBe("?days=90&weekday=1");
+    // By its full text: the chip starts with "Weekday", too.
+    await wrapper
+      .findAll(".card button")
+      .find((b) => b.text() === "Weekday")!
+      .trigger("click");
+    await flushPromises();
+    expect(await press('[aria-label="Only Monday"]')).toBe("?days=90&weekday=1&weekday=0");
   });
 
   it("brings back several values chosen before a row was clicked", async () => {

@@ -133,11 +133,11 @@ export function accountLabel(account: { displayName?: string | undefined; number
 
 const weekdayCache = new Map<string, Intl.DateTimeFormat>();
 
-/** The name of a weekday, 0 for Sunday, e.g. "Friday" / "Freitag". */
-export function weekdayName(locale: string, day: number): string {
-  let format = weekdayCache.get(locale);
-  if (!format)
-    weekdayCache.set(locale, (format = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" })));
+/** The name of a weekday, 0 for Sunday, e.g. "Friday" / "Freitag", or short "Fri" / "Fr". */
+export function weekdayName(locale: string, day: number, weekday: "long" | "short" = "long"): string {
+  const key = `${locale} ${weekday}`;
+  let format = weekdayCache.get(key);
+  if (!format) weekdayCache.set(key, (format = new Intl.DateTimeFormat(locale, { weekday, timeZone: "UTC" })));
   // 4 January 1970 was a Sunday.
   return format.format(new Date(Date.UTC(1970, 0, 4 + day)));
 }
