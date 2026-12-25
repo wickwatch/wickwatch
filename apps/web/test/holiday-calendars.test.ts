@@ -57,6 +57,24 @@ describe("holiday calendars page", () => {
     wrapper.unmount();
   });
 
+  it("loads the list after a save when it could not be loaded before", async () => {
+    const answer = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(() => Promise.reject(new TypeError("offline")));
+    const wrapper = mount(HolidayCalendarsView, { global: { plugins: [i18n, router] }, attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.findAll(".calendar")).toHaveLength(0);
+    if (answer) vi.mocked(fetch).mockImplementation(answer);
+    await wrapper.find(".head__action").trigger("click");
+    await flushPromises();
+    const own = { ...calendar, id: 9, name: "Own", builtIn: false };
+    wrapper.findComponent(HolidayCalendarForm).vm.$emit("saved", own);
+    await flushPromises();
+    // The list is the server's, which has the included one.
+    expect(wrapper.find(".calendar").text()).toContain("NYSE / Nasdaq");
+    expect(wrapper.text()).toContain("Calendar Own created.");
+    wrapper.unmount();
+  });
+
   it("adds the days of an .ics file to those there and keeps untouched names in both languages", async () => {
     const wrapper = mount(HolidayCalendarsView, { global: { plugins: [i18n, router] }, attachTo: document.body });
     await flushPromises();
@@ -105,6 +123,17 @@ describe("holiday calendar form", () => {
     expect(rows.map((r) => r.text().includes("Enter a date and a name."))).toEqual([false, false, true]);
     expect(document.activeElement).toBe(rows[2]?.find("input").element);
     expect(sent).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it("survives a year with a digit too many", async () => {
+    const wrapper = open();
+    const input = wrapper.find<HTMLInputElement>(".row input");
+    // The browser takes it, the test DOM would drop it.
+    Object.defineProperty(input.element, "value", { value: "20261-12-24", configurable: true });
+    await input.trigger("input");
+    expect(wrapper.findAll(".row")).toHaveLength(2);
+    expect(wrapper.find(".row").attributes("aria-label")).toBe("Day 1");
     wrapper.unmount();
   });
 

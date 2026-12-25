@@ -77,6 +77,11 @@ describe("parseIcs", () => {
   it.each([
     ["Early May bank holiday", false],
     ["Yearly closing", false],
+    ["Early May closing", false],
+    ["Early closure – Christmas Eve", true],
+    ["Early-close", true],
+    ["Early closes", true],
+    ["Early NYSE close", true],
     ["Market closes early", true],
     ["Early market close", true],
     ["Christmas Holiday half day", true],
@@ -103,6 +108,14 @@ describe("parseIcs", () => {
       parseIcs(event("DTSTART:20270208T000000", `DTEND:${end}`, "SUMMARY:A")).map((d) => d.day);
     expect(days("20270210T000000")).toEqual(["2027-02-08", "2027-02-09"]);
     expect(days("20270210T120000")).toEqual(["2027-02-08", "2027-02-09", "2027-02-10"]);
+  });
+
+  it("keeps a holiday when an early close runs on into its day", () => {
+    const early = event("DTSTART:20261224T130000", "DTEND:20261225T093000", "SUMMARY:Early close");
+    const closed = event("DTSTART;VALUE=DATE:20261225", "SUMMARY:Christmas Day");
+    const expected = [day("2026-12-24", "Early close", true), day("2026-12-25", "Christmas Day")];
+    expect(parseIcs(`${early}\n${closed}`)).toEqual(expected);
+    expect(parseIcs(`${closed}\n${early}`)).toEqual(expected);
   });
 
   it("puts times in UTC on the day it is in the file's time zone, else in the given one", () => {

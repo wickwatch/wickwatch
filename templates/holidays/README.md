@@ -13,4 +13,4 @@ One JSON file per exchange. At every start wickwatch takes them over into its da
 
 Days come from the exchange's **official calendar**, only for years it has published. Before a year begins without days in a calendar that is in use, the dashboard shows an alert: add the new year here (and raise `asOf`). CFD brokers keep their own hours, which often differ from the exchange's.
 
-`us-cfd.json` is the exception: it is for CFDs on gold and US indices, which follow the futures market. On most US holidays they trade until around midday New York time, so these days are marked `early`; only New Year's Day, Good Friday and Christmas Day count as closed. Brokers differ in details (some trade indices for a few hours on Good Friday).
+`us-cfd.json` is the exception: it is for CFDs on gold and US indices, which follow the futures market. Its days are those of the NYSE's published calendar. On most of them these CFDs trade until around midday New York time, so these days are marked `early`; only New Year's Day, Good Friday and Christmas Day count as closed. Brokers differ in details (some trade indices for a few hours on Good Friday).

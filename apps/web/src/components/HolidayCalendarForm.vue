@@ -61,8 +61,9 @@ function add() {
   rows.value.push({ key: nextKey++, day: "", text: "", early: false });
 }
 const removed = ref("");
+/** The day while it is a complete one: what is typed may not be a date yet, e.g. a year of five digits. */
 const rowName = (r: Row, i: number) =>
-  r.day ? formatDay(locale.value, r.day) : t("holidayCalendars.row", { n: i + 1 });
+  /^\d{4}-\d{2}-\d{2}$/.test(r.day) ? formatDay(locale.value, r.day) : t("holidayCalendars.row", { n: i + 1 });
 /** Says which day went, and moves the focus to the next one's button, or to "Add day" after the last. */
 async function remove(i: number) {
   const row = rows.value[i];
@@ -141,6 +142,7 @@ async function submit() {
         <input
           v-model="r.day"
           type="date"
+          max="9999-12-31"
           class="input"
           :aria-label="$t('holidayCalendars.day')"
           :aria-invalid="problems[i]?.day ? true : undefined"

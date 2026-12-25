@@ -40,7 +40,7 @@ const MAX_EVENT_DAYS = 31;
 const DAY_MS = 86_400_000;
 /** Titles that speak of an early close; "early" alone does not ("Early May bank holiday"). */
 const EARLY =
-  /\bearly\s+(?:market\s+|trading\s+|exchange\s+)?clos(?:e|ing)\b|\bclos(?:es?|ed|ing)\s+early\b(?!\s+may)|\bhalf[- ](?:trading[- ])?day|\bshortened|verkürzt|halbtag|halber\s+(?:handels|börsen)?tag|früher\w*\s+(?:handels|börsen)?schluss|schlie(?:ß|ss)\w*\s+früher/i;
+  /\bearly[\s-]+(?!may\b)(?:\w+[\s-]+)?clos(?:e[sd]?|ing|ure)\b|\bclos(?:es?|ed|ing)\s+early\b(?!\s+may)|\bhalf[- ](?:trading[- ])?day|\bshortened|verkürzt|halbtag|halber\s+(?:handels|börsen)?tag|früher\w*\s+(?:handels|börsen)?schluss|schlie(?:ß|ss)\w*\s+früher/i;
 
 /** The calendar day of a date or time in the file, and whether it is the very start of that day. */
 function readTime(value: string, timeZone: string): { day: string; startOfDay: boolean } | undefined {
@@ -103,7 +103,9 @@ export function parseIcs(text: string, timeZone = "UTC"): HolidayDay[] {
       for (let i = 0; i < length; i++) {
         const date = new Date(first + i * DAY_MS).toISOString().slice(0, 10);
         const label = title || date;
-        if (!days.has(date))
+        // A full closure goes before an early close that runs on into its day.
+        const known = days.get(date);
+        if (!known || (known.early && !EARLY.test(title)))
           days.set(date, { day: date, name: { en: label, de: label }, ...(EARLY.test(title) ? { early: true } : {}) });
       }
     }

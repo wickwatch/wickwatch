@@ -1,7 +1,7 @@
 {
   "id": "us-cfd",
   "name": "US CFDs (gold, indices)",
-  "source": "https://www.cmegroup.com/trading-hours.html",
+  "source": "https://www.nyse.com/markets/hours-calendars",
   "asOf": "2026-12-25",
   "days": [
     {

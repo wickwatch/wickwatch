@@ -18,8 +18,11 @@ const { t, locale } = useI18n();
 const calendars = ref<HolidayCalendar[]>([]);
 const loading = ref(true);
 
+/** Whether the list was ever there: after a failed load a saved calendar must not look like the only one. */
+let loaded = false;
 async function load() {
   calendars.value = await api.holidayCalendars();
+  loaded = true;
 }
 const { busy, running, error, notice, run } = useAsyncAction({ reload: load });
 onMounted(async () => {
@@ -47,13 +50,14 @@ function edit(calendar?: HolidayCalendar) {
   editing.value = calendar ? { calendar } : {};
 }
 /** The saved calendar comes back from the server; the list takes it without loading all again. */
-function saved(calendar: HolidayCalendar) {
+async function saved(calendar: HolidayCalendar) {
   const isNew = !editing.value?.calendar;
   editing.value = undefined;
   calendars.value = [...calendars.value.filter((c) => c.id !== calendar.id), calendar].sort((a, b) =>
     a.name.localeCompare(b.name),
   );
-  error.value = undefined;
+  if (loaded) error.value = undefined;
+  else await run(async () => undefined);
   notice.value = t(isNew ? "holidayCalendars.created" : "holidayCalendars.saved", { name: calendar.name });
 }
 
