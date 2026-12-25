@@ -98,12 +98,12 @@ describe("buildExposure", () => {
       rules: [
         { ...rule, id: "profitTarget" },
         { ...rule, id: "dailyLoss", left: 149.99 },
-        { ...rule, id: "maxLoss", left: 150 },
+        { ...rule, id: "maxLoss", left: 150, approximate: true },
       ],
     };
     expect(exposure([account("1", [position("a")], { challenge })]).accounts[0]?.limits).toEqual([
       { rule: "dailyLoss", left: 149.99, exceeded: true },
-      { rule: "maxLoss", left: 150, exceeded: false },
+      { rule: "maxLoss", left: 150, exceeded: false, approximate: true },
     ]);
   });
 

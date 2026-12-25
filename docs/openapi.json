@@ -3311,6 +3311,9 @@
                                 },
                                 "exceeded": {
                                   "type": "boolean"
+                                },
+                                "approximate": {
+                                  "type": "boolean"
                                 }
                               }
                             }

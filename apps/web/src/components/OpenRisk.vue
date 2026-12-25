@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Exposure, ExposureAccount, ExposurePosition, ExposureSide } from "@wickwatch/core";
+import type { Exposure, ExposurePosition, ExposureSide } from "@wickwatch/core";
 import { computed, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, errorKey } from "../api";
@@ -45,7 +45,14 @@ const nameOf = (number: string) => {
 };
 const currencyOf = (number: string) => data.value?.accounts.find((a) => a.number === number)?.currency ?? "";
 const money = (amount: number, currency = "") => `${formatNumber(locale.value, amount)} ${currency}`.trim();
-const exceeded = (account: ExposureAccount) => account.limits.some((l) => l.exceeded);
+/** Accounts that were not asked as they are paused are no reason to show it. */
+const shown = computed(
+  () =>
+    !data.value ||
+    data.value.positions.length > 0 ||
+    data.value.missing.some(({ reason }) => reason !== "paused" && reason !== "account_paused"),
+);
+const estimated = computed(() => data.value?.accounts.some((a) => a.limits.some((l) => l.approximate)));
 
 const SIDES = ["buy", "sell"] as const;
 const counts = (side: ExposureSide) =>
@@ -71,11 +78,11 @@ const riskText = (p: ExposurePosition) =>
 </script>
 
 <template>
-  <section v-if="error || !data || data.positions.length" class="section" aria-labelledby="exposure-title">
+  <section v-if="shown" class="section" aria-labelledby="exposure-title">
     <h2 id="exposure-title">{{ $t("exposure.title") }}</h2>
     <p v-if="error" class="tone-negative" role="alert">{{ $t(error) }}</p>
     <AppSpinner v-else-if="!data" />
-    <template v-else>
+    <template v-else-if="data.positions.length">
       <p class="muted hint">{{ $t("exposure.hint") }}</p>
       <div class="panel table-wrap">
         <table class="table">
@@ -84,7 +91,7 @@ const riskText = (p: ExposurePosition) =>
               <th scope="col">{{ $t("exposure.account") }}</th>
               <th scope="col" class="num">{{ $t("exposure.title") }}</th>
               <th scope="col" class="num">{{ $t("exposure.ofEquity") }}</th>
-              <th scope="col">{{ $t("exposure.left") }}</th>
+              <th scope="col" class="num">{{ $t("exposure.left") }}</th>
               <th scope="col">{{ $t("exposure.openPositions") }}</th>
             </tr>
           </thead>
@@ -100,7 +107,6 @@ const riskText = (p: ExposurePosition) =>
                 <span class="mono">{{
                   a.unknown === a.positions ? $t("format.none") : money(a.risk, a.currency)
                 }}</span>
-                <span v-if="exceeded(a)" class="line tone-negative">{{ $t("exposure.exceeded") }}</span>
               </td>
               <td class="num mono">
                 {{
@@ -109,10 +115,14 @@ const riskText = (p: ExposurePosition) =>
                     : formatPercentValue(locale, a.riskPct)
                 }}
               </td>
-              <td>
-                <span v-for="l in a.limits" :key="l.rule" class="line" :class="{ 'tone-negative': l.exceeded }">
-                  {{ $t(`exposure.limits.${l.rule}`) }}: <span class="mono">{{ money(l.left, a.currency) }}</span>
-                </span>
+              <td class="num">
+                <template v-for="l in a.limits" :key="l.rule">
+                  <span class="line">
+                    {{ $t(`exposure.limits.${l.rule}`) }}:
+                    <span class="mono">{{ l.approximate ? "≈ " : "" }}{{ money(l.left, a.currency) }}</span>
+                  </span>
+                  <span v-if="l.exceeded" class="line tone-negative">{{ $t("exposure.exceeded") }}</span>
+                </template>
                 <span v-if="!a.limits.length" class="muted">{{ $t("format.none") }}</span>
               </td>
               <td>
@@ -129,12 +139,14 @@ const riskText = (p: ExposurePosition) =>
         </table>
       </div>
 
+      <p v-if="estimated" class="muted hint">≈ {{ $t("challenge.approximate") }}</p>
+
       <div class="panel table-wrap">
         <table class="table">
           <thead>
             <tr>
               <th scope="col">{{ $t("exposure.symbol") }}</th>
-              <th v-for="s in SIDES" :key="s" scope="col">{{ $t(`trade.${s}`) }}</th>
+              <th v-for="s in SIDES" :key="s" scope="col" class="num">{{ $t(`trade.${s}`) }}</th>
             </tr>
           </thead>
           <tbody v-for="{ symbol, own, ...sides } in bySymbol" :key="symbol">
@@ -145,7 +157,7 @@ const riskText = (p: ExposurePosition) =>
                   {{ symbol }}
                 </button>
               </th>
-              <td v-for="s in SIDES" :key="s">
+              <td v-for="s in SIDES" :key="s" class="num">
                 <template v-if="sides[s]">
                   <span v-for="r in sides[s].risk" :key="r.currency" class="line mono">{{
                     money(r.amount, r.currency)
@@ -167,7 +179,7 @@ const riskText = (p: ExposurePosition) =>
                   <template v-else>{{ p.instance ?? $t("statistics.noInstance") }}</template>
                   <span class="line muted">{{ nameOf(p.account) }}</span>
                 </td>
-                <td v-for="s in SIDES" :key="s">
+                <td v-for="s in SIDES" :key="s" class="num">
                   <template v-if="p.side === s">
                     <span class="line" :class="p.risk === undefined ? 'tone-warning' : 'mono'">{{ riskText(p) }}</span>
                     <span class="line muted">{{ `${$t("trade.lots")}: ${formatDecimal(locale, p.volume, 2)}` }}</span>
@@ -178,10 +190,10 @@ const riskText = (p: ExposurePosition) =>
           </tbody>
         </table>
       </div>
-      <p v-if="data.missing.length" class="muted hint">
-        {{ $t("exposure.missing", { accounts: data.missing.map(accountLabel).join(", ") }) }}
-      </p>
     </template>
+    <p v-if="data?.missing.length" class="muted hint">
+      {{ $t("exposure.missing", { accounts: data.missing.map(accountLabel).join(", ") }) }}
+    </p>
   </section>
 </template>
 
@@ -247,7 +259,8 @@ tbody th {
 }
 
 .line.muted,
-.line.tone-warning {
+.line.tone-warning,
+.line.tone-negative {
   font-size: var(--ww-size-xs);
   font-weight: 400;
 }
@@ -260,6 +273,9 @@ tbody th {
   display: inline-flex;
   gap: var(--ww-space-1);
   align-items: center;
+  min-height: var(--ww-touch-target);
+  /* Into the padding of the cell, so the row stays as high as the others. */
+  margin: calc(-1 * var(--ww-space-3)) 0;
   padding: 0;
   border: 0;
   background: none;

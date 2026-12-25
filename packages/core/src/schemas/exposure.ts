@@ -37,7 +37,15 @@ export const ExposureAccount = Type.Object({
   /** Positions whose risk is unknown: `risk` is then too low. */
   unknown: Type.Integer({ minimum: 0 }),
   /** What the equity can still lose until each loss limit of the challenge, and whether the risk is higher. */
-  limits: Type.Array(Type.Object({ rule: RuleId, left: Type.Number({ minimum: 0 }), exceeded: Type.Boolean() })),
+  limits: Type.Array(
+    Type.Object({
+      rule: RuleId,
+      left: Type.Number({ minimum: 0 }),
+      exceeded: Type.Boolean(),
+      /** `left` is an estimate, e.g. as the day-start equity was not recorded at the reset, and with it `exceeded`. */
+      approximate: Type.Optional(Type.Boolean()),
+    }),
+  ),
   /** Set when the broker did not answer in time and its last answer, from then, is used. */
   asOf: Type.Optional(IsoTime),
 });

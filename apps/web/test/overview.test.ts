@@ -65,7 +65,7 @@ const EXPOSURE: Exposure = {
       unknown: 1,
       limits: [
         { rule: "dailyLoss", left: 1200, exceeded: true },
-        { rule: "maxLoss", left: 9000, exceeded: false },
+        { rule: "maxLoss", left: 9000, exceeded: false, approximate: true },
       ],
     },
   ],
@@ -168,10 +168,11 @@ describe("OverviewView", () => {
     const wrapper = await render();
     const section = wrapper.get("[aria-labelledby=exposure-title]");
     const [accounts, symbols] = section.findAll("table");
-    expect(accounts!.text()).toMatch(/1,500\.50 USD.*More than is left until a limit.*1\.4%/s);
-    expect(accounts!.text()).toMatch(/Daily: 1,200\.00 USD.*Max: 9,000\.00 USD/s);
+    expect(accounts!.text()).toMatch(/1,500\.50 USD.*1\.4%/s);
+    expect(accounts!.text()).toMatch(/Daily: 1,200\.00 USD.*Less than the open risk.*Max: ≈ 9,000\.00 USD/s);
     expect(accounts!.text()).toMatch(/2 positions.*1 with unknown risk.*1 pending order, not included/s);
     expect(section.text()).toContain("Prop B · 2222222");
+    expect(section.text()).toContain("≈ Estimated:");
     expect(symbols!.findAll("tbody tr")).toHaveLength(1);
     await symbols!.get("button").trigger("click");
     expect(symbols!.get("button").attributes("aria-expanded")).toBe("true");
@@ -190,13 +191,32 @@ describe("OverviewView", () => {
     failed.unmount();
 
     fetchMock.mockClear();
-    const flat = { ...overview, accounts: overview.accounts.map((a) => ({ ...a, openPositions: 0 })) };
+    const flat = { ...overview, accounts: overview.accounts.slice(0, 1).map((a) => ({ ...a, openPositions: 0 })) };
     const respond = fetchMock.getMockImplementation() as (input: URL) => Promise<Response>;
     fetchMock.mockImplementation((input: URL) => (input.pathname.endsWith("/overview") ? json(flat) : respond(input)));
     const wrapper = await render();
     expect(wrapper.find("[aria-labelledby=exposure-title]").exists()).toBe(false);
     expect(fetchMock.mock.calls.some(([url]) => (url as URL).pathname.endsWith("/exposure"))).toBe(false);
     wrapper.unmount();
+  });
+
+  it("says that positions are not known when an account did not answer, but not while it is paused", async () => {
+    const respond = fetchMock.getMockImplementation() as (input: URL) => Promise<Response>;
+    const shown = async (reason: "timeout" | "paused") => {
+      const down = { number: "1111111", displayName: "Prop A", state: "error", error: reason } as const;
+      const accounts = [{ ...down, instances: { total: 0, running: 0 } }];
+      exposure = () => json({ ...EXPOSURE, accounts: [], symbols: [], positions: [], missing: [{ ...down, reason }] });
+      fetchMock.mockImplementation((input: URL) =>
+        input.pathname.endsWith("/overview") ? json({ ...overview, accounts }) : respond(input),
+      );
+      const wrapper = await render();
+      const section = wrapper.find("[aria-labelledby=exposure-title]");
+      const result = section.exists() ? [section.text(), section.find("table").exists()] : undefined;
+      wrapper.unmount();
+      return result;
+    };
+    expect(await shown("timeout")).toEqual([expect.stringMatching(/Positions not known.*Prop A · 1111111/), false]);
+    expect(await shown("paused")).toBeUndefined();
   });
 
   it("shows a lost broker connection instead of running, with the time in the alert", async () => {

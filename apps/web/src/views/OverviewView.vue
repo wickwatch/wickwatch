@@ -54,6 +54,12 @@ onMounted(() => {
 const notRunning = computed(() =>
   managed.value.filter((m) => !(data.value?.instances ?? []).some((i) => i.ref === m.name || i.name === m.name)),
 );
+/** Also when an account did not answer: its positions are unknown, not none. While paused they are not asked for. */
+const showRisk = computed(() =>
+  data.value?.accounts.some(
+    (a) => a.openPositions || (a.openPositions === undefined && a.error !== undefined && a.error !== "paused"),
+  ),
+);
 const pausing = ref(false);
 function onPauseChange(change: Notice) {
   pausing.value = false;
@@ -116,7 +122,7 @@ const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LAB
         </div>
       </section>
 
-      <OpenRisk v-if="data.accounts.some((a) => a.openPositions)" :time="data.time" />
+      <OpenRisk v-if="showRisk" :time="data.time" />
 
       <section class="section" aria-labelledby="instances-title">
         <div class="section__head">

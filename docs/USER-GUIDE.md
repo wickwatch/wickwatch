@@ -110,12 +110,12 @@ The **status** badge says whether the bot runs, is stopped, could not be stopped
 
 ### Open risk
 
-While there are open positions, the overview has a section **Open risk**: what is lost from the current prices if every stop loss is hit now. It uses the current stop, not the initial one, so moving a stop up lowers the risk, and profit that would be given back counts.
+While there are open positions, or an account whose positions are not known because the broker did not answer, the overview has a section **Open risk**: what is lost from the current prices if every stop loss is hit now. It uses the current stop, not the initial one, so moving a stop up lowers the risk, and profit that would be given back counts.
 
-- **By account:** the risk in money and in % of the equity, and for a challenge what is left until the daily and the max loss limit. "More than is left until a limit" means the account can fail although every stop works.
+- **By account:** the risk in money and in % of the equity, and for a challenge what is left until the daily and the max loss limit. "Less than the open risk" at a limit means the account can fail although every stop works. "≈" marks an estimate: wickwatch was not running at the daily reset and does not know the value the limit is measured from.
 - **By symbol:** the risk of all accounts, buys and sells apart, per currency. They are not offset, as both stops can be hit. A click on the symbol lists its positions. The same market can have different names at different brokers and then shows as several symbols.
 
-The risk is unknown for a position without a stop loss at the broker, also when the bot keeps its stop to itself, and for one just opened, until the price has moved. Such positions are counted next to the sum and not part of it. Pending orders are counted, but not included either. Gaps and slippage can cost more than the figures say.
+The risk is unknown for a position without a stop loss at the broker, also when the bot keeps its stop to itself, and for one whose price is at or very close to its entry (just opened, or back there later), unless another position in the same symbol on the account gives the value of a price move. Such positions are counted next to the sum and not part of it. Pending orders are counted, but not included either. Gaps and slippage can cost more than the figures say.
 
 ### Statistics
 

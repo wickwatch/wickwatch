@@ -395,7 +395,7 @@
       "dailyLoss": "Tag",
       "maxLoss": "Gesamt"
     },
-    "exceeded": "Mehr als der Rest bis zu einem Limit",
+    "exceeded": "Weniger als das offene Risiko",
     "positions": "{count} Position | {count} Positionen",
     "accounts": "{count} Konto | {count} Konten",
     "unknown": {

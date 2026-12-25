@@ -61,8 +61,8 @@ function accountExposure(
     risk,
     ...(stats.equity > 0 ? { riskPct: round2((risk / stats.equity) * 100) } : {}),
     unknown: unknownIn(positions),
-    limits: (challenge?.rules ?? []).flatMap(({ id, left }) =>
-      left === undefined ? [] : [{ rule: id, left, exceeded: risk > left }],
+    limits: (challenge?.rules ?? []).flatMap(({ id, left, approximate }) =>
+      left === undefined ? [] : [{ rule: id, left, exceeded: risk > left, ...(approximate ? { approximate } : {}) }],
     ),
     ...(asOf ? { asOf } : {}),
   };

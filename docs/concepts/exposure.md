@@ -26,7 +26,7 @@ It is no history and no forecast. Past results per symbol are in the statistics.
 
 - From the current price, not the entry, as loss limits compare the equity. Profit that is given back counts.
 - **Without a stop** the risk is unknown, not 0. Such positions are counted and named next to the sum. A bot that keeps its stop to itself is one of them.
-- At the entry price a position has no P&L to value a move by. Then the value of another position in the same symbol on the account is used, per lot; without one it counts as unknown until the price moves.
+- At or very close to the entry price a position's P&L is too small to value a move by. So all positions in a symbol on the account are valued, per lot, by the one with the largest P&L, as it is the most exact; while none has a P&L of at least 0.10, they count as unknown.
 - It assumes that stops fill at their price. Gaps and slippage cost more; the page says so.
 
 **Sums**
