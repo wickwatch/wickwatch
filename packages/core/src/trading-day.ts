@@ -46,7 +46,10 @@ export function zoneOffsetSeconds(timeZone: string, at: Date): number {
   return Math.round((local - Math.floor(at.getTime() / 1000) * 1000) / 1000);
 }
 
-/** The UTC instant of a local wall-clock time in a time zone (DST-aware). */
+/**
+ * The UTC instant of a local wall-clock time in a time zone (DST-aware). A time that the clocks skip when they go
+ * forward counts as that much later: 00:00 is 01:00 where they go from 00:00 to 01:00, so still on the same day.
+ */
 export function zonedToUtc(
   year: number,
   month: number,
@@ -57,13 +60,16 @@ export function zonedToUtc(
 ): Date {
   const wanted = Date.UTC(year, month - 1, day, hour, minute);
   let guess = wanted;
-  for (let i = 0; i < 3; i++) {
+  let before = guess;
+  for (let i = 0; i < 4; i++) {
     const p = zonedParts(new Date(guess), timeZone);
     const shown = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-    if (shown === wanted) break;
+    if (shown === wanted) return new Date(guess);
+    before = guess;
     guess += wanted - shown;
   }
-  return new Date(guess);
+  // Skipped: the guesses go back and forth between the offsets before and after the change.
+  return new Date(Math.max(before, guess));
 }
 
 /** The local calendar day of `time` in a time zone; `weekday` 0 is Sunday. */
