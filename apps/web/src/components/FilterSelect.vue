@@ -1,12 +1,23 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 
+interface Option {
+  key: string;
+  label: string;
+}
+
 /**
  * A field to choose any number of values, looking like a select: a button that opens a list of checkboxes. None chosen
  * means all (`allLabel`). Each change applies at once and the list stays open; Escape, a click outside or tabbing on
  * closes it.
  */
-const props = defineProps<{ label: string; allLabel: string; options: { key: string; label: string }[] }>();
+const props = defineProps<{
+  label: string;
+  allLabel: string;
+  options: Option[];
+  /** Whether the options are known; before that an empty list says nothing about the trades. */
+  loaded: boolean;
+}>();
 const chosen = defineModel<string[]>({ required: true });
 
 const open = ref(false);
@@ -17,12 +28,21 @@ const id = useId();
 /** Anchored to the right edge where the list would leave the window. */
 const atEnd = ref(false);
 
+/** Those there when the list was opened stay in place: one could go once unticked, and the focus with it. */
+const kept = ref<Option[]>([]);
+const shown = computed(() => {
+  const now = new Map(props.options.map((o) => [o.key, o]));
+  const old = kept.value.map((o) => now.get(o.key) ?? o);
+  return [...old, ...props.options.filter((o) => !old.some((k) => k.key === o.key))];
+});
+
 const single = computed(() =>
   chosen.value.length === 1 ? props.options.find((o) => o.key === chosen.value[0])?.label : undefined,
 );
 
 async function show() {
   atEnd.value = false;
+  kept.value = props.options;
   open.value = true;
   await nextTick();
   if ((list.value?.getBoundingClientRect().right ?? 0) > document.documentElement.clientWidth) atEnd.value = true;
@@ -72,11 +92,13 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onOutside));
       role="group"
       :aria-labelledby="`${id}-label`"
     >
-      <label v-for="o in options" :key="o.key" class="filter__option">
+      <label v-for="o in shown" :key="o.key" class="filter__option">
         <input type="checkbox" :checked="chosen.includes(o.key)" @change="toggle(o.key)" />
         {{ o.label }}
       </label>
-      <span v-if="!options.length" class="filter__option muted">{{ $t("statistics.noOptions") }}</span>
+      <span v-if="!shown.length" class="filter__option muted">{{
+        $t(loaded ? "statistics.noOptions" : "statistics.notLoaded")
+      }}</span>
     </div>
   </div>
 </template>

@@ -212,11 +212,11 @@ describe("StatisticsView", () => {
     expect(field("Symbol").get("button").text()).toBe("2 chosen");
     expect(router.currentRoute.value.query).toEqual({ symbol: ["NAS100", "USTEC"], weekday: ["2"] });
     const chips = () => wrapper.findAll(".chip").map((c) => c.text());
-    expect(chips()).toEqual(["NAS100", "USTEC", "Tuesday"]);
+    expect(chips()).toEqual(["Symbol: NAS100", "Symbol: USTEC", "Weekday: Tuesday"]);
 
-    await wrapper.get('[aria-label="Remove filter: NAS100"]').trigger("click");
+    await wrapper.get('[aria-label="Remove filter: Symbol: NAS100"]').trigger("click");
     await flushPromises();
-    expect(chips()).toEqual(["USTEC", "Tuesday"]);
+    expect(chips()).toEqual(["Symbol: USTEC", "Weekday: Tuesday"]);
     expect(searches.at(-1)).toBe("?days=90&symbol=USTEC&weekday=2");
     await click("Reset filters");
     expect(searches.at(-1)).toBe("?days=90");
@@ -230,7 +230,7 @@ describe("StatisticsView", () => {
     const { wrapper, names } = await render();
     expect(searches).toEqual([`?${new URLSearchParams({ bot: '["algo","gone"]', hour: "9" }).toString()}`]);
     expect(names()[0]).toBe("Monday");
-    expect(wrapper.findAll(".chip").map((c) => c.text())).toEqual(["gone", "09:00 AM–09:59 AM"]);
+    expect(wrapper.findAll(".chip").map((c) => c.text())).toEqual(["Bot: gone", "Time of day: 09:00 AM–09:59 AM"]);
     // The link in the header while on the page.
     await router.push("/statistics");
     await flushPromises();
@@ -239,6 +239,63 @@ describe("StatisticsView", () => {
     await router.push("/profile");
     await flushPromises();
     expect(searches).toHaveLength(2);
+  });
+
+  it("brings back several values chosen before a row was clicked", async () => {
+    await router.push("/statistics?by=weekday&weekday=1&weekday=0");
+    const { wrapper } = await render();
+    const only = () => wrapper.get('[aria-label="Only Monday"]');
+    await only().trigger("click");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90&weekday=1");
+    await only().trigger("click");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90&weekday=1&weekday=0");
+  });
+
+  it("names the time zone of a weekday filter in every comparison", async () => {
+    await router.push("/statistics?weekday=1");
+    const { wrapper } = await render();
+    expect(wrapper.text()).toContain("filtered in the time zone Europe/Berlin");
+  });
+
+  it("keeps the choices and the focus after a failed load", async () => {
+    const { wrapper, click, field, tick } = await render();
+    const root = document.body.appendChild(document.createElement("div"));
+    root.append(wrapper.element);
+    await click("Weekday");
+    answer = () => Promise.resolve(new Response(JSON.stringify({ error: "internal" }), { status: 500 }));
+    const row = wrapper.get<HTMLElement>('[aria-label="Only Monday"]');
+    row.element.focus();
+    await row.trigger("click");
+    await flushPromises();
+    expect(wrapper.find("table").exists()).toBe(false);
+    expect(document.activeElement).toBe(field("Bot").get("button").element);
+    await wrapper.get(".chip").trigger("click");
+    await flushPromises();
+    expect(document.activeElement).toBe(field("Bot").get("button").element);
+    await tick("Symbol", "USTEC");
+    expect(searches.at(-1)).toBe("?days=90&symbol=USTEC");
+    root.remove();
+  });
+
+  it("keeps a value without trades in the open list when it is unticked", async () => {
+    await router.push("/statistics?symbol=GONE");
+    const { field, tick } = await render();
+    await tick("Symbol", "GONE");
+    expect(searches.at(-1)).toBe("?days=90");
+    expect(
+      field("Symbol")
+        .findAll("label")
+        .map((l) => l.text()),
+    ).toContain("GONE");
+  });
+
+  it("does not claim there are no trades before anything is loaded", async () => {
+    answer = () => Promise.resolve(new Response(JSON.stringify({ error: "internal" }), { status: 500 }));
+    const { field } = await render();
+    await field("Symbol").get("button").trigger("click");
+    expect(field("Symbol").text()).toContain("Not loaded.");
   });
 
   it("narrows to a row by a click on it or its button, and back", async () => {

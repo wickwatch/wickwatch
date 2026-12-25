@@ -595,7 +595,9 @@
     "removeFilter": "Remove filter: {filter}",
     "reset": "Reset filters",
     "only": "Only {name}",
-    "narrowHint": "Click a row to see only its trades, then compare them by something else."
+    "narrowHint": "Click a row to see only its trades, then compare them by something else.",
+    "zoneHint": "Weekday and time of day are filtered in the time zone {timeZone}.",
+    "notLoaded": "Not loaded."
   },
   "trade": {
     "opened": "Opened",

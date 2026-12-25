@@ -595,7 +595,9 @@
     "removeFilter": "Filter entfernen: {filter}",
     "reset": "Filter zurücksetzen",
     "only": "Nur {name}",
-    "narrowHint": "Ein Klick auf eine Zeile zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst."
+    "narrowHint": "Ein Klick auf eine Zeile zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst.",
+    "zoneHint": "Wochentag und Uhrzeit sind in der Zeitzone {timeZone} gefiltert.",
+    "notLoaded": "Nicht geladen."
   },
   "trade": {
     "opened": "Eröffnet",

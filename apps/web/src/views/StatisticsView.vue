@@ -77,8 +77,12 @@ function select(change: Partial<Selection>) {
   };
   void router.replace({ query });
 }
-const setFilter = (d: StatisticsDimension, keys: string[]) =>
+function setFilter(d: StatisticsDimension, keys: string[]) {
+  before.delete(d);
   select({ filters: { ...selection.value.filters, [d]: keys } });
+}
+/** What was chosen before a click narrowed it down to one value, for the second click. */
+const before = new Map<StatisticsDimension, string[]>();
 
 const days = computed(() => selection.value.days);
 const dimension = computed(() => selection.value.by);
@@ -87,6 +91,8 @@ const filters = computed(() => selection.value.filters);
 /** For weekdays and hours; all other times on the page are the browser's, too. */
 let timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const data = shallowRef<Statistics>();
+/** What the filters offer; unlike the figures it stays after a failed load. */
+const offers = shallowRef<Pick<Statistics, "bots" | "instances" | "symbols">>();
 const accounts = shallowRef<{ number: string; displayName: string }[]>([]);
 const loading = ref(true);
 const error = ref<string>();
@@ -102,7 +108,7 @@ const exportCsv = () =>
     error,
   });
 
-/** All bots, instances and symbols seen so far: a chosen one keeps its name without trades in a new range. */
+/** All bots and instances seen so far: a chosen one keeps its name without trades in a new range. */
 const seen = new Map<string, StatisticsOption>();
 const seenKey = (d: StatisticsDimension, key: string) => `${d} ${key}`;
 
@@ -117,6 +123,7 @@ async function load() {
     for (const o of loaded.bots) seen.set(seenKey("bot", o.key), o);
     for (const o of loaded.instances) seen.set(seenKey("instance", o.key), o);
     data.value = loaded;
+    offers.value = loaded;
   } catch (e) {
     if (asked !== latest) return;
     if (e instanceof ApiError && e.code === "invalid_timezone" && timeZone !== "UTC") {
@@ -125,8 +132,11 @@ async function load() {
       return await load();
     }
     // Not the figures of the filter before under the new one.
+    const focused = card.value?.contains(document.activeElement);
     data.value = undefined;
     error.value = errorKey(e);
+    // The table goes, and with it a row button that had the focus.
+    if (focused) void nextTick(focusFilters);
   } finally {
     if (asked === latest) loading.value = false;
   }
@@ -240,9 +250,9 @@ function unlisted(d: StatisticsDimension, key: string): StatisticsOption {
 const filterFields = computed(() =>
   DIMENSIONS.map((d) => {
     const offered: Partial<Record<StatisticsDimension, StatisticsOption[] | undefined>> = {
-      bot: data.value?.bots,
-      instance: data.value?.instances,
-      symbol: data.value?.symbols,
+      bot: offers.value?.bots,
+      instance: offers.value?.instances,
+      symbol: offers.value?.symbols,
       account: accounts.value.map((a) => ({ key: a.number, name: a.displayName, account: a.number })),
     };
     const listed = offered[d] ?? FIXED[d]?.map((key) => ({ key })) ?? [];
@@ -259,13 +269,20 @@ const chips = computed(() =>
     options.filter((o) => chosen.includes(o.key)).map((o) => ({ ...o, dimension: d })),
   ),
 );
+/** With its filter: weekday and time of day both have an unknown one, bot and instance both "No instance". */
+const chipLabel = (chip: { dimension: StatisticsDimension; label: string }) =>
+  `${t(`statistics.dimensions.${chip.dimension}`)}: ${chip.label}`;
 const chipList = ref<HTMLElement>();
-const groupButtons = ref<HTMLElement>();
-/** The focus goes to the next chip, or on to the comparison: the button that had it is gone. */
+const fields = ref<HTMLElement>();
+const card = ref<HTMLElement>();
+const focusFilters = () => fields.value?.querySelector<HTMLElement>("button")?.focus();
+/** The focus goes to the next chip, or to the filters: the button that had it is gone. */
 async function refocus(index: number) {
   await nextTick();
   const left = chipList.value?.querySelectorAll<HTMLElement>(".chip") ?? [];
-  (left[Math.min(index, left.length - 1)] ?? groupButtons.value?.querySelector<HTMLElement>("button"))?.focus();
+  const next = left[Math.min(index, left.length - 1)];
+  if (next) next.focus();
+  else focusFilters();
 }
 function removeChip({ dimension: d, key }: { dimension: StatisticsDimension; key: string }, index: number) {
   setFilter(
@@ -275,16 +292,23 @@ function removeChip({ dimension: d, key }: { dimension: StatisticsDimension; key
   void refocus(index);
 }
 function resetFilters() {
+  before.clear();
   select({ filters: readQuery({}).filters });
   void refocus(0);
 }
 
-/** Whether a row is the only one chosen; a click on it then takes the filter away again. */
+const isOnlyKey = (chosen: string[], key: string) => chosen.length === 1 && chosen[0] === key;
+/** Whether a row is the only one chosen; a click on it then brings back what was chosen before. */
 const isOnly = ({ key }: TradeGroup) => {
-  const chosen = filters.value[dimension.value];
-  return chosen.length === 1 && chosen[0] === key;
+  return isOnlyKey(filters.value[dimension.value], key);
 };
-const narrow = (group: TradeGroup) => setFilter(dimension.value, isOnly(group) ? [] : [group.key]);
+function narrow(group: TradeGroup) {
+  const d = dimension.value;
+  const earlier = before.get(d) ?? [];
+  const chosen = filters.value[d];
+  setFilter(d, isOnly(group) ? earlier : [group.key]);
+  if (!isOnlyKey(chosen, group.key)) before.set(d, chosen);
+}
 /** A click anywhere on a row, except on its link and button or to mark text; the button is for the keyboard. */
 function onRow(event: MouseEvent, group: TradeGroup | undefined) {
   if (!group || (event.target as Element).closest("a, button") || window.getSelection()?.toString()) return;
@@ -340,13 +364,14 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
         @click="exportCsv()"
       />
     </div>
-    <div class="fields">
+    <div ref="fields" class="fields">
       <FilterSelect
         v-for="f in filterFields"
         :key="f.dimension"
         :label="$t(`statistics.dimensions.${f.dimension}`)"
         :all-label="$t(`statistics.all.${f.dimension}`)"
         :options="f.options"
+        :loaded="!!offers"
         :model-value="f.chosen"
         @update:model-value="setFilter(f.dimension, $event)"
       />
@@ -357,10 +382,10 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
         :key="`${c.dimension} ${c.key}`"
         type="button"
         class="btn btn--small chip"
-        :aria-label="$t('statistics.removeFilter', { filter: c.label })"
+        :aria-label="$t('statistics.removeFilter', { filter: chipLabel(c) })"
         @click="removeChip(c, index)"
       >
-        {{ c.label }}
+        {{ chipLabel(c) }}
         <AppIcon name="close" :size="14" />
       </button>
       <button type="button" class="btn btn--ghost btn--small" @click="resetFilters()">
@@ -385,8 +410,8 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
       <AppBanner v-if="older" tone="neutral">{{ $t("statistics.older", { accounts: older }) }}</AppBanner>
     </div>
     <AppSpinner v-if="loading && !data" />
-    <section v-else-if="data" class="panel card" :aria-label="$t('statistics.title')" :aria-busy="loading">
-      <div ref="groupButtons" class="buttons" role="group" :aria-label="$t('statistics.groupBy')">
+    <section v-else-if="data" ref="card" class="panel card" :aria-label="$t('statistics.title')" :aria-busy="loading">
+      <div class="buttons" role="group" :aria-label="$t('statistics.groupBy')">
         <button
           v-for="d in DIMENSIONS"
           :key="d"
@@ -400,6 +425,9 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
       </div>
       <p class="muted hint">
         {{ $t(`statistics.hints.${dimension}`, { timeZone: data.timeZone }) }} {{ $t("statistics.narrowHint") }}
+      </p>
+      <p v-if="!isTime(dimension) && (filters.weekday.length || filters.hour.length)" class="muted hint">
+        {{ $t("statistics.zoneHint", { timeZone: data.timeZone }) }}
       </p>
       <p v-if="!rows.length" class="muted hint">{{ $t("statistics.none") }}</p>
       <div v-else class="table-wrap">
@@ -436,7 +464,6 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
                   variant="ghost"
                   small
                   :label="$t('statistics.only', { name: nameOf(group) })"
-                  :tooltip="false"
                   :aria-pressed="isOnly(group)"
                   @click="narrow(group)"
                 />
