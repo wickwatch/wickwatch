@@ -569,7 +569,8 @@
       "month": "Der Monat, in dem die Trades geschlossen wurden, in der Zeitzone {timeZone}. Bei einem begrenzten Zeitraum kann der erste Monat angeschnitten sein.",
       "weekday": "Der Wochentag, an dem die Trades eröffnet wurden, in der Zeitzone {timeZone}.",
       "hour": "Die Stunde, in der die Trades eröffnet wurden, in der Zeitzone {timeZone}.",
-      "heatmap": "Wann die Trades eröffnet wurden, in der Zeitzone {timeZone}. Jede Zelle zeigt das Ergebnis und darunter, aus wie vielen Trades es stammt; je kräftiger die Farbe, desto größer das Ergebnis. Fette Ergebnisse stammen aus mindestens {min} Trades, andere können Zufall sein. Ein Klick auf eine Zelle zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst."
+      "heatmap": "Wann die Trades eröffnet wurden, in der Zeitzone {timeZone}. Jede Zelle zeigt das Ergebnis und darunter, aus wie vielen Trades es stammt; je kräftiger die Farbe, desto größer das Ergebnis. Fette Ergebnisse stammen aus mindestens {min} Trades, andere können Zufall sein. Ein Klick auf eine Zelle zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst.",
+      "tag": "Die Tags aus dem Journal. Ein Trade mit mehreren Tags zählt in jeder ihrer Gruppen, deshalb ergeben sie zusammen nicht die Gesamtsumme."
     },
     "noInstance": "Keine Instanz",
     "total": "Gesamt",
@@ -614,7 +615,8 @@
     "withoutOpening": "{count} Trade ohne bekannte Eröffnungszeit ist nicht dabei. | {count} Trades ohne bekannte Eröffnungszeit sind nicht dabei.",
     "coverage": "aus {count} von {total} Trades",
     "monthCutOff": "Der Zeitraum lässt Trades eines gewählten Monats weg. Wähle „Alle“, um ganze Monate zu zählen.",
-    "showTrades": "Trades anzeigen"
+    "showTrades": "Trades anzeigen",
+    "untagged": "Ohne Tag"
   },
   "trade": {
     "opened": "Eröffnet",
@@ -1443,6 +1445,15 @@
     "withNote": "Mit Notiz",
     "withoutNote": "Ohne Notiz",
     "more": "Mehr anzeigen",
-    "shown": "{count} von {total} Trades angezeigt."
+    "shown": "{count} von {total} Trades angezeigt.",
+    "view": "Ansicht",
+    "list": "Liste",
+    "calendar": "Kalender",
+    "previousMonth": "Voriger Monat",
+    "nextMonth": "Nächster Monat",
+    "notes": "{count} mit Notiz | {count} mit Notiz",
+    "calendarHint": "Nettoergebnis nach dem Tag, an dem die Trades geschlossen wurden, in der Zeitzone {timeZone}. Ein Klick auf einen Tag zeigt nur dessen Trades, ein zweiter wieder den ganzen Monat. Der Stift markiert Tage mit Notizen.",
+    "noLaterMonth": "Nach dem aktuellen Monat gibt es keine Trades.",
+    "onlyCosts": "An diesem Tag wurde kein Trade dieser Auswahl geschlossen; der Betrag sind Kosten, z. B. die Kommission einer Eröffnung."
   }
 }

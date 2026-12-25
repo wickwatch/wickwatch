@@ -569,7 +569,8 @@
       "month": "The month the trades closed in, in the time zone {timeZone}. Within a limited time range, the first month may be cut off.",
       "weekday": "The weekday the trades were opened on, in the time zone {timeZone}.",
       "hour": "The hour the trades were opened in, in the time zone {timeZone}.",
-      "heatmap": "When the trades were opened, in the time zone {timeZone}. Each cell has the result and below it the number of trades it is from; the stronger the colour, the larger the result. Bold results are from at least {min} trades, others may be chance. Click a cell to see only its trades, then compare them by something else."
+      "heatmap": "When the trades were opened, in the time zone {timeZone}. Each cell has the result and below it the number of trades it is from; the stronger the colour, the larger the result. Bold results are from at least {min} trades, others may be chance. Click a cell to see only its trades, then compare them by something else.",
+      "tag": "The tags people noted in the journal. A trade with several tags counts in each of their groups, so these do not add up to the total."
     },
     "noInstance": "No instance",
     "total": "Total",
@@ -614,7 +615,8 @@
     "withoutOpening": "{count} trade without a known opening time is not shown. | {count} trades without a known opening time are not shown.",
     "coverage": "from {count} of {total} trades",
     "monthCutOff": "The time range leaves out trades of a chosen month. Choose “All” to count whole months.",
-    "showTrades": "Show trades"
+    "showTrades": "Show trades",
+    "untagged": "Without a tag"
   },
   "trade": {
     "opened": "Opened",
@@ -1443,6 +1445,15 @@
     "withNote": "With a note",
     "withoutNote": "Without a note",
     "more": "Show more",
-    "shown": "{count} of {total} trades shown."
+    "shown": "{count} of {total} trades shown.",
+    "view": "View",
+    "list": "List",
+    "calendar": "Calendar",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "notes": "{count} with a note | {count} with a note",
+    "calendarHint": "Net result by the day the trades closed on, in the time zone {timeZone}. Click a day to see only its trades, again for the whole month. The pencil marks days with notes.",
+    "noLaterMonth": "There are no trades after the current month.",
+    "onlyCosts": "No trade of this selection closed on this day; the amount is costs, e.g. the commission of an opening."
   }
 }

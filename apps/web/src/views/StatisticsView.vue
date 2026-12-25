@@ -32,7 +32,7 @@ const FEW_TRADES = 30;
 /** Besides a table per dimension: weekday by hour. */
 const VIEWS = [...DIMENSIONS, "heatmap"] as const;
 
-const { days, by, filters, select, noFilters, inTimeZone } = useTradeFilters("statistics", DIMENSIONS);
+const { days, extra, filters, select, noFilters, inTimeZone } = useTradeFilters("statistics", DIMENSIONS, ["by"]);
 function setFilter(d: FilterKind, keys: string[]) {
   for (const [kind, earlier] of before) if (d in earlier) before.delete(kind);
   select({ filters: { ...filters.value, [d]: keys } });
@@ -43,13 +43,13 @@ function setFilter(d: FilterKind, keys: string[]) {
  */
 const before = new Map<string, Partial<Filters>>();
 
-const view = computed(() => VIEWS.find((d) => d === by.value) ?? "bot");
+const view = computed(() => VIEWS.find((d) => d === extra.value["by"]) ?? "bot");
 /** What the table compares by; behind the heatmap, one of its two. */
 const dimension = computed(() => (view.value === "heatmap" ? "weekday" : view.value));
 
 const data = shallowRef<Statistics>();
 /** What the filters offer; unlike the figures it stays after a failed load. */
-const offers = shallowRef<Pick<Statistics, "bots" | "instances" | "symbols" | "months">>();
+const offers = shallowRef<Pick<Statistics, "bots" | "instances" | "symbols" | "months" | "tags">>();
 const loading = ref(true);
 const error = ref<string>();
 
@@ -151,7 +151,7 @@ const rows = computed(() => {
 });
 /** A last row over all of them; with a single row it would only repeat it. */
 const lines = computed((): { key: string; group?: TradeGroup; stats: TradeGroupStats }[] => [
-  ...rows.value.map((group) => ({ key: group.key, group, stats: group.stats })),
+  ...rows.value.map((group) => ({ key: `group ${group.key}`, group, stats: group.stats })),
   ...(data.value && rows.value.length > 1 ? [{ key: "total", stats: data.value.total }] : []),
 ]);
 
@@ -251,7 +251,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
           type="button"
           class="btn btn--ghost btn--small"
           :aria-pressed="view === d"
-          @click="select({ by: d === 'bot' ? undefined : d })"
+          @click="select({ extra: { by: d === 'bot' ? undefined : d } })"
         >
           {{ $t(`statistics.dimensions.${d}`) }}
         </button>

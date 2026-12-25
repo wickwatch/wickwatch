@@ -17,12 +17,13 @@ import FilterSelect from "./FilterSelect.vue";
 
 /** Time range and filters of closed trades, with a chip per chosen value. The slot is for buttons next to the range. */
 const props = defineProps<{
-  days: Range;
+  /** Undefined hides the time range. */
+  days: Range | undefined;
   filters: Filters;
   /** The filters shown, in this order. */
   kinds: readonly FilterKind[];
   /** What bots, instances, symbols, months and tags there are; undefined until known. */
-  offers: (Pick<Statistics, "bots" | "instances" | "symbols" | "months"> & { tags?: string[] }) | undefined;
+  offers: Pick<Statistics, "bots" | "instances" | "symbols" | "months" | "tags"> | undefined;
 }>();
 const emit = defineEmits<{
   days: [days: Range];
@@ -75,7 +76,7 @@ const filterFields = computed(() =>
         instance: props.offers?.instances,
         symbol: props.offers?.symbols,
         month: props.offers?.months,
-        tag: props.offers?.tags?.map((name) => ({ key: name, name })),
+        tag: props.offers?.tags,
         account: accounts.value.map((a) => ({ key: a.number, name: a.displayName, account: a.number })),
       };
       const listed = offered[d] ?? FIXED[d]?.map((key) => ({ key })) ?? [];
@@ -136,7 +137,7 @@ function reset() {
 
 <template>
   <div class="filters">
-    <div class="buttons" role="group" :aria-label="$t('instance.range')">
+    <div v-if="days !== undefined" class="buttons" role="group" :aria-label="$t('instance.range')">
       <button
         v-for="r in RANGES"
         :key="r"
@@ -157,7 +158,7 @@ function reset() {
       :label="$t(`statistics.dimensions.${f.kind}`)"
       :all-label="$t(`statistics.all.${f.kind}`)"
       :options="f.options"
-      :loaded="f.kind === 'tag' ? !!offers?.tags : !!offers"
+      :loaded="!!offers"
       :model-value="f.chosen"
       @update:model-value="choose(f.kind, $event)"
     />
@@ -190,8 +191,8 @@ function reset() {
 
 .fields {
   display: grid;
-  /* At most four in a row, so the eight filters of the statistics fill two; two in a row on a phone. */
-  grid-template-columns: repeat(auto-fill, minmax(min(max(150px, 22%), 100%), 1fr));
+  /* At most five in a row, so the filters of the journal fill two; two in a row on a phone. */
+  grid-template-columns: repeat(auto-fill, minmax(min(max(150px, 17%), 100%), 1fr));
   gap: var(--ww-space-3) var(--ww-space-4);
 }
 

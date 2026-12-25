@@ -234,13 +234,22 @@ p[role="alert"] {
   cursor: pointer;
 }
 
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--ww-border-strong);
 }
 
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Keeps the focus and its tooltip with the reason, so only what is in it fades. */
+.btn[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.btn[aria-disabled="true"] > * {
+  opacity: 0.5;
 }
 
 /*
@@ -314,7 +323,7 @@ p[role="alert"] {
   border-color: transparent;
 }
 
-.btn--icon.btn--ghost:hover:not(:disabled),
+.btn--icon.btn--ghost:hover:not(:disabled, [aria-disabled="true"]),
 .btn--icon.btn--ghost[aria-expanded="true"] {
   border-color: var(--ww-border);
   background: var(--ww-surface-raised);

@@ -197,3 +197,7 @@ export function deviceName(userAgent: string | undefined): string | undefined {
 /** Whether the locale writes 1,5 rather than 1.5. */
 export const usesDecimalComma = (locale: string): boolean =>
   new Intl.NumberFormat(locale).formatToParts(1.5).some((p) => p.type === "decimal" && p.value === ",");
+
+/** A calendar day given as "2026-12-03", e.g. "December 3, 2026" / "3. Dezember 2026". */
+export const dayName = (locale: string, key: string): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${key}T00:00:00Z`));

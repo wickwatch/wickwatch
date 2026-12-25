@@ -165,6 +165,15 @@ export const isUpToDate = (instance: Parameters<typeof onlySettingsDiffer>[0]): 
 /** A calendar month as the statistics name it, e.g. "2026-12". */
 export const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+/** A calendar day, e.g. "2026-12-03". */
+export const DAY_KEY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/** Whether it is a day that exists: not 31 February. */
+export function isDay(key: string): boolean {
+  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
+  return DAY_KEY.test(key) && new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day;
+}
+
 /** Limits of a journal entry (the note and tags of a trade). */
 export const JOURNAL = { note: 5000, tags: 20, tag: 40 } as const;
 
@@ -177,6 +186,9 @@ export const tagName = (raw: string): string =>
 
 /** Tags with the same key are the same tag: "News" and "news". */
 export const tagKey = (name: string): string => tagName(name).toLowerCase();
+
+/** Stands for "without a tag" where trades are grouped and filtered by tag: no tag can be named so, as none has a comma. */
+export const UNTAGGED = ",";
 
 /** The tags of a text or list, cleaned, each once in its first spelling. */
 export function uniqueTags(raw: readonly string[]): string[] {

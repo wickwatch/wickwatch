@@ -304,6 +304,9 @@ describe("MCP endpoint", () => {
     expect(page).not.toHaveProperty("symbols");
     expect((await list({ limit: 1, before: page.next })).trades).toMatchObject([{ symbol: "GER40", tags: [] }]);
     expect((await list({ withNote: true })).trades).toEqual([]);
+    expect((await callTool(token, "list_trades", { day: "2026-02-31" })).content[0]?.text).toMatch(
+      /^Invalid arguments/,
+    );
     expect((await callTool(token, "list_trades", { tags: ["News"] })).content[0]?.text).toMatch(/^Invalid arguments/);
   });
 

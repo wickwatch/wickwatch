@@ -1,4 +1,4 @@
-import { buildLabels, type Deal, type Trades } from "@wickwatch/core";
+import { buildLabels, type Deal, type JournalCalendar, type Trades } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbAccountDirectory } from "../src/accounts";
 import { DealStore } from "../src/services/deal-store";
@@ -141,5 +141,73 @@ describe("GET /trades", () => {
       ["2222222", undefined],
       ["1111111", "Only here"],
     ]);
+  });
+
+  it("lists the trades of one day in the time zone, and those without a tag", async () => {
+    await record(deal("1", "2026-12-01T22:30:00.000Z"), deal("2", "2026-12-01T23:30:00.000Z"));
+    await note("p-1", "", ["News"]);
+    expect(await ids("?day=2026-12-01")).toEqual(["2", "1"]);
+    expect(await ids("?day=2026-12-01&timeZone=Europe/Berlin")).toEqual(["1"]);
+    expect(await ids(`?tag=${encodeURIComponent(",")}`)).toEqual(["2"]);
+    for (const day of ["2026-12-32", "2026-02-31", "2026-02-29"])
+      expect((await get(`?day=${day}`)).status, day).toBe(400);
+    expect((await get("?day=2028-02-29")).status).toBe(200);
+    expect((await get()).body.tags).toEqual([{ key: "News", name: "News" }, { key: "," }]);
+  });
+});
+
+describe("GET /journal/calendar", () => {
+  const calendar = async (query: string) => {
+    const res = await t.app.inject({ url: `/api/v1/journal/calendar${query}`, headers: { cookie } });
+    return { status: res.statusCode, body: res.json<JournalCalendar>() };
+  };
+
+  it("adds up the days of a month in the time zone, with the filters of the list", async () => {
+    await record(
+      deal("0", "2026-11-30T23:30:00.000Z"),
+      deal("1", "2026-12-01T10:00:00.000Z", { commission: -1 }),
+      deal("2", "2026-12-01T11:00:00.000Z", { pnl: 0, commission: -2 }),
+      deal("3", "2026-12-24T11:00:00.000Z", { symbol: "US30", pnl: -5 }),
+      deal("4", "2026-12-31T23:30:00.000Z"),
+    );
+    await note("p-1", "Text", ["News"]);
+    const days = async (query: string) =>
+      (await calendar(query)).body.days.map((d) => [d.day, d.trades, d.notes, d.money[0]?.net]);
+    expect(await days("?month=2026-12")).toEqual([
+      ["2026-12-01", 1, 1, 7],
+      ["2026-12-24", 1, 0, -5],
+      ["2026-12-31", 1, 0, 10],
+    ]);
+    expect(await days("?month=2026-12&timeZone=Europe/Berlin")).toEqual([
+      ["2026-12-01", 2, 1, 17],
+      ["2026-12-24", 1, 0, -5],
+    ]);
+    expect(await days("?month=2026-12&withNote=true")).toEqual([["2026-12-01", 1, 1, 9]]);
+    expect(await days("?month=2026-12&symbol=US30")).toEqual([["2026-12-24", 1, 0, -5]]);
+  });
+
+  it("keeps the day on which the clocks go forward at midnight", async () => {
+    await record(deal("1", "2026-04-23T10:00:00.000Z"), deal("2", "2026-04-24T10:00:00.000Z"));
+    const { days } = (await calendar("?month=2026-04&timeZone=Africa/Cairo")).body;
+    expect(days.map((d) => [d.day, d.trades])).toEqual([
+      ["2026-04-23", 1],
+      ["2026-04-24", 1],
+    ]);
+    expect(await ids("?day=2026-04-24&timeZone=Africa/Cairo")).toEqual(["2"]);
+  });
+
+  it("has days with only costs, and names the accounts that miss trades as the list does", async () => {
+    await record(deal("1", "2026-12-23T10:00:00.000Z", { pnl: 0, commission: -2 }));
+    const { days, incomplete } = (await calendar("?month=2026-12")).body;
+    expect(days).toMatchObject([{ day: "2026-12-23", trades: 0, notes: 0, money: [{ net: -2 }] }]);
+    expect(incomplete).toEqual((await get("?month=2026-12")).body.incomplete);
+    expect(incomplete.length).toBeGreaterThan(0);
+  });
+
+  it("needs a login, a month and known accounts", async () => {
+    expect((await t.app.inject("/api/v1/journal/calendar?month=2026-12")).statusCode).toBe(401);
+    expect((await calendar("")).status).toBe(400);
+    expect((await calendar("?month=2026-13")).status).toBe(400);
+    expect((await calendar("?month=2026-12&account=999")).status).toBe(404);
   });
 });

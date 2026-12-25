@@ -1,6 +1,6 @@
 # Trade journal, months and AI evaluation
 
-Status: steps 1 to 3 built (months, statistics over MCP, notes and tags on a trade, the journal page and `list_trades`); tags in the statistics and the calendar are not.
+Status: built, in the four steps below.
 
 ## Goal
 
@@ -64,7 +64,7 @@ Through MCP, not inside wickwatch: no API key to keep, no provider to choose, an
 ## Where it goes
 
 - Database: one migration, `journal_entries` (account, position, note, revision, who changed it when), `journal_tags` and the link between them, `journal_entry_tags`. Removed with the account, part of the backups.
-- Core: `month` and `tag` in `statistics.ts`; a trade can have several keys in a dimension, so far it has exactly one.
+- Core: `month` and `tag` in `statistics.ts`; a trade can have several keys in `tag`, in every other dimension it has exactly one.
 - Server: `GET /trades`, `GET /journal/calendar`, `GET` and `PUT /accounts/:number/positions/:id/journal`, `GET /journal/tags`. A `PUT` on an entry changed meanwhile answers 409 instead of overwriting it.
 - Web: `JournalView.vue`, a calendar component, the entry in `TradeDetail.vue`; the filter bar moves out of `StatisticsView.vue` to be shared.
 

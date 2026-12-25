@@ -110,7 +110,7 @@ The **status** badge says whether the bot runs, is stopped, could not be stopped
 
 ### Statistics
 
-The **Statistics** page compares closed trades by **bot** (all versions of an algo together, on all its instances), **instance**, **symbol**, **account**, **direction**, **month**, **weekday** or **time of day**, for a time range. Click a column to sort by it.
+The **Statistics** page compares closed trades by **bot** (all versions of an algo together, on all its instances), **instance**, **symbol**, **account**, **direction**, **month**, **weekday**, **time of day** or **tag** (from the [journal](#journal)), for a time range. Click a column to sort by it.
 
 The same things are **filters**: choose one or more values each, e.g. two symbols that are the same market at different brokers. Several values of one filter add up, different filters narrow each other down. A click on a row (or its filter button) shows only its trades, which you can then compare by something else: click Tuesday, then compare by symbol. A second click brings back what was chosen before, as long as the page stays open. What is chosen is shown above the table and kept in the address, so it can be bookmarked; months, weekdays and hours are then read in the time zone of the browser that opens it.
 
@@ -127,13 +127,17 @@ The same things are **filters**: choose one or more values each, e.g. two symbol
 
 The trades come from wickwatch's own database, so paused accounts are included. After the update that added this, the older trades of each account are loaded in the background. The page names the accounts that miss older trades, or newer ones because wickwatch did not ask the broker for more than three days, as it was paused or got no answer.
 
+By **tag**, a trade with several tags counts in the group of each, so the groups do not add up to the total; trades without one have a group of their own. The CSV export has tags and notes as its last columns.
+
 **Show trades** opens the [Journal](#journal) with the same time range and filters: the trades behind the figures.
 
 ### Journal
 
 The **Journal** page lists the closed trades of all accounts, newest first, one line per closed deal as the statistics count them: closing time, account, instance, symbol, direction, net result with commission and swap, R, tags and the beginning of the note. Above the table are the number of trades, win rate, average R and net result of the whole selection, not only of the lines shown; **Show more** adds the next 50.
 
-The filters are those of the statistics, plus **Tag** and **Note** (with or without one), and like there the choice is kept in the address. A click on a trade opens the details panel with the chart and, for admins, the form for note and tags (see [Watch an instance](#6-watch-an-instance)). A saved note shows in the table at once, on every partial close of the position; a trade that no longer matches the filters stays until the list is loaded again.
+The filters are those of the statistics, plus **Note** (with or without one), and like there the choice is kept in the address. **Tag** offers the tags of the trades in the chosen time range and accounts; widen the range to find older ones. A click on a trade opens the details panel with the chart and, for admins, the form for note and tags (see [Watch an instance](#6-watch-an-instance)). A saved note shows in the table at once, on every partial close of the position; a trade that no longer matches the filters stays until the list is loaded again.
+
+**Calendar** shows a month instead: for each day the net result per currency, the number of trades and a pencil when one of them has a note. Days are those the trades closed on, in the time zone of your browser. A day on which positions were only opened shows their costs with 0 trades. A click on a day lists its trades below, a second click those of the whole month. The other filters apply here, too; time range and month do not, as the calendar has its own month.
 
 ## 7. Prop challenges
 

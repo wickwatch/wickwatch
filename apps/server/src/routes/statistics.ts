@@ -1,9 +1,9 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { canonicalTimeZone, Statistics, Trades } from "@wickwatch/core";
-import { JOURNAL, MONTH_KEY } from "@wickwatch/core/rules";
+import { canonicalTimeZone, JournalCalendar, Statistics, Trades } from "@wickwatch/core";
+import { DAY_KEY, JOURNAL, MONTH_KEY } from "@wickwatch/core/rules";
 import Type from "typebox";
 import { ErrorBody } from "../plugins/errors";
-import { loadTrades, TRADE_CURSOR } from "../services/trades";
+import { loadCalendar, loadTrades, TRADE_CURSOR } from "../services/trades";
 import { exportDeals, loadStatistics, type StatisticsDeps, type StatisticsQuery } from "../services/statistics";
 
 /** A filter: one key, or several (in the query by repeating the parameter). */
@@ -26,15 +26,22 @@ export const StatisticsQueryParams = Type.Object({
     Type.String({ pattern: "^(1?[0-9]|2[0-3]|unknown)$" }),
     "Only trades opened in these hours: `0` to `23`, or `unknown`",
   ),
+  tag: keys(
+    Type.String({ minLength: 1, maxLength: JOURNAL.tag }),
+    "Only trades with these tags, upper and lower case ignored; `,` for those without a tag",
+  ),
   timeZone: Type.Optional(Type.String({ minLength: 1, maxLength: 64, description: "IANA time zone; UTC without it" })),
 });
 
 export const TRADES_MAX_LIMIT = 200;
 /** What `/trades` takes besides the filters of the statistics. */
 export const TradesQueryParams = Type.Object({
-  tag: keys(
-    Type.String({ minLength: 1, maxLength: JOURNAL.tag }),
-    "Only trades with these tags, upper and lower case ignored",
+  day: Type.Optional(
+    Type.String({
+      pattern: DAY_KEY.source,
+      format: "date",
+      description: "Only trades closed on this day, e.g. `2026-12-03`",
+    }),
   ),
   withNote: Type.Optional(Type.Boolean({ description: "Only trades with a note (`true`) or without (`false`)" })),
   before: Type.Optional(
@@ -63,13 +70,14 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
     {
       schema: {
         tags: ["overview"],
-        summary: "Key figures of the closed trades per bot, instance, symbol, account, side, month, weekday and hour",
+        summary:
+          "Key figures of the closed trades per bot, instance, symbol, account, side, month, weekday, hour and tag",
         description:
           "From the stored trades, without asking the broker. Without `days`, all trades. Money figures are per " +
           "currency (`money`) and never added up across currencies; win rate and R span the " +
           "currencies of a group, R only its trades with a known initial stop loss (`rTrades`). " +
           "`month` is that of the closing, `weekday` and `hour` those of the opening, in `timeZone`. Filters of different kinds all apply; of several " +
-          "values of one kind, any. " +
+          "values of one kind, any. A trade with several tags counts in each group of `tag`, so these do not add up to the total. " +
           "`incomplete` names accounts that miss trades of the range: `older` ones not loaded yet, or all since `until`.",
         querystring: StatisticsQueryParams,
         response: { 200: Statistics, 400: ErrorBody, 404: ErrorBody, 502: ErrorBody, 503: ErrorBody },
@@ -91,17 +99,42 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
         description:
           "The trades `/statistics` counts, one entry per closed deal, with the same filters and also by tag and note, in pages: " +
           "`next` of one page is `before` of the next. `total` is over all matching trades, not only the page; `bots`, " +
-          "`instances`, `symbols` and `months` are what can be filtered by.",
+          "`instances`, `symbols`, `months` and `tags` are what can be filtered by.",
         querystring: Type.Object({ ...StatisticsQueryParams.properties, ...TradesQueryParams.properties }),
         response: { 200: Trades, 400: ErrorBody, 404: ErrorBody, 502: ErrorBody, 503: ErrorBody },
       },
     },
     async (request, reply) => {
-      const { tag, withNote, before, limit = TRADES_LIMIT, ...rest } = request.query;
+      const { day, withNote, before, limit = TRADES_LIMIT, ...rest } = request.query;
       const query = readStatisticsQuery(rest);
       if (!query) return reply.code(400).send({ error: "invalid_timezone" });
-      const found = await loadTrades(deps, { ...query, tags: tag, withNote, before, limit });
+      const found = await loadTrades(deps, { ...query, day, withNote, before, limit });
       return found ?? reply.code(404).send({ error: "not_found" });
+    },
+  );
+
+  app.get(
+    "/journal/calendar",
+    {
+      schema: {
+        tags: ["journal"],
+        summary: "Net result, trades and notes per day of a month",
+        description:
+          "By the day the trades closed on, in `timeZone`; with the filters of `/trades`. A day with only costs, e.g. " +
+          "the commission of an opening, has 0 `trades`; days with neither are left out. `incomplete` names accounts that miss trades.",
+        querystring: Type.Object({
+          ...Type.Omit(StatisticsQueryParams, ["days", "month"]).properties,
+          withNote: TradesQueryParams.properties.withNote,
+          month: Type.String({ pattern: MONTH_KEY.source, description: "E.g. `2026-12`" }),
+        }),
+        response: { 200: JournalCalendar, 400: ErrorBody, 404: ErrorBody, 502: ErrorBody, 503: ErrorBody },
+      },
+    },
+    async (request, reply) => {
+      const { month, withNote, ...rest } = request.query;
+      const query = readStatisticsQuery(rest);
+      if (!query) return reply.code(400).send({ error: "invalid_timezone" });
+      return (await loadCalendar(deps, { ...query, month, withNote })) ?? reply.code(404).send({ error: "not_found" });
     },
   );
 
