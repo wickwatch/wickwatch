@@ -360,6 +360,24 @@ describe("StatisticsView", () => {
     ).toContain("GONE");
   });
 
+  it("moves the focus on when the filter of the only account goes with its value", async () => {
+    await router.push("/statistics?account=1111111");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: URL) => {
+        const body = input.pathname.endsWith("/statistics") ? STATS : ACCOUNTS.slice(0, 1);
+        return Promise.resolve(new Response(JSON.stringify(body)));
+      }),
+    );
+    const { wrapper, field, tick } = await render();
+    const root = document.body.appendChild(document.createElement("div"));
+    root.append(wrapper.element);
+    await tick("Account", "Main · 1111111");
+    expect(field("Account")).toBeUndefined();
+    expect(document.activeElement).toBe(field("Bot").get("button").element);
+    root.remove();
+  });
+
   it("does not claim there are no trades before anything is loaded", async () => {
     answer = () => Promise.resolve(new Response(JSON.stringify({ error: "internal" }), { status: 500 }));
     const { field } = await render();
