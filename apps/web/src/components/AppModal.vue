@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { inject, nextTick, onMounted, ref, shallowRef, useId, watch } from "vue";
-import { routerKey } from "vue-router";
+import { isNavigationFailure, NavigationFailureType, routerKey } from "vue-router";
 import { holdUnsaved } from "../composables/unsaved";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import IconButton from "./IconButton.vue";
@@ -32,7 +32,7 @@ const emit = defineEmits<{ close: []; prev: []; next: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const titleId = useId();
 /** What waits for the answer to the discard question; undefined while it is not asked. */
-const asking = shallowRef<{ discard: () => void; leave?: (go: boolean) => void }>();
+const asking = shallowRef<{ discard: () => void; keep?: () => void; replace?: () => void }>();
 let returnTo: HTMLElement | null = null;
 /** Whether the focus was inside before the content went with closing: a field that had it is gone after the render. */
 let hadFocus = false;
@@ -105,12 +105,15 @@ function guard(action: () => void) {
   // Not over a question already there: a click on a link next to a drawer is a click outside it, too.
   else asking.value ??= { discard: action };
 }
-/** Asks before the page is left; a newer navigation takes the place of the one asked about before. */
-const askToLeave = () =>
+/**
+ * Asks before the page is left. A newer navigation takes the place of the question before it, which is then answered
+ * with `replaced`: a navigation may go on, as the router itself drops one that a newer one replaced; anything else
+ * must not, as nobody agreed to it.
+ */
+const askToLeave = (replaced: boolean) =>
   new Promise<boolean>((resolve) => {
-    // Let go, not refused: the router itself drops a navigation that a newer one replaced.
-    asking.value?.leave?.(true);
-    asking.value = { discard: () => resolve(true), leave: resolve };
+    asking.value?.replace?.();
+    asking.value = { discard: () => resolve(true), keep: () => resolve(false), replace: () => resolve(replaced) };
   });
 // Leaving would lose it as well: by a link next to a drawer, Back, a reload or logging out.
 const router = inject(routerKey, undefined);
@@ -118,16 +121,18 @@ watch(
   () => props.open && props.dirty,
   (on, _, onCleanup) => {
     if (!on) return;
+    const home = historyPosition();
     const stops = [
-      holdUnsaved(askToLeave),
+      holdUnsaved(() => askToLeave(false)),
       router?.beforeEach(async (to) => {
         // The session ended, or the user logged out and was asked before: the login comes first.
         if (to.meta["public"]) return true;
-        return askToLeave();
+        return askToLeave(true);
       }),
       // On a page that stays (another account, say) it closes; not earlier, as closing may change the address itself.
       router?.afterEach((_to, _from, failure) => {
         if (!failure) void nextTick(() => emit("close"));
+        else if (isNavigationFailure(failure, NavigationFailureType.aborted)) restoreAddress(home);
       }),
     ];
     window.addEventListener("beforeunload", onUnload);
@@ -137,6 +142,22 @@ watch(
     });
   },
 );
+const historyPosition = () => (history.state as { position?: number } | null)?.position;
+/**
+ * After staying: the router takes back only the last step, so after pressing Back twice the address would be of another
+ * page. Its own step comes first, which it reports by the event.
+ */
+function restoreAddress(home: number | undefined) {
+  if (home === undefined || historyPosition() === home) return;
+  window.addEventListener(
+    "popstate",
+    () => {
+      const now = historyPosition();
+      if (now !== undefined && now !== home) router?.options.history.go(home - now, false);
+    },
+    { once: true },
+  );
+}
 /** The browser then asks with its own text. */
 const onUnload = (event: BeforeUnloadEvent) => event.preventDefault();
 defineExpose({ guard });
@@ -163,7 +184,7 @@ function discard() {
   question?.discard();
 }
 function keep() {
-  asking.value?.leave?.(false);
+  asking.value?.keep?.();
   asking.value = undefined;
 }
 </script>

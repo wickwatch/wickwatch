@@ -169,6 +169,21 @@ describe("TradeJournal", () => {
     expect(await mayLeave()).toBe(true);
   });
 
+  it("does not take a navigation for a yes to logging out", async () => {
+    await router.push("/profile");
+    const { note, discard } = await render();
+    await note().setValue("Unsaved");
+    const out = mayLeave();
+    await flushPromises();
+    const going = router.push("/statistics");
+    expect(await out).toBe(false);
+    await flushPromises();
+    discard()!.vm.$emit("cancel");
+    await going;
+    expect(router.currentRoute.value.path).toBe("/profile");
+    expect(note().element.value).toBe("Unsaved");
+  });
+
   it("lets a newer navigation take the place of the one asked about", async () => {
     await router.push("/profile");
     const { note, discard } = await render();
