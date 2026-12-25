@@ -200,14 +200,19 @@ describe("OverviewView", () => {
     wrapper.unmount();
   });
 
-  it("says that positions are not known when an account did not answer, but not while it is paused", async () => {
+  it("says that positions are not known when an account did not answer or all is paused, not for a paused account", async () => {
     const respond = fetchMock.getMockImplementation() as (input: URL) => Promise<Response>;
-    const shown = async (reason: "timeout" | "paused") => {
-      const down = { number: "1111111", displayName: "Prop A", state: "error", error: reason } as const;
-      const accounts = [{ ...down, instances: { total: 0, running: 0 } }];
-      exposure = () => json({ ...EXPOSURE, accounts: [], symbols: [], positions: [], missing: [{ ...down, reason }] });
+    const shown = async (reason: Exposure["missing"][number]["reason"]) => {
+      const account = { number: "1111111", displayName: "Prop A", instances: { total: 0, running: 0 } };
+      // An account the user paused is known to have no position.
+      const state =
+        reason === "account_paused" ? { state: "paused", openPositions: 0 } : { state: "error", error: reason };
+      exposure = () =>
+        json({ ...EXPOSURE, accounts: [], symbols: [], positions: [], missing: [{ ...account, reason }] });
       fetchMock.mockImplementation((input: URL) =>
-        input.pathname.endsWith("/overview") ? json({ ...overview, accounts }) : respond(input),
+        input.pathname.endsWith("/overview")
+          ? json({ ...overview, accounts: [{ ...account, ...state }] })
+          : respond(input),
       );
       const wrapper = await render();
       const section = wrapper.find("[aria-labelledby=exposure-title]");
@@ -215,8 +220,10 @@ describe("OverviewView", () => {
       wrapper.unmount();
       return result;
     };
-    expect(await shown("timeout")).toEqual([expect.stringMatching(/Positions not known.*Prop A · 1111111/), false]);
-    expect(await shown("paused")).toBeUndefined();
+    const unknown = [expect.stringMatching(/Positions not known.*Prop A · 1111111/), false];
+    expect(await shown("timeout")).toEqual(unknown);
+    expect(await shown("paused")).toEqual(unknown);
+    expect(await shown("account_paused")).toBeUndefined();
   });
 
   it("shows a lost broker connection instead of running, with the time in the alert", async () => {

@@ -46,7 +46,7 @@ Correlations are not calculated: that needs price histories of all symbols, and 
 
 ## Where it shows
 
-A section **Open risk** on the overview, only while there are open positions:
+A section **Open risk** on the overview, while there are open positions or an account whose positions are not known:
 
 - by account: open risk in money and %, what is left of the limits, positions without a stop
 - by market: long and short, each with the number of positions and accounts, and the risk per currency; opens to the single positions

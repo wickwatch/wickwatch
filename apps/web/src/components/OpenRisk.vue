@@ -45,12 +45,12 @@ const nameOf = (number: string) => {
 };
 const currencyOf = (number: string) => data.value?.accounts.find((a) => a.number === number)?.currency ?? "";
 const money = (amount: number, currency = "") => `${formatNumber(locale.value, amount)} ${currency}`.trim();
-/** Accounts that were not asked as they are paused are no reason to show it. */
+/** An account the user paused had no open position then; any other missing one may have some. */
 const shown = computed(
   () =>
     !data.value ||
     data.value.positions.length > 0 ||
-    data.value.missing.some(({ reason }) => reason !== "paused" && reason !== "account_paused"),
+    data.value.missing.some(({ reason }) => reason !== "account_paused"),
 );
 const estimated = computed(() => data.value?.accounts.some((a) => a.limits.some((l) => l.approximate)));
 

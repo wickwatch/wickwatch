@@ -54,12 +54,8 @@ onMounted(() => {
 const notRunning = computed(() =>
   managed.value.filter((m) => !(data.value?.instances ?? []).some((i) => i.ref === m.name || i.name === m.name)),
 );
-/** Also when an account did not answer: its positions are unknown, not none. While paused they are not asked for. */
-const showRisk = computed(() =>
-  data.value?.accounts.some(
-    (a) => a.openPositions || (a.openPositions === undefined && a.error !== undefined && a.error !== "paused"),
-  ),
-);
+/** Also while an account's positions are not known, as it did not answer or everything is paused: that is not none. */
+const showRisk = computed(() => data.value?.accounts.some((a) => a.openPositions !== 0));
 const pausing = ref(false);
 function onPauseChange(change: Notice) {
   pausing.value = false;
