@@ -31,6 +31,8 @@ const props = defineProps<{
   instances?: InstanceSummary[] | undefined;
   /** The account the trades are on; with it the details show what changed on a position and its chart. */
   account?: string | undefined;
+  /** Said when there are no trades; without it nothing is shown then. */
+  empty?: string | undefined;
   /** The period of the instance the trades are from (instance page), for the chart; else from `instances`. */
   period?: string | undefined;
 }>();
@@ -93,8 +95,12 @@ const step = (by: number) => {
 function showRow(event: MouseEvent, item: TradeItem) {
   if (event.target instanceof Element && event.target.closest("button, a")) return;
   if (window.getSelection()?.isCollapsed === false) return;
-  if (modal.value && selected.value) modal.value.guard(() => show(item));
-  else show(item);
+  open(item);
+}
+/** Another trade in the drawer, after asking when something typed there would be lost; the one shown stays as it is. */
+function open(item: TradeItem) {
+  if (!selected.value || selectedId.value === item.value.id) show(item);
+  else modal.value?.guard(() => show(item));
 }
 const modal = ref<InstanceType<typeof AppModal>>();
 /** The note or tags in the drawer were changed and not saved. */
@@ -109,7 +115,11 @@ const detailTitle = computed(() => {
 
 <template>
   <div class="table-wrap">
-    <table v-if="kind === 'positions'" class="table">
+    <!-- Here, not instead of this component: the drawer stays when the last row goes, e.g. a position that closed. -->
+    <template v-if="!rows.length">
+      <p v-if="empty" class="muted">{{ empty }}</p>
+    </template>
+    <table v-else-if="kind === 'positions'" class="table">
       <thead>
         <tr>
           <th v-if="instances" scope="col">{{ $t("table.instance") }}</th>
@@ -154,7 +164,7 @@ const detailTitle = computed(() => {
                 :label="$t('trade.details')"
                 variant="ghost"
                 small
-                @click="show({ kind: 'position', value: p })"
+                @click="open({ kind: 'position', value: p })"
               />
               <IconButton
                 v-if="canAttribute"
@@ -230,7 +240,7 @@ const detailTitle = computed(() => {
                 :label="$t('trade.details')"
                 variant="ghost"
                 small
-                @click="show({ kind: 'order', value: o })"
+                @click="open({ kind: 'order', value: o })"
               />
               <IconButton
                 v-if="canCancel"
@@ -295,7 +305,7 @@ const detailTitle = computed(() => {
                 :label="$t('trade.details')"
                 variant="ghost"
                 small
-                @click="show({ kind: 'deal', value: d })"
+                @click="open({ kind: 'deal', value: d })"
               />
               <IconButton
                 v-if="canAttribute"

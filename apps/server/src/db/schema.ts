@@ -321,7 +321,6 @@ export interface GuardTripsTable {
   at: string;
 }
 
-/** What can change on an open position, as seen over time; a row per first sight and per change. */
 /** Note of a trade; its row stays when the note and tags are taken away, so `revision` never starts again. */
 export interface JournalEntriesTable {
   account_id: number;
@@ -345,6 +344,7 @@ export interface JournalEntryTagsTable {
   tag_id: number;
 }
 
+/** What can change on an open position, as seen over time; a row per first sight and per change. */
 export interface PositionHistoryTable {
   id: Generated<number>;
   account_id: number;

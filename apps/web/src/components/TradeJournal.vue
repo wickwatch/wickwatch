@@ -24,6 +24,7 @@ const tags = ref<string[]>([]);
 const typed = ref("");
 const known = shallowRef<string[]>([]);
 const input = ref<HTMLInputElement>();
+const area = ref<HTMLTextAreaElement>();
 const { busy, error, notice, run } = useAsyncAction();
 /** Someone else saved it meanwhile: the typed text stays until the saved one is asked for. */
 const conflict = ref(false);
@@ -59,6 +60,13 @@ async function load() {
     if (entry.value) error.value = errorKey(e);
     else loadError.value = errorKey(e);
   }
+}
+/** After a conflict. The button that asked for it goes, so the focus moves to what it loaded. */
+async function loadSaved() {
+  await load();
+  if (conflict.value) return;
+  notice.value = t("journal.loaded");
+  area.value?.focus();
 }
 const loadTags = () =>
   api.journalTags().then(
@@ -114,6 +122,7 @@ const save = () =>
       <label class="field">
         <span>{{ $t("journal.note") }}</span>
         <textarea
+          ref="area"
           v-model="note"
           class="input"
           rows="4"
@@ -155,7 +164,7 @@ const save = () =>
         <datalist :id="`${id}-known`">
           <option v-for="name in suggestions" :key="name" :value="name"></option>
         </datalist>
-        <span :id="`${id}-hint`" :class="tooMany ? 'field__error' : 'field__hint'">{{
+        <span :id="`${id}-hint`" aria-live="polite" :class="tooMany ? 'field__error' : 'field__hint'">{{
           tooMany ? $t("journal.tooMany", { max: JOURNAL.tags }) : $t("journal.tagsHint")
         }}</span>
       </div>
@@ -169,7 +178,7 @@ const save = () =>
         >
           {{ $t("action.save") }}
         </button>
-        <button v-if="conflict" type="button" class="btn btn--small" @click="load">
+        <button v-if="conflict" type="button" class="btn btn--small" @click="loadSaved">
           {{ $t("journal.loadSaved") }}
         </button>
         <span role="status" class="muted">{{ notice }}</span>

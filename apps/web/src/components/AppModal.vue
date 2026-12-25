@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef, useId, watch } from "vue";
+import { inject, onMounted, ref, shallowRef, useId, watch } from "vue";
+import { routerKey } from "vue-router";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import IconButton from "./IconButton.vue";
 
@@ -30,8 +31,16 @@ const emit = defineEmits<{ close: []; prev: []; next: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const titleId = useId();
 /** What waits for the answer to the discard question; undefined while it is not asked. */
-const asking = shallowRef<() => void>();
+const asking = shallowRef<{ discard: () => void; keep?: () => void }>();
 let returnTo: HTMLElement | null = null;
+/** Whether the focus was inside before the content went with closing: a field that had it is gone after the render. */
+let hadFocus = false;
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) hadFocus = dialog.value?.contains(document.activeElement) ?? false;
+  },
+);
 
 // After the render. The dialog itself takes the focus: nothing looks selected, and no field shows a problem before
 // anything was typed. Tab moves into the content.
@@ -46,9 +55,8 @@ function sync(open: boolean) {
   }
   if (!open && el.open) {
     // Not after a click elsewhere on the page: the focus belongs there then.
-    const focused = el.contains(document.activeElement);
     el.close();
-    if (focused) returnTo?.focus();
+    if (hadFocus) returnTo?.focus();
   }
 }
 watch(() => props.open, sync, { flush: "post" });
@@ -82,16 +90,47 @@ function onDocumentKey(event: KeyboardEvent) {
   }
 }
 function onDocumentClick(event: MouseEvent) {
-  const target = event.target;
-  if (!(target instanceof Element) || target.closest("dialog") || props.keepOpen?.contains(target)) return;
+  // The path as it was at the click: a button may have taken itself away since (a removed tag).
+  const path = event.composedPath();
+  if (path.some((el) => el instanceof HTMLDialogElement || (el === props.keepOpen && el !== undefined))) return;
   requestClose();
 }
 
 /** Runs what would lose typed input, with `dirty` only after asking; also for a page that swaps the content. */
 function guard(action: () => void) {
-  if (props.dirty) asking.value = action;
-  else action();
+  if (!props.dirty) action();
+  // Not over a question already there: a click on a link next to a drawer is a click outside it, too.
+  else asking.value ??= { discard: action };
 }
+// Leaving the page would lose it as well: by a link next to a drawer, Back or a reload.
+const router = inject(routerKey, undefined);
+watch(
+  () => props.open && props.dirty,
+  (on, _, onCleanup) => {
+    if (!on) return;
+    const stop = router?.beforeEach((to) => {
+      // The session ended: the login comes first.
+      if (to.meta["public"]) return true;
+      return new Promise<boolean>((resolve) => {
+        asking.value?.keep?.();
+        asking.value = {
+          discard: () => {
+            emit("close");
+            resolve(true);
+          },
+          keep: () => resolve(false),
+        };
+      });
+    });
+    window.addEventListener("beforeunload", onUnload);
+    onCleanup(() => {
+      stop?.();
+      window.removeEventListener("beforeunload", onUnload);
+    });
+  },
+);
+/** The browser then asks with its own text. */
+const onUnload = (event: BeforeUnloadEvent) => event.preventDefault();
 defineExpose({ guard });
 const requestClose = () => guard(() => emit("close"));
 const prev = () => guard(() => emit("prev"));
@@ -111,9 +150,13 @@ function onKey(event: KeyboardEvent) {
   }
 }
 function discard() {
-  const action = asking.value;
+  const question = asking.value;
   asking.value = undefined;
-  action?.();
+  question?.discard();
+}
+function keep() {
+  asking.value?.keep?.();
+  asking.value = undefined;
 }
 </script>
 
@@ -161,7 +204,7 @@ function discard() {
       :message="$t('modal.discardMessage')"
       :confirm-label="$t('modal.discard')"
       @confirm="discard"
-      @cancel="asking = undefined"
+      @cancel="keep"
     />
   </dialog>
 </template>

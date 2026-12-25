@@ -97,9 +97,8 @@ async function toggleAttribution(positionId: string, restore: boolean) {
 
     <section class="panel card" aria-labelledby="positions-title">
       <h2 id="positions-title">{{ $t("instance.positions") }}</h2>
-      <p v-if="!data.positions.length" class="muted">{{ $t("instance.noPositions") }}</p>
       <TradeTables
-        v-else
+        :empty="$t('instance.noPositions')"
         kind="positions"
         :account="data.account?.number"
         :period="data.instance.period"
@@ -114,9 +113,8 @@ async function toggleAttribution(positionId: string, restore: boolean) {
 
     <section class="panel card" aria-labelledby="orders-title">
       <h2 id="orders-title">{{ $t("instance.pendingOrders") }}</h2>
-      <p v-if="!data.pendingOrders.length" class="muted">{{ $t("instance.noOrders") }}</p>
       <TradeTables
-        v-else
+        :empty="$t('instance.noOrders')"
         kind="orders"
         :orders="data.pendingOrders"
         :can-cancel="isAdmin"
@@ -127,9 +125,8 @@ async function toggleAttribution(positionId: string, restore: boolean) {
 
     <section class="panel card" aria-labelledby="history-title">
       <h2 id="history-title">{{ $t("instance.history") }}</h2>
-      <p v-if="!data.deals.length" class="muted">{{ $t("chart.noTrades") }}</p>
       <TradeTables
-        v-else
+        :empty="$t('chart.noTrades')"
         kind="deals"
         :account="data.account?.number"
         :period="data.instance.period"
@@ -153,7 +150,6 @@ async function toggleAttribution(positionId: string, restore: boolean) {
         </summary>
         <p class="muted card__hint">{{ $t("attribution.excludedHint") }}</p>
         <TradeTables
-          v-if="data.excludedPositions.length"
           kind="positions"
           :account="data.account?.number"
           :positions="data.excludedPositions"
@@ -163,7 +159,6 @@ async function toggleAttribution(positionId: string, restore: boolean) {
           @attribution="toggleAttribution($event, true)"
         />
         <TradeTables
-          v-if="data.excludedDeals.length"
           kind="deals"
           :account="data.account?.number"
           :deals="data.excludedDeals"

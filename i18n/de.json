@@ -1430,6 +1430,7 @@
     "saved": "Gespeichert.",
     "loadSaved": "Gespeicherte Fassung laden",
     "updatedBy": "Zuletzt geändert {time} von {user}",
-    "updated": "Zuletzt geändert {time}"
+    "updated": "Zuletzt geändert {time}",
+    "loaded": "Gespeicherte Fassung geladen."
   }
 }

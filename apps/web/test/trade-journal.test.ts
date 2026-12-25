@@ -119,6 +119,84 @@ describe("TradeJournal", () => {
     expect(wrapper.find(".journal").exists()).toBe(false);
   });
 
+  it("asks for the info button of another trade, not of the one shown", async () => {
+    const { wrapper, note, discard } = await render();
+    await note().setValue("Unsaved");
+    const info = wrapper.findAll('[aria-label="Details"]');
+    await info[0]!.trigger("click");
+    await wrapper.findAll("tbody tr")[0]!.trigger("click");
+    expect(discard()).toBeUndefined();
+    await info[1]!.trigger("click");
+    expect(discard()).toBeDefined();
+    expect(note().element.value).toBe("Unsaved");
+  });
+
+  it("asks before leaving the page, and stays or goes", async () => {
+    await router.push("/profile");
+    const { wrapper, note, discard } = await render();
+    await note().setValue("Unsaved");
+    const unload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(true);
+    const leaving = router.push("/statistics");
+    await flushPromises();
+    // The same click outside the drawer does not replace the question.
+    document.body.click();
+    discard()!.vm.$emit("cancel");
+    await leaving;
+    expect(router.currentRoute.value.path).toBe("/profile");
+    expect(note().element.value).toBe("Unsaved");
+
+    const going = router.push("/statistics");
+    await flushPromises();
+    discard()!.vm.$emit("confirm");
+    await going;
+    expect(router.currentRoute.value.path).toBe("/statistics");
+    expect(wrapper.find(".journal").exists()).toBe(false);
+    expect(unload()).toBe(false);
+  });
+
+  it("stays with its text when the last trade leaves the table", async () => {
+    const { wrapper, note } = await render();
+    await note().setValue("Unsaved");
+    await wrapper.setProps({ deals: [], empty: "No trades" });
+    expect(wrapper.text()).toContain("No trades");
+    expect(note().element.value).toBe("Unsaved");
+  });
+
+  it("does not take a removed tag for a click outside the drawer", async () => {
+    const { wrapper, discard } = await render();
+    const button = wrapper.get<HTMLElement>('[aria-label="Remove tag: News"]').element;
+    // As in a browser, where the page is updated before the click reaches the document.
+    button.addEventListener("click", () => button.closest("li")!.remove());
+    const event = new MouseEvent("click", { bubbles: true, composed: true });
+    // A browser keeps the path of the click; happy-dom makes it anew when asked.
+    const path: EventTarget[] = [];
+    for (let el: Element | null = button; el; el = el.parentElement) path.push(el);
+    event.composedPath = () => path;
+    button.dispatchEvent(event);
+    await flushPromises();
+    expect(discard()).toBeUndefined();
+    expect(wrapper.find(".journal").exists()).toBe(true);
+  });
+
+  it("gives the focus back to the info button when closed from the form", async () => {
+    const { wrapper, note } = await render();
+    await wrapper.get('[aria-label="Close"]').trigger("click");
+    const info = wrapper.get<HTMLElement>('[aria-label="Details"]');
+    info.element.focus();
+    await info.trigger("click");
+    await flushPromises();
+    note().element.focus();
+    await note().trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(wrapper.find(".journal").exists()).toBe(false);
+    expect(document.activeElement).toBe(info.element);
+  });
+
   it("keeps the text when someone else was faster, until the saved one is asked for", async () => {
     vi.spyOn(api, "saveJournalEntry").mockRejectedValue(new ApiError(409, "journal_changed"));
     const { journal, submit, note } = await render();
@@ -134,6 +212,8 @@ describe("TradeJournal", () => {
     await flushPromises();
     expect(note().element.value).toBe("Theirs");
     expect(journal().find("[role=alert]").exists()).toBe(false);
+    expect(document.activeElement).toBe(note().element);
+    expect(journal().get("[role=status]").text()).toBe("Saved version loaded.");
   });
 
   it("limits the tags and says so", async () => {

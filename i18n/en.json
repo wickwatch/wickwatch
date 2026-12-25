@@ -1430,6 +1430,7 @@
     "saved": "Saved.",
     "loadSaved": "Load the saved version",
     "updatedBy": "Last changed {time} by {user}",
-    "updated": "Last changed {time}"
+    "updated": "Last changed {time}",
+    "loaded": "Saved version loaded."
   }
 }

@@ -102,9 +102,15 @@ describe("trade journal", () => {
 
   it("goes with its account", async () => {
     await put({ note: "x", tags: ["a"] });
-    await t.db.deleteFrom("accounts").where("id", "=", accountId).execute();
+    const removed = await t.app.inject({
+      method: "DELETE",
+      url: `/api/v1/accounts/${String(accountId)}`,
+      headers: { cookie: admin },
+    });
+    expect(removed.statusCode).toBe(204);
     expect(await t.db.selectFrom("journal_entries").selectAll().execute()).toEqual([]);
     expect(await t.db.selectFrom("journal_entry_tags").selectAll().execute()).toEqual([]);
-    expect(await tags()).toEqual([]);
+    // Not only out of the suggestions.
+    expect(await t.db.selectFrom("journal_tags").selectAll().execute()).toEqual([]);
   });
 });

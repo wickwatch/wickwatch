@@ -93,13 +93,17 @@ export async function saveEntry(
         .values(rows.map(({ id }) => ({ ...key, tag_id: id })))
         .execute();
     }
-    // One that no trade has any more is not suggested, and may come back in another spelling.
-    await trx
-      .deleteFrom("journal_tags")
-      .where("id", "not in", trx.selectFrom("journal_entry_tags").select("tag_id"))
-      .execute();
+    await forgetUnusedTags(trx);
     return true;
   });
+}
+
+/** One that no trade has any more goes, and may come back in another spelling; also needed after deleting an account. */
+export async function forgetUnusedTags(db: Db): Promise<void> {
+  await db
+    .deleteFrom("journal_tags")
+    .where("id", "not in", db.selectFrom("journal_entry_tags").select("tag_id"))
+    .execute();
 }
 
 /** The tags in use, by name; of `accountIds`, as other adapters' accounts are not shown either. */
