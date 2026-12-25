@@ -1,6 +1,6 @@
 # Trade journal, months and AI evaluation
 
-Status: steps 1 and 2 built (months, statistics over MCP, notes and tags on a trade); the journal page and tags in the statistics are not.
+Status: steps 1 to 3 built (months, statistics over MCP, notes and tags on a trade, the journal page and `list_trades`); tags in the statistics and the calendar are not.
 
 ## Goal
 
@@ -16,11 +16,11 @@ Three parts that build on each other:
 | --- | --- |
 | Closed trades of all accounts | `deals`, also for paused accounts |
 | Figures, groups, filters, heatmap | `buildStatistics`, `filterDeals`, `GET /statistics` |
-| Filters in the address, chips, click to narrow | `StatisticsView.vue` |
+| Filters in the address, chips, click to narrow | `StatisticsView.vue`; now `useTradeFilters.ts` and `TradeFilterBar.vue`, shared with the journal |
 | One place that shows everything about a trade | `TradeDetail.vue` |
 | Read-only access for AI clients | MCP endpoint with API tokens |
 
-Still missing: a list of all trades across accounts.
+Missing at the time: a list of all trades across accounts.
 
 ## Months
 
@@ -54,7 +54,7 @@ Through MCP, not inside wickwatch: no API key to keep, no provider to choose, an
 | New tool | Returns |
 | --- | --- |
 | `get_statistics` | Total and the groups of **one** dimension, with all filters. One dimension per call keeps the answer small. |
-| `list_trades` | Closed trades with result, R, holding time, tags and note; same filters, at most 200 per call, with paging. |
+| `list_trades` | Closed trades with result, R, opening (if known) and closing time, tags and note; same filters, at most 200 per call, with paging. |
 
 - Both name the accounts that miss trades (`incomplete`), so the model does not draw conclusions from half the data.
 - They stay read-only. The model can suggest tags; a person sets them.

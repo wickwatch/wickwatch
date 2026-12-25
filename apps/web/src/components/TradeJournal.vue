@@ -4,6 +4,7 @@ import { JOURNAL, uniqueTags } from "@wickwatch/core/rules";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, ApiError, errorKey } from "../api";
+import { journalSaved } from "../composables/journal-saved";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import { formatDateTime } from "../format";
 import { isAdmin } from "../session";
@@ -102,7 +103,10 @@ const save = () =>
       if (revision === undefined || tooMany.value || !dirty.value) return false;
       try {
         const body = { note: note.value, tags: wanted.value, revision };
-        take(await api.saveJournalEntry(props.account, props.positionId, body));
+        const { account, positionId } = props;
+        const saved = await api.saveJournalEntry(account, positionId, body);
+        journalSaved(account, positionId, saved);
+        take(saved);
       } catch (e) {
         conflict.value = e instanceof ApiError && e.code === "journal_changed";
         throw e;

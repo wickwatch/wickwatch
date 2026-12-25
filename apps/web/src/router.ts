@@ -9,6 +9,7 @@ import AuditView from "./views/AuditView.vue";
 import AccountView from "./views/AccountView.vue";
 import InstanceFormView from "./views/InstanceFormView.vue";
 import InstanceView from "./views/InstanceView.vue";
+import JournalView from "./views/JournalView.vue";
 import LoginView from "./views/LoginView.vue";
 import OverviewView from "./views/OverviewView.vue";
 import ProfileView from "./views/ProfileView.vue";
@@ -31,6 +32,7 @@ export const router = createRouter({
     { path: "/schedules", name: "schedules", component: SchedulesView },
     { path: "/schedules/holidays", name: "holiday-calendars", component: HolidayCalendarsView },
     { path: "/statistics", name: "statistics", component: StatisticsView },
+    { path: "/journal", name: "journal", component: JournalView },
     { path: "/audit", name: "audit", component: AuditView },
     { path: "/api-tokens", name: "api-tokens", component: ApiTokensView },
     { path: "/instances/new", name: "instance-new", component: InstanceFormView },

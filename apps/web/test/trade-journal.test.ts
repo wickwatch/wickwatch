@@ -184,6 +184,71 @@ describe("TradeJournal", () => {
     expect(note().element.value).toBe("Unsaved");
   });
 
+  it("goes on by itself when saving ends while the question is open", async () => {
+    await router.push("/profile");
+    let saved: (entry: JournalEntry) => void = () => undefined;
+    vi.spyOn(api, "saveJournalEntry").mockReturnValue(new Promise((resolve) => (saved = resolve)));
+    const { wrapper, note, submit, discard } = await render();
+    await note().setValue("Changed");
+    await submit();
+    const going = router.push("/statistics");
+    await flushPromises();
+    expect(discard()).toBeDefined();
+    saved({ ...SAVED, note: "Changed", revision: 4 });
+    await going;
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/statistics");
+    expect(discard()).toBeUndefined();
+    // Also on a page that stays.
+    expect(wrapper.find(".journal").exists()).toBe(false);
+  });
+
+  it("keeps the focus on the page when closed by its button after the row has gone", async () => {
+    const { wrapper } = await render();
+    await wrapper.setProps({ deals: [] });
+    const close = wrapper.get<HTMLElement>('[aria-label="Close"]');
+    close.element.focus();
+    await close.trigger("click");
+    await flushPromises();
+    expect(document.activeElement).toBe(wrapper.get(".table-wrap").element);
+  });
+
+  it("keeps the address of the page when staying after Back and Forward, or after going back twice", async () => {
+    // The history of a browser: a step changes the address first, and is reported later.
+    const entries: { state: unknown; path: string }[] = [];
+    let at = -1;
+    for (const path of ["/statistics", "/algos", "/profile"]) {
+      await router.push(path);
+      entries.push({ state: history.state, path });
+      at++;
+    }
+    const travel = (by: number) => {
+      at += by;
+      const { state, path } = entries[at]!;
+      history.replaceState(state, "", path);
+      window.dispatchEvent(new PopStateEvent("popstate", { state }));
+    };
+    vi.spyOn(history, "go").mockImplementation((by = 0) => void setTimeout(() => travel(by)));
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) {
+        await flushPromises();
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+    };
+    const { note, discard } = await render();
+    await note().setValue("Unsaved");
+    for (const steps of [[-1, 1], [-1, -1], [-1]]) {
+      for (const by of steps) {
+        travel(by);
+        await settle();
+      }
+      discard()!.vm.$emit("cancel");
+      await settle();
+      expect([location.pathname, router.currentRoute.value.path, at]).toEqual(["/profile", "/profile", 2]);
+      expect(note().element.value).toBe("Unsaved");
+    }
+  });
+
   it("lets a newer navigation take the place of the one asked about", async () => {
     await router.push("/profile");
     const { note, discard } = await render();

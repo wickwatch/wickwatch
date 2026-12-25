@@ -164,20 +164,20 @@ async function toggleAttribution(positionId: string, restore: boolean) {
           kind="positions"
           :account="data.account?.number"
           :positions="data.excludedPositions"
-          @drawer="onExcludedDrawer('positions', $event)"
           :can-attribute="isAdmin"
           excluded
           :busy="busy"
+          @drawer="onExcludedDrawer('positions', $event)"
           @attribution="toggleAttribution($event, true)"
         />
         <TradeTables
           kind="deals"
           :account="data.account?.number"
           :deals="data.excludedDeals"
-          @drawer="onExcludedDrawer('deals', $event)"
           :can-attribute="isAdmin"
           excluded
           :busy="busy"
+          @drawer="onExcludedDrawer('deals', $event)"
           @attribution="toggleAttribution($event, true)"
         />
       </details>

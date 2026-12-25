@@ -111,6 +111,7 @@ describe("MCP endpoint", () => {
       "get_position_changes",
       "get_instance",
       "get_statistics",
+      "list_trades",
       "get_instance_logs",
       "list_parameter_templates",
       "get_host_status",
@@ -291,6 +292,19 @@ describe("MCP endpoint", () => {
     expect(await error({ month: ["2026-13"] })).toMatch(/^Invalid arguments/);
     // Not the figures of all trades for a misnamed filter.
     expect(await error({ months: ["2026-10"] })).toMatch(/^Invalid arguments/);
+
+    interface Page {
+      total: { trades: number };
+      trades: { symbol: string; tags: string[] }[];
+      next?: string;
+    }
+    const list = async (args: object) => parsed(await callTool(token, "list_trades", args)) as Page;
+    const page = await list({ account: [1111111], limit: 1 });
+    expect([page.total.trades, page.trades.map((x) => x.symbol)]).toEqual([2, ["US30"]]);
+    expect(page).not.toHaveProperty("symbols");
+    expect((await list({ limit: 1, before: page.next })).trades).toMatchObject([{ symbol: "GER40", tags: [] }]);
+    expect((await list({ withNote: true })).trades).toEqual([]);
+    expect((await callTool(token, "list_trades", { tags: ["News"] })).content[0]?.text).toMatch(/^Invalid arguments/);
   });
 
   it("lists parameter templates with their parameter names, never their values, also for admins", async () => {

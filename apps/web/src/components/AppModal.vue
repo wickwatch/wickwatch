@@ -27,6 +27,8 @@ const props = defineProps<{
   nav?: { prev: boolean; next: boolean } | undefined;
   /** A drawer stays open on a click inside this element, e.g. the table rows that show in it. */
   keepOpen?: HTMLElement | undefined;
+  /** Gets the focus on closing when what had it before is gone, e.g. the button in a row that went. */
+  fallbackFocus?: HTMLElement | undefined;
 }>();
 const emit = defineEmits<{ close: []; prev: []; next: [] }>();
 const dialog = ref<HTMLDialogElement>();
@@ -57,7 +59,9 @@ function sync(open: boolean) {
   if (!open && el.open) {
     // Not after a click elsewhere on the page: the focus belongs there then.
     el.close();
-    if (hadFocus) returnTo?.focus();
+    if (!hadFocus) return;
+    if (returnTo?.isConnected && returnTo !== document.body) returnTo.focus();
+    else props.fallbackFocus?.focus({ preventScroll: true });
   }
 }
 watch(() => props.open, sync, { flush: "post" });
@@ -115,25 +119,32 @@ const askToLeave = (replaced: boolean) =>
     asking.value?.replace?.();
     asking.value = { discard: () => resolve(true), keep: () => resolve(false), replace: () => resolve(replaced) };
   });
+/** A navigation was asked about and has not ended: its end is waited for, also when nothing is unsaved any more. */
+const leaving = ref(false);
 // Leaving would lose it as well: by a link next to a drawer, Back, a reload or logging out.
 const router = inject(routerKey, undefined);
 watch(
-  () => props.open && props.dirty,
+  () => props.open && (props.dirty || leaving.value),
   (on, _, onCleanup) => {
     if (!on) return;
-    const home = historyPosition();
+    const address = holdAddress();
     const stops = [
-      holdUnsaved(() => askToLeave(false)),
+      holdUnsaved(() => (props.dirty ? askToLeave(false) : Promise.resolve(true))),
       router?.beforeEach(async (to) => {
         // The session ended, or the user logged out and was asked before: the login comes first.
-        if (to.meta["public"]) return true;
+        if (to.meta["public"] || !props.dirty) return true;
+        leaving.value = true;
         return askToLeave(true);
       }),
-      // On a page that stays (another account, say) it closes; not earlier, as closing may change the address itself.
       router?.afterEach((_to, _from, failure) => {
+        // Replaced by a newer one, which is still being asked about.
+        if (isNavigationFailure(failure, NavigationFailureType.cancelled)) return;
+        leaving.value = false;
+        // On a page that stays (another account, say) it closes; not earlier, as closing may change the address itself.
         if (!failure) void nextTick(() => emit("close"));
-        else if (isNavigationFailure(failure, NavigationFailureType.aborted)) restoreAddress(home);
+        else if (isNavigationFailure(failure, NavigationFailureType.aborted)) address.restore();
       }),
+      address.stop,
     ];
     window.addEventListener("beforeunload", onUnload);
     onCleanup(() => {
@@ -142,24 +153,45 @@ watch(
     });
   },
 );
-const historyPosition = () => (history.state as { position?: number } | null)?.position;
+// Saved while the question was open: nothing would be lost any more, so what was asked about goes on.
+watch(
+  () => props.dirty,
+  (dirty) => {
+    if (!dirty) discard();
+  },
+);
 /**
- * After staying: the router takes back only the last step, so after pressing Back twice the address would be of another
- * page. Its own step comes first, which it reports by the event.
+ * Keeps the address that of the page after staying: Back and Forward change it before anyone is asked, and the router
+ * takes back only the last step.
  */
-function restoreAddress(home: number | undefined) {
-  if (home === undefined || historyPosition() === home) return;
-  window.addEventListener(
-    "popstate",
-    () => {
-      const now = historyPosition();
-      if (now !== undefined && now !== home) router?.options.history.go(home - now, false);
+function holdAddress() {
+  const position = () => (history.state as { position?: number } | null)?.position;
+  const home = position();
+  let travelled = false;
+  let restoring = false;
+  const onTravel = () => {
+    if (!restoring) {
+      travelled = true;
+      return;
+    }
+    const now = position();
+    if (now === undefined || home === undefined || now === home) restoring = false;
+    else router?.options.history.go(home - now, false);
+  };
+  window.addEventListener("popstate", onTravel);
+  return {
+    /** The router's own step comes first, as an event. A link changes no address before it is let through. */
+    restore: () => {
+      restoring = travelled;
+      travelled = false;
     },
-    { once: true },
-  );
+    stop: () => window.removeEventListener("popstate", onTravel),
+  };
 }
 /** The browser then asks with its own text. */
-const onUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+const onUnload = (event: BeforeUnloadEvent) => {
+  if (props.dirty) event.preventDefault();
+};
 defineExpose({ guard });
 const requestClose = () => guard(() => emit("close"));
 const prev = () => guard(() => emit("prev"));

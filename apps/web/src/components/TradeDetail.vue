@@ -155,7 +155,8 @@ const showChanges = computed(
 </script>
 
 <template>
-  <TradeChart v-if="chart" :key="chart.positionId" v-bind="chart" />
+  <!-- By account, too, as ids are unique only there; and by exit, which differs between partial closes. -->
+  <TradeChart v-if="chart" :key="JSON.stringify([account, chart.positionId, deal?.time])" v-bind="chart" />
   <dl class="facts">
     <template v-if="position">
       <dt>{{ $t("trade.symbol") }}</dt>

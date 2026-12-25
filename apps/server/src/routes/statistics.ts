@@ -1,8 +1,9 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { canonicalTimeZone, Statistics } from "@wickwatch/core";
-import { MONTH_KEY } from "@wickwatch/core/rules";
+import { canonicalTimeZone, Statistics, Trades } from "@wickwatch/core";
+import { JOURNAL, MONTH_KEY } from "@wickwatch/core/rules";
 import Type from "typebox";
 import { ErrorBody } from "../plugins/errors";
+import { loadTrades, TRADE_CURSOR } from "../services/trades";
 import { exportDeals, loadStatistics, type StatisticsDeps, type StatisticsQuery } from "../services/statistics";
 
 /** A filter: one key, or several (in the query by repeating the parameter). */
@@ -27,6 +28,23 @@ export const StatisticsQueryParams = Type.Object({
   ),
   timeZone: Type.Optional(Type.String({ minLength: 1, maxLength: 64, description: "IANA time zone; UTC without it" })),
 });
+
+export const TRADES_MAX_LIMIT = 200;
+/** What `/trades` takes besides the filters of the statistics. */
+export const TradesQueryParams = Type.Object({
+  tag: keys(
+    Type.String({ minLength: 1, maxLength: JOURNAL.tag }),
+    "Only trades with these tags, upper and lower case ignored",
+  ),
+  withNote: Type.Optional(Type.Boolean({ description: "Only trades with a note (`true`) or without (`false`)" })),
+  before: Type.Optional(
+    Type.String({ pattern: TRADE_CURSOR.source, maxLength: 300, description: "`next` of the page before" }),
+  ),
+  limit: Type.Optional(
+    Type.Integer({ minimum: 1, maximum: TRADES_MAX_LIMIT, description: "Trades per page; default 50" }),
+  ),
+});
+export const TRADES_LIMIT = 50;
 
 /** With one spelling per time zone, as formatters are kept for each; undefined for an unknown one. */
 export function readStatisticsQuery({
@@ -61,6 +79,29 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
       const query = readStatisticsQuery(request.query);
       if (!query) return reply.code(400).send({ error: "invalid_timezone" });
       return (await loadStatistics(deps, query)) ?? reply.code(404).send({ error: "not_found" });
+    },
+  );
+
+  app.get(
+    "/trades",
+    {
+      schema: {
+        tags: ["journal"],
+        summary: "Closed trades of all accounts with their notes and tags, newest first",
+        description:
+          "The trades `/statistics` counts, one entry per closed deal, with the same filters and also by tag and note, in pages: " +
+          "`next` of one page is `before` of the next. `total` is over all matching trades, not only the page; `bots`, " +
+          "`instances`, `symbols` and `months` are what can be filtered by.",
+        querystring: Type.Object({ ...StatisticsQueryParams.properties, ...TradesQueryParams.properties }),
+        response: { 200: Trades, 400: ErrorBody, 404: ErrorBody, 502: ErrorBody, 503: ErrorBody },
+      },
+    },
+    async (request, reply) => {
+      const { tag, withNote, before, limit = TRADES_LIMIT, ...rest } = request.query;
+      const query = readStatisticsQuery(rest);
+      if (!query) return reply.code(400).send({ error: "invalid_timezone" });
+      const found = await loadTrades(deps, { ...query, tags: tag, withNote, before, limit });
+      return found ?? reply.code(404).send({ error: "not_found" });
     },
   );
 

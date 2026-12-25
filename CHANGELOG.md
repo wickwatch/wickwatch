@@ -5,10 +5,11 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ## Unreleased
 
 ### Added
+- **Journal** page: the closed trades of all accounts, newest first, with result, R, tags and note, and the filters of the statistics plus tag and note. **Show trades** in the statistics opens it with the current filters. In the API as `GET /trades`, in pages.
 - **Trade journal:** a note and tags on a trade, open or closed, in its details panel. Admins write, viewers read; the audit log says that an entry changed, not its text. In the API as `GET` and `PUT /accounts/{number}/positions/{positionId}/journal` and `GET /journal/tags`.
 - Forms in dialogs (challenge profile, schedules, holiday calendars and others) now also ask before **leaving the page** loses what was typed: by a link, Back, a reload or logging out.
 - **Statistics by month:** compare closed trades by the month they closed in, or filter by one or more months. In the API as `month` and `months`.
-- **MCP:** `get_statistics` gives AI clients the key figures of the closed trades, compared by one dimension and with all filters of the statistics page.
+- **MCP:** `get_statistics` gives AI clients the key figures of the closed trades, compared by one dimension and with all filters of the statistics page; `list_trades` gives the trades behind them with their tags and notes, so your notes reach the provider of the AI client you connect.
 
 ## 0.15.1 – 2026-12-25
 

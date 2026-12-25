@@ -47,6 +47,7 @@ import type {
   ScheduleRules,
   Statistics,
   StatisticsDimension,
+  Trades,
   SystemInfo,
   TradeChart,
   SilenceSettings,
@@ -157,7 +158,7 @@ export interface TotpSetup {
 /** Without `days` all trades; `filters` has the keys to keep per dimension, all of one without any. */
 export interface StatisticsQuery {
   days?: number;
-  filters: Partial<Record<StatisticsDimension, readonly string[]>>;
+  filters: Partial<Record<StatisticsDimension | "tag" | "withNote", readonly string[]>>;
   timeZone: string;
 }
 const statisticsParams = ({ days, filters, timeZone }: StatisticsQuery) =>
@@ -196,6 +197,14 @@ export const api = {
   accountDeals: (number: string, days: number) =>
     request<AccountDeals>(`accounts/${encodeURIComponent(number)}/deals?days=${String(days)}`),
   statistics: (query: StatisticsQuery) => request<Statistics>(`statistics?${statisticsParams(query)}`),
+  /** One page, newest first; `before` is `next` of the one before. */
+  trades: ({ filters: { withNote = [], ...filters }, ...query }: StatisticsQuery, before?: string) => {
+    const params = new URLSearchParams(statisticsParams({ ...query, filters }));
+    // Both is all.
+    if (withNote.length === 1) params.set("withNote", withNote[0] ?? "");
+    if (before !== undefined) params.set("before", before);
+    return request<Trades>(`trades?${params.toString()}`);
+  },
   tradesCsv: async (query: StatisticsQuery, decimal: "point" | "comma") => {
     const res = await respond(`statistics/trades.csv?${statisticsParams(query)}&decimal=${decimal}`);
     const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1];

@@ -14,7 +14,8 @@
     "backtests": "Backtests",
     "algos": "Algos",
     "schedules": "Zeitpläne",
-    "statistics": "Statistik"
+    "statistics": "Statistik",
+    "journal": "Journal"
   },
   "status": {
     "running": "Läuft",
@@ -555,7 +556,9 @@
       "month": "Monat",
       "weekday": "Wochentag",
       "hour": "Uhrzeit",
-      "heatmap": "Wochentag × Uhrzeit"
+      "heatmap": "Wochentag × Uhrzeit",
+      "tag": "Tags",
+      "withNote": "Notiz"
     },
     "hints": {
       "bot": "Alle Versionen eines Bots zusammen, auf allen seinen Instanzen. Trades aus der Zeit, bevor wickwatch die Instanz eingerichtet hat, zählen nach der Instanz, ebenso anderswo eingerichtete Bots.",
@@ -593,7 +596,9 @@
       "side": "Buy und Sell",
       "month": "Alle Monate",
       "weekday": "Alle Wochentage",
-      "hour": "Ganzer Tag"
+      "hour": "Ganzer Tag",
+      "tag": "Alle Tags",
+      "withNote": "Mit und ohne"
     },
     "filters": "Aktive Filter",
     "chosen": "{count} ausgewählt",
@@ -608,7 +613,8 @@
     "notLoaded": "Nicht geladen.",
     "withoutOpening": "{count} Trade ohne bekannte Eröffnungszeit ist nicht dabei. | {count} Trades ohne bekannte Eröffnungszeit sind nicht dabei.",
     "coverage": "aus {count} von {total} Trades",
-    "monthCutOff": "Der Zeitraum lässt Trades eines gewählten Monats weg. Wähle „Alle“, um ganze Monate zu zählen."
+    "monthCutOff": "Der Zeitraum lässt Trades eines gewählten Monats weg. Wähle „Alle“, um ganze Monate zu zählen.",
+    "showTrades": "Trades anzeigen"
   },
   "trade": {
     "opened": "Eröffnet",
@@ -1238,7 +1244,7 @@
     "copy": "Token kopieren",
     "copied": "Kopiert",
     "mcpTitle": "MCP-Endpunkt",
-    "mcpIntro": "KI-Clients, die das Model Context Protocol sprechen, lesen hier Konten, Instanzen, Statistiken, Logs und Warnungen. Er ist nur lesend; Log-Text der Bots erreicht das Modell als nicht vertrauenswürdige Daten.",
+    "mcpIntro": "KI-Clients, die das Model Context Protocol sprechen, lesen hier Konten, Instanzen, Statistiken, Trades mit ihren Notizen, Logs und Warnungen. Was sie lesen, auch deine Notizen, erreicht den Anbieter des Clients. Der Zugriff ist nur lesend; Log-Text der Bots erreicht das Modell als nicht vertrauenswürdige Daten.",
     "mcpOn": "An",
     "mcpOff": "Aus",
     "mcpOffHint": "Auf dem Server ausgeschaltet (MCP=off). API-Tokens funktionieren weiter für die REST-API.",
@@ -1431,6 +1437,12 @@
     "loadSaved": "Gespeicherte Fassung laden",
     "updatedBy": "Zuletzt geändert {time} von {user}",
     "updated": "Zuletzt geändert {time}",
-    "loaded": "Gespeicherte Fassung geladen."
+    "loaded": "Gespeicherte Fassung geladen.",
+    "intro": "Die geschlossenen Trades aller Konten, die neuesten zuerst, mit ihren Notizen und Tags. Ein Klick auf einen Trade zeigt seine Details, dort lässt sich auch eine Notiz schreiben.",
+    "introViewer": "Die geschlossenen Trades aller Konten, die neuesten zuerst, mit ihren Notizen und Tags. Ein Klick auf einen Trade zeigt seine Details.",
+    "withNote": "Mit Notiz",
+    "withoutNote": "Ohne Notiz",
+    "more": "Mehr anzeigen",
+    "shown": "{count} von {total} Trades angezeigt."
   }
 }
