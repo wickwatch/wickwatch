@@ -401,12 +401,13 @@ describe("JournalView", () => {
           "aria-disabled": "true",
           "data-tooltip": "There are no trades after the current month.",
         });
+        expect(wrapper.get(`#${later.attributes("aria-describedby")!}`).text()).toBe(later.attributes("data-tooltip"));
         await later.trigger("click");
         expect(router.currentRoute.value.query).toEqual({ calendar: "2026-12" });
         answer = () => Promise.resolve(page([]));
         await wrapper.get("button.day").trigger("click");
         await flushPromises();
-        expect(wrapper.text()).toContain("No trade closed on this day");
+        expect(wrapper.text()).toContain("No trade of this selection closed on this day");
       } finally {
         vi.useRealTimers();
       }

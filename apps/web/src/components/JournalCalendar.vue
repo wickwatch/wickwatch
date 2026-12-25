@@ -87,8 +87,11 @@ const weeks = computed(() => {
         variant="ghost"
         :tooltip="month >= current ? $t('journal.noLaterMonth') : undefined"
         :aria-disabled="month >= current"
+        :aria-describedby="month >= current ? 'no-later-month' : undefined"
+        :data-tooltip-pin="month >= current ? '' : undefined"
         @click="month < current && move(1)"
       />
+      <span v-if="month >= current" id="no-later-month" class="visually-hidden">{{ $t("journal.noLaterMonth") }}</span>
       <span v-if="currencies.length === 1" class="muted">{{
         $t("statistics.netIn", { currency: currencies[0] })
       }}</span>

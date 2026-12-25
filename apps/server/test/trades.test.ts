@@ -149,7 +149,9 @@ describe("GET /trades", () => {
     expect(await ids("?day=2026-12-01")).toEqual(["2", "1"]);
     expect(await ids("?day=2026-12-01&timeZone=Europe/Berlin")).toEqual(["1"]);
     expect(await ids(`?tag=${encodeURIComponent(",")}`)).toEqual(["2"]);
-    expect((await get("?day=2026-12-32")).status).toBe(400);
+    for (const day of ["2026-12-32", "2026-02-31", "2026-02-29"])
+      expect((await get(`?day=${day}`)).status, day).toBe(400);
+    expect((await get("?day=2028-02-29")).status).toBe(200);
     expect((await get()).body.tags).toEqual([{ key: "News", name: "News" }, { key: "," }]);
   });
 });

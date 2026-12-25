@@ -37,7 +37,11 @@ export const TRADES_MAX_LIMIT = 200;
 /** What `/trades` takes besides the filters of the statistics. */
 export const TradesQueryParams = Type.Object({
   day: Type.Optional(
-    Type.String({ pattern: DAY_KEY.source, description: "Only trades closed on this day, e.g. `2026-12-03`" }),
+    Type.String({
+      pattern: DAY_KEY.source,
+      format: "date",
+      description: "Only trades closed on this day, e.g. `2026-12-03`",
+    }),
   ),
   withNote: Type.Optional(Type.Boolean({ description: "Only trades with a note (`true`) or without (`false`)" })),
   before: Type.Optional(
