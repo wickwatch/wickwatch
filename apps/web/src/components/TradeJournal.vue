@@ -11,7 +11,7 @@ import AppIcon from "./AppIcon.vue";
 
 /** The note and tags of a trade: a form for admins, what is there for viewers. For one position; mounted anew for another. */
 const props = defineProps<{ account: string; positionId: string }>();
-const emit = defineEmits<{ dirty: [dirty: boolean] }>();
+const emit = defineEmits<{ dirty: [dirty: boolean]; saved: [entry: JournalEntry] }>();
 const { t, locale } = useI18n();
 const id = useId();
 
@@ -102,7 +102,9 @@ const save = () =>
       if (revision === undefined || tooMany.value || !dirty.value) return false;
       try {
         const body = { note: note.value, tags: wanted.value, revision };
-        take(await api.saveJournalEntry(props.account, props.positionId, body));
+        const saved = await api.saveJournalEntry(props.account, props.positionId, body);
+        take(saved);
+        emit("saved", saved);
       } catch (e) {
         conflict.value = e instanceof ApiError && e.code === "journal_changed";
         throw e;

@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import type { AccountDeal, AccountOrder, AccountPosition, InstanceSummary } from "@wickwatch/core";
 import { positionCosts, positionGross, tradeCosts } from "@wickwatch/core/money";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { TradeAction } from "../composables/useTradeActions";
 import { formatDateTime, formatNumber, formatPercentValue, formatPrice } from "../format";
-import AppModal from "./AppModal.vue";
 import type { AttributedTrade } from "./AttributionDialog.vue";
 import IconButton from "./IconButton.vue";
 import InstanceName from "./InstanceName.vue";
 import SignedValue from "./SignedValue.vue";
-import TradeDetail, { type TradeItem } from "./TradeDetail.vue";
+import type { TradeItem } from "./TradeDetail.vue";
+import TradeDrawer, { type TradeRow } from "./TradeDrawer.vue";
 
 const props = defineProps<{
   kind: "positions" | "orders" | "deals";
@@ -70,61 +70,29 @@ const periodOf = (item: TradeItem) => {
   return name === undefined ? undefined : byName.value.get(name)?.period;
 };
 
-/** The row shown in the details drawer, with the time it was opened (for the holding time of open positions). */
-const selected = ref<{ item: TradeItem; now: number }>();
-const show = (item: TradeItem) => (selected.value = { item, now: Date.now() });
+const rowOf = (item: TradeItem): TradeRow => ({
+  key: item.value.id,
+  item,
+  account: props.account,
+  period: periodOf(item),
+});
 /** The rows of this table in its order, for stepping through them in the drawer. */
-const rows = computed<TradeItem[]>(() => {
-  if (props.kind === "positions") return (props.positions ?? []).map((value) => ({ kind: "position", value }));
-  if (props.kind === "orders") return (props.orders ?? []).map((value) => ({ kind: "order", value }));
-  return allDeals.value.map((value) => ({ kind: "deal", value }));
+const rows = computed<TradeRow[]>(() => {
+  if (props.kind === "positions") return (props.positions ?? []).map((value) => rowOf({ kind: "position", value }));
+  if (props.kind === "orders") return (props.orders ?? []).map((value) => rowOf({ kind: "order", value }));
+  return allDeals.value.map((value) => rowOf({ kind: "deal", value }));
 });
-const selectedId = computed(() => selected.value?.item.value.id);
-/** By id: the lists are replaced on every refresh. -1 once the entry is gone (a closed position). */
-const index = computed(() => {
-  const id = selectedId.value;
-  return id === undefined ? -1 : rows.value.findIndex((row) => row.value.id === id);
-});
-const nav = computed(() => ({
-  prev: index.value > 0,
-  next: index.value >= 0 && index.value < rows.value.length - 1,
-}));
-const step = (by: number) => {
-  const item = rows.value[index.value + by];
-  if (index.value >= 0 && item) show(item);
-};
-/** A click on a row shows it in the drawer (not on its buttons and links, nor when text was selected to copy). */
-function showRow(event: MouseEvent, item: TradeItem) {
-  if (event.target instanceof Element && event.target.closest("button, a")) return;
-  if (window.getSelection()?.isCollapsed === false) return;
-  open(item);
-}
-/** Another trade in the drawer, after asking when something typed there would be lost; the one shown stays as it is. */
-function open(item: TradeItem) {
-  if (!selected.value || selectedId.value === item.value.id) show(item);
-  else modal.value?.guard(() => show(item));
-}
-/** The focus goes back to the button that opened the drawer; when its row has gone meanwhile, to where the table is. */
-async function close() {
-  const inside = modal.value?.$el.contains(document.activeElement);
-  selected.value = undefined;
-  await nextTick();
-  if (inside && document.activeElement === document.body) wrap.value?.focus();
-}
-const wrap = ref<HTMLElement>();
+const drawer = ref<InstanceType<typeof TradeDrawer>>();
+/** The id of the row shown in the details drawer. */
+const selectedId = ref<string>();
+const open = (item: TradeItem) => drawer.value?.open(rowOf(item));
+const showRow = (event: MouseEvent, item: TradeItem) => drawer.value?.openFrom(event, rowOf(item));
 /** For a page that would take this component away with its last trade. */
-watch(selected, (now, before) => {
-  if (!now !== !before) emit("drawer", now !== undefined);
+watch(selectedId, (now, before) => {
+  if ((now === undefined) !== (before === undefined)) emit("drawer", now !== undefined);
 });
-const modal = ref<InstanceType<typeof AppModal>>();
-/** The note or tags in the drawer were changed and not saved. */
-const dirty = ref(false);
-/** The rows of the table shown: a click on another one keeps the drawer open, a click anywhere else closes it. */
+const wrap = ref<HTMLElement>();
 const body = ref<HTMLElement>();
-const detailTitle = computed(() => {
-  const item = selected.value?.item;
-  return item ? `${t(`trade.kind.${item.kind}`)} · ${item.value.symbol}` : "";
-});
 </script>
 
 <template>
@@ -352,27 +320,7 @@ const detailTitle = computed(() => {
     >
       {{ showAll ? $t("trade.showLess") : $t("trade.showAll", { count: allDeals.length }) }}
     </button>
-    <AppModal
-      ref="modal"
-      :open="selected !== undefined"
-      :dirty="dirty"
-      :title="detailTitle"
-      drawer
-      :nav="nav"
-      :keep-open="body"
-      @close="close"
-      @prev="step(-1)"
-      @next="step(1)"
-    >
-      <TradeDetail
-        v-if="selected"
-        :item="selected.item"
-        :now="selected.now"
-        :account="account"
-        :period="periodOf(selected.item)"
-        @dirty="dirty = $event"
-      />
-    </AppModal>
+    <TradeDrawer ref="drawer" v-model:shown="selectedId" :rows="rows" :body="body" :fallback-focus="wrap" />
   </div>
 </template>
 

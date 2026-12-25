@@ -29,6 +29,38 @@ export async function readEntry(db: Db, accountId: number, positionId: string): 
   };
 }
 
+/** What is noted on the positions of these accounts, by `positionKey`; none for a position without note and tags. */
+export async function readEntries(
+  db: Db,
+  accountIds: number[],
+): Promise<Map<string, Pick<JournalEntry, "note" | "tags">>> {
+  const entries = new Map<string, Pick<JournalEntry, "note" | "tags">>();
+  if (!accountIds.length) return entries;
+  const notes = await db
+    .selectFrom("journal_entries")
+    .select(["account_id", "position_id", "note"])
+    .where("account_id", "in", accountIds)
+    .where("note", "!=", "")
+    .execute();
+  const tags = await db
+    .selectFrom("journal_entry_tags")
+    .innerJoin("journal_tags", "journal_tags.id", "journal_entry_tags.tag_id")
+    .select(["account_id", "position_id", "journal_tags.name"])
+    .where("account_id", "in", accountIds)
+    .orderBy("journal_tags.key")
+    .execute();
+  for (const { account_id, position_id, note } of notes)
+    entries.set(positionKey(account_id, position_id), { note, tags: [] });
+  for (const { account_id, position_id, name } of tags) {
+    const key = positionKey(account_id, position_id);
+    const entry = entries.get(key) ?? { note: "", tags: [] };
+    entry.tags.push(name);
+    entries.set(key, entry);
+  }
+  return entries;
+}
+export const positionKey = (accountId: number, positionId: string): string => JSON.stringify([accountId, positionId]);
+
 /** Whether wickwatch has seen this position on the account, open or closed. */
 export async function knowsPosition(db: Db, accountId: number, positionId: string): Promise<boolean> {
   const find = (table: "position_history" | "deals") =>

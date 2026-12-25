@@ -14,7 +14,8 @@
     "backtests": "Backtests",
     "algos": "Algos",
     "schedules": "Schedules",
-    "statistics": "Statistics"
+    "statistics": "Statistics",
+    "journal": "Journal"
   },
   "status": {
     "running": "Running",
@@ -555,7 +556,9 @@
       "month": "Month",
       "weekday": "Weekday",
       "hour": "Time of day",
-      "heatmap": "Weekday × time"
+      "heatmap": "Weekday × time",
+      "tag": "Tag",
+      "withNote": "Note"
     },
     "hints": {
       "bot": "All versions of a bot together, on all its instances. Trades from before wickwatch set the instance up count by the instance, as do bots set up elsewhere.",
@@ -593,7 +596,9 @@
       "side": "Buy and sell",
       "month": "All months",
       "weekday": "All weekdays",
-      "hour": "All day"
+      "hour": "All day",
+      "tag": "All tags",
+      "withNote": "With and without"
     },
     "filters": "Active filters",
     "chosen": "{count} chosen",
@@ -608,7 +613,8 @@
     "notLoaded": "Not loaded.",
     "withoutOpening": "{count} trade without a known opening time is not shown. | {count} trades without a known opening time are not shown.",
     "coverage": "from {count} of {total} trades",
-    "monthCutOff": "The time range leaves out trades of a chosen month. Choose “All” to count whole months."
+    "monthCutOff": "The time range leaves out trades of a chosen month. Choose “All” to count whole months.",
+    "showTrades": "Show trades"
   },
   "trade": {
     "opened": "Opened",
@@ -1238,7 +1244,7 @@
     "copy": "Copy token",
     "copied": "Copied",
     "mcpTitle": "MCP endpoint",
-    "mcpIntro": "AI clients that speak the Model Context Protocol read accounts, instances, statistics, logs and alerts here. It is read-only; log text written by bots reaches the model as untrusted data.",
+    "mcpIntro": "AI clients that speak the Model Context Protocol read accounts, instances, statistics, trades with their notes, logs and alerts here. It is read-only; log text written by bots reaches the model as untrusted data.",
     "mcpOn": "On",
     "mcpOff": "Off",
     "mcpOffHint": "Switched off on the server (MCP=off). API tokens still work for the REST API.",
@@ -1431,6 +1437,12 @@
     "loadSaved": "Load the saved version",
     "updatedBy": "Last changed {time} by {user}",
     "updated": "Last changed {time}",
-    "loaded": "Saved version loaded."
+    "loaded": "Saved version loaded.",
+    "intro": "The closed trades of all accounts, newest first, with their notes and tags. Click a trade for its details and to write a note.",
+    "introViewer": "The closed trades of all accounts, newest first, with their notes and tags. Click a trade for its details.",
+    "withNote": "With a note",
+    "withoutNote": "Without a note",
+    "more": "Show more",
+    "shown": "{count} of {total} trades shown."
   }
 }

@@ -160,6 +160,13 @@ describe("StatisticsView", () => {
     );
   });
 
+  it("links to the trades of the selection", async () => {
+    await router.push("/statistics?days=30&by=symbol&side=buy");
+    const { wrapper } = await render();
+    const link = wrapper.findAll("a").find((l) => l.text() === "Show trades")!;
+    expect(link.attributes("href")).toBe("/journal?days=30&side=buy");
+  });
+
   it("sorts by a column, and the other way round on the second click", async () => {
     const { wrapper, click, names } = await render();
     await click("Trades");

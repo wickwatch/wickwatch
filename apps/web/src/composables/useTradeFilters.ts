@@ -1,0 +1,139 @@
+import type { StatisticsDimension, StatisticsOption } from "@wickwatch/core";
+import { JOURNAL, MONTH_KEY, uniqueTags } from "@wickwatch/core/rules";
+import { computed, shallowRef, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { isNavigationFailure, NavigationFailureType, useRoute, useRouter, type LocationQuery } from "vue-router";
+import { ApiError } from "../api";
+import { accountLabel, formatDateTime, monthName, weekdayName } from "../format";
+
+export const RANGES = [30, 90, 365, "all"] as const;
+export type Range = (typeof RANGES)[number];
+const DEFAULT_RANGE = 90;
+
+export const DIMENSIONS = [
+  "bot",
+  "instance",
+  "symbol",
+  "account",
+  "side",
+  "month",
+  "weekday",
+  "hour",
+] as const satisfies readonly StatisticsDimension[];
+/** What trades are filtered by: the dimensions of the statistics and, in the journal, what is noted on them. */
+export type FilterKind = StatisticsDimension | "tag" | "withNote";
+export const JOURNAL_KINDS = [...DIMENSIONS, "tag", "withNote"] as const satisfies readonly FilterKind[];
+export type Filters = Partial<Record<FilterKind, string[]>>;
+
+/** From Monday on, as keys; trades without a known opening time are "unknown" in both. */
+const WEEKDAYS = ["1", "2", "3", "4", "5", "6", "0", "unknown"];
+const HOURS = [...Array.from({ length: 24 }, (_, hour) => String(hour)), "unknown"];
+/** The kinds with fixed keys. */
+export const FIXED: Partial<Record<FilterKind, string[]>> = {
+  side: ["buy", "sell"],
+  weekday: WEEKDAYS,
+  hour: HOURS,
+  withNote: ["true", "false"],
+};
+/** Whether an address may name this key; the server refuses a month, tag or fixed key that cannot exist. */
+const isKey = (kind: FilterKind, key: string) => {
+  if (kind === "month") return MONTH_KEY.test(key);
+  if (kind === "tag") return key.length <= JOURNAL.tag;
+  return key !== "" && (FIXED[kind]?.includes(key) ?? true);
+};
+export const isTime = (kind: FilterKind) => kind === "month" || kind === "weekday" || kind === "hour";
+
+interface Selection {
+  days: Range;
+  /** What the statistics compare by, as the address has it. */
+  by: string | undefined;
+  filters: Filters;
+}
+
+/** The address of a page with this selection; the default range and empty filters are left out. */
+export const filterQuery = ({ days, filters }: Pick<Selection, "days" | "filters">) => ({
+  ...(days === DEFAULT_RANGE ? {} : { days: String(days) }),
+  ...Object.fromEntries(Object.entries(filters).filter(([, keys]) => keys.length)),
+});
+
+/**
+ * Time range and filters of the page `name`. They are kept in the address, so they survive a reload and coming back,
+ * and can be bookmarked.
+ */
+export function useTradeFilters(name: string, kinds: readonly FilterKind[]) {
+  const route = useRoute();
+  const router = useRouter();
+  function read(query: LocationQuery): Selection {
+    const values = (key: string) => [query[key] ?? []].flat().filter((v) => v !== null);
+    const keysOf = (kind: FilterKind) => (kind === "tag" ? uniqueTags(values(kind)) : [...new Set(values(kind))]);
+    return {
+      days: RANGES.find((r) => String(r) === values("days")[0]) ?? DEFAULT_RANGE,
+      by: values("by")[0],
+      filters: Object.fromEntries(kinds.map((kind) => [kind, keysOf(kind).filter((key) => isKey(kind, key))])),
+    };
+  }
+  const selection = shallowRef(read(route.query));
+  watch(
+    () => route.query,
+    (query) => {
+      // Not when leaving for another page.
+      if (route.name === name) selection.value = read(query);
+    },
+  );
+  function select(change: Partial<Selection>) {
+    // At once, not only when the address has changed: the next click builds on it.
+    selection.value = { ...selection.value, ...change };
+    const { by } = selection.value;
+    const query = { ...filterQuery(selection.value), ...(by === undefined ? {} : { by }) };
+    void router.replace({ query }).then((failure) => {
+      // Refused to keep a note that is being typed: then the choice does not count either.
+      if (isNavigationFailure(failure, NavigationFailureType.aborted)) selection.value = read(route.query);
+    });
+  }
+
+  /** For months, weekdays and hours; all other times on the page are the browser's, too. */
+  let timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  /** Asks the server in the browser's time zone, or in UTC if the server does not know it: the page names the one used. */
+  async function inTimeZone<T>(ask: (timeZone: string) => Promise<T>): Promise<T> {
+    try {
+      return await ask(timeZone);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === "invalid_timezone") || timeZone === "UTC") throw e;
+      timeZone = "UTC";
+      return ask(timeZone);
+    }
+  }
+  return {
+    days: computed(() => selection.value.days),
+    by: computed(() => selection.value.by),
+    filters: computed(() => selection.value.filters),
+    select,
+    /** For a reset. */
+    noFilters: read({}).filters,
+    inTimeZone,
+  };
+}
+
+/** The names of groups and filter values. */
+export function useTradeLabels() {
+  const { t, locale } = useI18n();
+  /** `list` is what the item is shown among. */
+  function labelOf(kind: FilterKind, item: StatisticsOption, list: readonly StatisticsOption[]): string {
+    const { key, name, account } = item;
+    if (kind === "side") return t(`trade.${key}`);
+    if (kind === "withNote") return t(key === "true" ? "journal.withNote" : "journal.withoutNote");
+    if (kind === "month") return monthName(locale.value, key);
+    if (isTime(kind)) {
+      if (key === "unknown") return t("statistics.noOpening");
+      if (kind === "weekday") return weekdayName(locale.value, Number(key));
+      const clock = (minute: number) =>
+        formatDateTime(locale.value, new Date(2026, 0, 1, Number(key), minute).toISOString(), "clock");
+      return `${clock(0)}–${clock(59)}`;
+    }
+    if (name === undefined) return t("statistics.noInstance");
+    // Those of the same name, e.g. an instance name used on two accounts, are told apart by the account.
+    const twin = list.some((other) => other.key !== key && other.name === name);
+    return account && (kind === "account" || twin) ? accountLabel({ displayName: name, number: account }) : name;
+  }
+  return { labelOf };
+}

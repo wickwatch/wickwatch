@@ -1,6 +1,6 @@
 # Trade journal, months and AI evaluation
 
-Status: steps 1 and 2 built (months, statistics over MCP, notes and tags on a trade); the journal page and tags in the statistics are not.
+Status: steps 1 to 3 built (months, statistics over MCP, notes and tags on a trade, the journal page and `list_trades`); tags in the statistics and the calendar are not.
 
 ## Goal
 
@@ -16,11 +16,11 @@ Three parts that build on each other:
 | --- | --- |
 | Closed trades of all accounts | `deals`, also for paused accounts |
 | Figures, groups, filters, heatmap | `buildStatistics`, `filterDeals`, `GET /statistics` |
-| Filters in the address, chips, click to narrow | `StatisticsView.vue` |
+| Filters in the address, chips, click to narrow | `StatisticsView.vue`; now `useTradeFilters.ts` and `TradeFilterBar.vue`, shared with the journal |
 | One place that shows everything about a trade | `TradeDetail.vue` |
 | Read-only access for AI clients | MCP endpoint with API tokens |
 
-Still missing: a list of all trades across accounts.
+Missing at the time: a list of all trades across accounts.
 
 ## Months
 

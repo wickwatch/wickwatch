@@ -45,7 +45,8 @@ Added along the way:
 - [x] Statistics filters for each dimension, heatmap of weekday by hour.
 - [x] Statistics by month, and over MCP for AI clients.
 - [x] Trade journal: a note and tags per trade.
-- Trade journal: page with all trades and a calendar, tags in the statistics, trades over MCP ([concept](concepts/trade-journal.md)).
+- [x] Journal page with all trades and filters, trades over MCP for AI clients.
+- Trade journal: calendar, tags in the statistics ([concept](concepts/trade-journal.md)).
 - OIDC login, role management UI.
 - [x] API tokens (hashed, revocable, with expiry and role) for scripts and external clients.
 - [x] Read-only MCP endpoint (`<base>/mcp`) on top of the core services: instances, accounts and challenge status, logs, alerts, audit log, host status. No write actions, since bot logs reach the model as untrusted text.

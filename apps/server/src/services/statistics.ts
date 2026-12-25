@@ -6,6 +6,7 @@ import {
   readLabels,
   toIsoTime,
   type RuntimeAdapter,
+  type RuntimeInstance,
   type Statistics,
   type StatisticsDeal,
   type StatisticsFilters,
@@ -41,7 +42,7 @@ export interface StatisticsQuery {
  * The stored deals of the range with the instance and algo they belong to; undefined for an unknown account. Of the
  * filters only the accounts apply here.
  */
-async function loadDeals(
+export async function loadDeals(
   { db, accounts, deals: store, runtime, brokerId, labelPrefix }: StatisticsDeps,
   { days, filters }: StatisticsQuery,
   now: Date,
@@ -79,8 +80,19 @@ async function loadDeals(
   return { from, instances, loaded, items };
 }
 
+/** Finds the instance that still exists by its account and name. */
+export function instanceFinder(instances: RuntimeInstance[], labelPrefix: string) {
+  const found = new Map(
+    instances.map((i) => {
+      const { account, instance, period } = readLabels(labelPrefix, i.labels);
+      return [JSON.stringify([account, instance ?? i.ref]), { ref: i.ref, period }];
+    }),
+  );
+  return (account: string | undefined, name: string | undefined) => found.get(JSON.stringify([account, name]));
+}
+
 /** The accounts that miss trades of the range. */
-function missingTrades(
+export function missingTrades(
   { from, loaded }: Pick<NonNullable<Awaited<ReturnType<typeof loadDeals>>>, "from" | "loaded">,
   pause: StatisticsDeps["pause"],
   now: Date,
@@ -126,19 +138,14 @@ export async function loadStatistics(
   if (!read) return undefined;
   const { from, instances, items } = read;
   const { groups, ...rest } = buildStatistics(items, query);
-  const refs = new Map(
-    instances.map((i) => {
-      const labels = readLabels(labelPrefix, i.labels);
-      return [JSON.stringify([labels.account, labels.instance ?? i.ref]), i.ref];
-    }),
-  );
+  const find = instanceFinder(instances, labelPrefix);
   return {
     range: { ...(from ? { from: toIsoTime(from) } : {}), to: toIsoTime(now) },
     ...rest,
     groups: {
       ...groups,
       instance: groups.instance.map((group) => {
-        const ref = refs.get(JSON.stringify([group.account, group.name]));
+        const ref = find(group.account, group.name)?.ref;
         return ref === undefined ? group : { ...group, ref };
       }),
     },

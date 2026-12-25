@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AccountOrder, AccountPosition, PositionChange, TradeDeal } from "@wickwatch/core";
+import type { AccountOrder, AccountPosition, JournalEntry, PositionChange, TradeDeal } from "@wickwatch/core";
 import { dealResult, positionCosts, positionGross } from "@wickwatch/core/money";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -28,7 +28,7 @@ const props = defineProps<{
   period?: string | undefined;
 }>();
 /** `dirty`: the note or tags were changed and not saved. */
-const emit = defineEmits<{ dirty: [dirty: boolean] }>();
+const emit = defineEmits<{ dirty: [dirty: boolean]; saved: [entry: JournalEntry] }>();
 const { t, locale } = useI18n();
 
 const price = (value: number | undefined) =>
@@ -276,6 +276,7 @@ const showChanges = computed(
     :account="account"
     :position-id="positionId"
     @dirty="emit('dirty', $event)"
+    @saved="emit('saved', $event)"
   />
 
   <section v-if="showChanges" class="changes" aria-labelledby="trade-changes-title">

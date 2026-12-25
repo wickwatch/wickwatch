@@ -127,6 +127,14 @@ The same things are **filters**: choose one or more values each, e.g. two symbol
 
 The trades come from wickwatch's own database, so paused accounts are included. After the update that added this, the older trades of each account are loaded in the background. The page names the accounts that miss older trades, or newer ones because wickwatch did not ask the broker for more than three days, as it was paused or got no answer.
 
+**Show trades** opens the [Journal](#journal) with the same time range and filters: the trades behind the figures.
+
+### Journal
+
+The **Journal** page lists the closed trades of all accounts, newest first, one line per closed deal as the statistics count them: closing time, account, instance, symbol, direction, net result with commission and swap, R, tags and the beginning of the note. Above the table are the number of trades, win rate, average R and net result of the whole selection, not only of the lines shown; **Show more** adds the next 50.
+
+The filters are those of the statistics, plus **Tag** and **Note** (with or without one), and like there the choice is kept in the address. A click on a trade opens the details panel with the chart and, for admins, the form for note and tags (see [Watch an instance](#6-watch-an-instance)). A saved note shows in the table at once, on every partial close of the position; a trade that no longer matches the filters stays until the list is loaded again.
+
 ## 7. Prop challenges
 
 On the account page: **Add challenge profile**.
@@ -214,4 +222,4 @@ Admins find **API tokens** in the user menu. A token lets a script or an AI clie
 
 A request with a token acts as the user who created it (the audit log shows that user and the token), with at most the token's role: a **viewer** token only reads, whatever its user may do. If the user is no admin any more, an admin token only reads too. A token cannot change passwords or 2FA, and cannot list, create or delete tokens. It needs no 2FA code and stays valid when you change your password; when you change it because it may have leaked, tick **Also delete my API tokens** in the dialog. With `ALERT_WEBHOOK_URL` set, every new token is reported there ([CONFIGURATION.md](CONFIGURATION.md#notifications)).
 
-The same page shows the address of the **MCP endpoint** (`<your wickwatch>/mcp`): AI clients that speak the Model Context Protocol read accounts, instances, statistics, logs and alerts there, read-only, and a viewer token is enough. Setup, the tools and troubleshooting: [MCP.md](MCP.md).
+The same page shows the address of the **MCP endpoint** (`<your wickwatch>/mcp`): AI clients that speak the Model Context Protocol read accounts, instances, statistics, trades with their notes and tags, logs and alerts there, read-only, and a viewer token is enough. Setup, the tools and troubleshooting: [MCP.md](MCP.md).
