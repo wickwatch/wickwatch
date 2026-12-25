@@ -228,7 +228,8 @@ describe("StatisticsView", () => {
     expect(wrapper.text()).not.toContain(hint);
     await router.push("/statistics?month=2026-10&month=2026-09&by=heatmap");
     await flushPromises();
-    expect(wrapper.text()).toContain(hint);
+    // Where it is announced.
+    expect(wrapper.get(".notices[role=status]").text()).toContain(hint);
     answer = () => Promise.resolve(new Response(JSON.stringify(STATS)));
     await router.push("/statistics?month=2026-09&days=all");
     await flushPromises();

@@ -461,6 +461,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
           $t("statistics.behind", { account: b.account, since: formatDateTime(locale, b.until) })
         }}</AppBanner>
       </template>
+      <AppBanner v-if="monthCutOff" tone="neutral">{{ $t("statistics.monthCutOff") }}</AppBanner>
       <AppBanner v-if="older" tone="neutral">{{ $t("statistics.older", { accounts: older }) }}</AppBanner>
     </div>
     <AppSpinner v-if="loading && !data" />
@@ -487,7 +488,6 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
       >
         {{ $t("statistics.zoneHint", { timeZone: data.timeZone }) }}
       </p>
-      <p v-if="monthCutOff" class="muted hint">{{ $t("statistics.monthCutOff") }}</p>
       <p v-if="view === 'heatmap' && withoutOpening" class="muted hint">
         {{ $t("statistics.withoutOpening", { count: withoutOpening }, withoutOpening) }}
       </p>
