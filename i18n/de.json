@@ -1244,7 +1244,7 @@
     "copy": "Token kopieren",
     "copied": "Kopiert",
     "mcpTitle": "MCP-Endpunkt",
-    "mcpIntro": "KI-Clients, die das Model Context Protocol sprechen, lesen hier Konten, Instanzen, Statistiken, Trades mit ihren Notizen, Logs und Warnungen. Er ist nur lesend; Log-Text der Bots erreicht das Modell als nicht vertrauenswürdige Daten.",
+    "mcpIntro": "KI-Clients, die das Model Context Protocol sprechen, lesen hier Konten, Instanzen, Statistiken, Trades mit ihren Notizen, Logs und Warnungen. Was sie lesen, auch deine Notizen, erreicht den Anbieter des Clients. Der Zugriff ist nur lesend; Log-Text der Bots erreicht das Modell als nicht vertrauenswürdige Daten.",
     "mcpOn": "An",
     "mcpOff": "Aus",
     "mcpOffHint": "Auf dem Server ausgeschaltet (MCP=off). API-Tokens funktionieren weiter für die REST-API.",

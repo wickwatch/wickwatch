@@ -4,6 +4,7 @@ import { JOURNAL, uniqueTags } from "@wickwatch/core/rules";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, ApiError, errorKey } from "../api";
+import { journalSaved } from "../composables/journal-saved";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import { formatDateTime } from "../format";
 import { isAdmin } from "../session";
@@ -11,7 +12,7 @@ import AppIcon from "./AppIcon.vue";
 
 /** The note and tags of a trade: a form for admins, what is there for viewers. For one position; mounted anew for another. */
 const props = defineProps<{ account: string; positionId: string }>();
-const emit = defineEmits<{ dirty: [dirty: boolean]; saved: [entry: JournalEntry] }>();
+const emit = defineEmits<{ dirty: [dirty: boolean] }>();
 const { t, locale } = useI18n();
 const id = useId();
 
@@ -102,9 +103,10 @@ const save = () =>
       if (revision === undefined || tooMany.value || !dirty.value) return false;
       try {
         const body = { note: note.value, tags: wanted.value, revision };
-        const saved = await api.saveJournalEntry(props.account, props.positionId, body);
+        const { account, positionId } = props;
+        const saved = await api.saveJournalEntry(account, positionId, body);
+        journalSaved(account, positionId, saved);
         take(saved);
-        emit("saved", saved);
       } catch (e) {
         conflict.value = e instanceof ApiError && e.code === "journal_changed";
         throw e;

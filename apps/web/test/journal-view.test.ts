@@ -100,6 +100,7 @@ describe("JournalView", () => {
   it("adds the next page, and moves the focus on when the button goes", async () => {
     const { rows, button } = await render();
     answer = () => page([trade("1")]);
+    button("Show more")!.element.focus();
     await button("Show more")!.trigger("click");
     await flushPromises();
     expect(asked.at(-1)).toBe("days=90&before=cursor");
@@ -174,5 +175,104 @@ describe("JournalView", () => {
     await flushPromises();
     expect(rows()).toEqual([]);
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+  });
+
+  it("names the trade on its button", async () => {
+    const { wrapper } = await render();
+    expect(wrapper.get("tbody button").attributes("aria-label")).toMatch(/^Details: GER40, 12\/03\/2026/);
+  });
+
+  it("says next to the button that more trades did not load, but not for the filter before", async () => {
+    const { wrapper, button } = await render();
+    let fail: (error: Error) => void = () => undefined;
+    const failing = () => new Promise<Trades>((_, reject) => (fail = reject));
+    answer = failing;
+    await button("Show more")!.trigger("click");
+    await flushPromises();
+    fail(new Error("network"));
+    await flushPromises();
+    expect(wrapper.get(".more [role=alert]").text()).not.toBe("");
+    await button("Show more")!.trigger("click");
+    await flushPromises();
+    answer = () => page([trade("3")], { next: "cursor" });
+    await button("30 days")!.trigger("click");
+    await flushPromises();
+    fail(new Error("network"));
+    await flushPromises();
+    expect(wrapper.find("[role=alert]").exists()).toBe(false);
+  });
+
+  it("leaves the focus where it went while the last page was loading", async () => {
+    const { wrapper, rows, button } = await render();
+    let late: (page: Trades) => void = () => undefined;
+    answer = () => new Promise<Trades>((resolve) => (late = resolve));
+    button("Show more")!.element.focus();
+    await button("Show more")!.trigger("click");
+    await flushPromises();
+    await wrapper.get("tbody tr").trigger("click");
+    await flushPromises();
+    const area = wrapper.get<HTMLTextAreaElement>(".journal textarea").element;
+    area.focus();
+    late(page([trade("1")]));
+    await flushPromises();
+    expect(rows()).toHaveLength(3);
+    expect(document.activeElement).toBe(area);
+  });
+
+  it("shows a note whose form was closed before the answer came", async () => {
+    let saved: (entry: JournalEntry) => void = () => undefined;
+    vi.spyOn(api, "saveJournalEntry").mockReturnValue(new Promise((resolve) => (saved = resolve)));
+    const { wrapper, rows } = await render();
+    await wrapper.get("tbody tr").trigger("click");
+    await flushPromises();
+    await wrapper.get(".journal textarea").setValue("Too early");
+    await wrapper.get(".journal form").trigger("submit");
+    await wrapper.findAll("tbody button")[1]!.trigger("click");
+    wrapper
+      .findAllComponents({ name: "ConfirmDialog" })
+      .find((d) => d.props("open"))!
+      .vm.$emit("confirm");
+    await flushPromises();
+    saved({ note: "Too early", tags: [], revision: 1 });
+    await flushPromises();
+    expect(rows().map((text) => text.includes("Too early"))).toEqual([true, false]);
+  });
+
+  it("does not take tags that did not load for none", async () => {
+    vi.spyOn(api, "journalTags").mockRejectedValue(new Error("network"));
+    const { wrapper } = await render();
+    const field = wrapper.findAll(".filter").find((f) => f.get("span").text() === "Tag")!;
+    await field.get("button").trigger("click");
+    expect(field.text()).toContain("Not loaded.");
+  });
+
+  it("asks again in UTC for each of two requests in a time zone the server does not know", async () => {
+    const zones: string[] = [];
+    const refused = () => new Response(JSON.stringify({ error: "invalid_timezone" }), { status: 400 });
+    const waiting: (() => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: URL) => {
+        if (!input.pathname.endsWith("/trades")) return new Response("[]");
+        const zone = new URLSearchParams(input.search).get("timeZone")!;
+        zones.push(zone);
+        if (zone === "UTC") return new Response(JSON.stringify(page([trade("3")])));
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        return refused();
+      }),
+    );
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+      timeZone: "Mars/Base",
+    } as Intl.ResolvedDateTimeFormatOptions);
+    const { wrapper, rows, button } = await render();
+    await button("30 days")!.trigger("click");
+    await flushPromises();
+    for (const go of waiting) {
+      go();
+      await flushPromises();
+    }
+    expect(zones).toEqual(["Mars/Base", "Mars/Base", "UTC", "UTC"]);
+    expect(rows()).toHaveLength(1);
+    expect(wrapper.find("[role=alert]").exists()).toBe(false);
   });
 });

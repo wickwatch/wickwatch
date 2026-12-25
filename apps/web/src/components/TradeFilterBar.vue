@@ -157,7 +157,7 @@ function reset() {
       :label="$t(`statistics.dimensions.${f.kind}`)"
       :all-label="$t(`statistics.all.${f.kind}`)"
       :options="f.options"
-      :loaded="!!offers"
+      :loaded="f.kind === 'tag' ? !!offers?.tags : !!offers"
       :model-value="f.chosen"
       @update:model-value="choose(f.kind, $event)"
     />

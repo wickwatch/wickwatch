@@ -1244,7 +1244,7 @@
     "copy": "Copy token",
     "copied": "Copied",
     "mcpTitle": "MCP endpoint",
-    "mcpIntro": "AI clients that speak the Model Context Protocol read accounts, instances, statistics, trades with their notes, logs and alerts here. It is read-only; log text written by bots reaches the model as untrusted data.",
+    "mcpIntro": "AI clients that speak the Model Context Protocol read accounts, instances, statistics, trades with their notes, logs and alerts here. What they read, your notes included, reaches the provider of the client. It is read-only; log text written by bots reaches the model as untrusted data.",
     "mcpOn": "On",
     "mcpOff": "Off",
     "mcpOffHint": "Switched off on the server (MCP=off). API tokens still work for the REST API.",

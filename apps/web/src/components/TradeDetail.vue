@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AccountOrder, AccountPosition, JournalEntry, PositionChange, TradeDeal } from "@wickwatch/core";
+import type { AccountOrder, AccountPosition, PositionChange, TradeDeal } from "@wickwatch/core";
 import { dealResult, positionCosts, positionGross } from "@wickwatch/core/money";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -28,7 +28,7 @@ const props = defineProps<{
   period?: string | undefined;
 }>();
 /** `dirty`: the note or tags were changed and not saved. */
-const emit = defineEmits<{ dirty: [dirty: boolean]; saved: [entry: JournalEntry] }>();
+const emit = defineEmits<{ dirty: [dirty: boolean] }>();
 const { t, locale } = useI18n();
 
 const price = (value: number | undefined) =>
@@ -155,7 +155,8 @@ const showChanges = computed(
 </script>
 
 <template>
-  <TradeChart v-if="chart" :key="chart.positionId" v-bind="chart" />
+  <!-- By account, too, as ids are unique only there; and by exit, which differs between partial closes. -->
+  <TradeChart v-if="chart" :key="JSON.stringify([account, chart.positionId, deal?.time])" v-bind="chart" />
   <dl class="facts">
     <template v-if="position">
       <dt>{{ $t("trade.symbol") }}</dt>
@@ -276,7 +277,6 @@ const showChanges = computed(
     :account="account"
     :position-id="positionId"
     @dirty="emit('dirty', $event)"
-    @saved="emit('saved', $event)"
   />
 
   <section v-if="showChanges" class="changes" aria-labelledby="trade-changes-title">

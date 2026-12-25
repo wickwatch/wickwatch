@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { JournalEntry } from "@wickwatch/core";
 import { computed, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import AppModal from "./AppModal.vue";
@@ -25,7 +24,6 @@ const props = defineProps<{
   /** Gets the focus on closing when the button that opened the drawer is gone. */
   fallbackFocus?: HTMLElement | undefined;
 }>();
-const emit = defineEmits<{ saved: [row: TradeRow, entry: JournalEntry] }>();
 /** The key of the row shown. */
 const shown = defineModel<string | undefined>("shown");
 const { t } = useI18n();
@@ -91,7 +89,6 @@ const title = computed(() => {
       :account="selected.row.account"
       :period="selected.row.period"
       @dirty="dirty = $event"
-      @saved="emit('saved', selected.row, $event)"
     />
   </AppModal>
 </template>

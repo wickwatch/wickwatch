@@ -95,10 +95,12 @@ export function useTradeFilters(name: string, kinds: readonly FilterKind[]) {
   let timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   /** Asks the server in the browser's time zone, or in UTC if the server does not know it: the page names the one used. */
   async function inTimeZone<T>(ask: (timeZone: string) => Promise<T>): Promise<T> {
+    // Of this request: another one may switch to UTC meanwhile.
+    const asked = timeZone;
     try {
-      return await ask(timeZone);
+      return await ask(asked);
     } catch (e) {
-      if (!(e instanceof ApiError && e.code === "invalid_timezone") || timeZone === "UTC") throw e;
+      if (!(e instanceof ApiError && e.code === "invalid_timezone") || asked === "UTC") throw e;
       timeZone = "UTC";
       return ask(timeZone);
     }

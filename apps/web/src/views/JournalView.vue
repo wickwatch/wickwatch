@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { JournalEntry, Trades } from "@wickwatch/core";
+import type { Trades } from "@wickwatch/core";
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, errorKey } from "../api";
@@ -10,6 +10,7 @@ import InstanceName from "../components/InstanceName.vue";
 import SignedValue from "../components/SignedValue.vue";
 import TradeDrawer, { type TradeRow } from "../components/TradeDrawer.vue";
 import TradeFilterBar from "../components/TradeFilterBar.vue";
+import { onJournalSaved } from "../composables/journal-saved";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import { JOURNAL_KINDS, useTradeFilters } from "../composables/useTradeFilters";
 import { accountLabel, formatDateTime, formatNumber, formatPercent } from "../format";
@@ -33,11 +34,14 @@ const ask = (before?: string) =>
   inTimeZone((timeZone) =>
     api.trades({ ...(days.value === "all" ? {} : { days: days.value }), filters: filters.value, timeZone }, before),
   );
+/** `moreError` is shown next to the button: the top of the page may be out of view. */
+const { busy: loadingMore, error: moreError, run } = useAsyncAction();
 let latest = 0;
 async function load() {
   const asked = ++latest;
   loading.value = true;
   error.value = undefined;
+  moreError.value = undefined;
   try {
     const loaded = await ask();
     if (asked !== latest) return;
@@ -58,27 +62,27 @@ async function load() {
     if (asked === latest) loading.value = false;
   }
 }
-const { busy: loadingMore, run } = useAsyncAction();
 /** The button is not disabled meanwhile, as it would lose the focus. */
 async function loadMore() {
   if (loading.value || loadingMore.value) return;
-  await run(
-    async () => {
-      const asked = latest;
-      const page = await ask(next.value);
-      // Another filter was chosen meanwhile.
-      if (asked !== latest) return;
-      const first = trades.value.length;
-      trades.value = [...trades.value, ...page.trades];
-      next.value = page.next;
-      if (page.next !== undefined) return;
-      // The button goes, and the focus with it: on to the first of the new rows.
-      await nextTick();
-      body.value?.children[first]?.querySelector<HTMLElement>("button")?.focus();
-    },
-    { error },
-  );
+  await run(async () => {
+    const asked = latest;
+    const page = await ask(next.value).catch((e: unknown) => {
+      if (asked === latest) throw e;
+    });
+    // Another filter was chosen meanwhile: neither its trades nor its failure belong here.
+    if (!page || asked !== latest) return;
+    const first = trades.value.length;
+    trades.value = [...trades.value, ...page.trades];
+    next.value = page.next;
+    if (page.next !== undefined) return;
+    // The button goes, and the focus with it: on to the first of the new rows, unless it was elsewhere by now.
+    const focused = moreButton.value === document.activeElement;
+    await nextTick();
+    if (focused) body.value?.children[first]?.querySelector<HTMLElement>("button")?.focus();
+  });
 }
+const moreButton = ref<HTMLButtonElement>();
 /** Only for the filter: without them a tag can still come from the address. */
 const loadTags = () =>
   api.journalTags().then(
@@ -111,16 +115,14 @@ const rows = computed(() => {
   });
 });
 /** Partial closes of a position share note and tags. */
-function onSaved({ item, account }: TradeRow, { note, tags: named }: JournalEntry) {
-  if (item.kind !== "deal") return;
-  const { positionId } = item.value;
+onJournalSaved((account, positionId, { note, tags: named }) => {
   trades.value = trades.value.map((trade) => {
     if (trade.account !== account || trade.positionId !== positionId) return trade;
     const { note: _, ...rest } = trade;
     return { ...rest, tags: named, ...(note ? { note } : {}) };
   });
   void loadTags();
-}
+});
 
 const bar = ref<InstanceType<typeof TradeFilterBar>>();
 const card = ref<HTMLElement>();
@@ -221,7 +223,7 @@ const shown = ref<string>();
                 <td>
                   <RouterLink
                     :to="{ name: 'account', params: { number: row.trade.account } }"
-                    :title="accountLabel({ displayName: row.trade.accountName, number: row.trade.account })"
+                    :data-tooltip="accountLabel({ displayName: row.trade.accountName, number: row.trade.account })"
                     >{{ row.trade.accountName }}</RouterLink
                   >
                 </td>
@@ -239,7 +241,13 @@ const shown = ref<string>();
                 <td class="num">
                   <IconButton
                     icon="info"
-                    :label="$t('trade.details')"
+                    :label="
+                      $t('table.actionOn', {
+                        action: $t('trade.details'),
+                        name: `${row.trade.symbol}, ${formatDateTime(locale, row.trade.time)}`,
+                      })
+                    "
+                    :tooltip="$t('trade.details')"
                     variant="ghost"
                     small
                     @click="drawer?.open(row)"
@@ -253,6 +261,7 @@ const shown = ref<string>();
           <span class="muted">{{ $t("journal.shown", { count: trades.length, total: data.total.trades }) }}</span>
           <button
             v-if="next !== undefined"
+            ref="moreButton"
             type="button"
             class="btn btn--small"
             :aria-busy="loadingMore"
@@ -261,11 +270,12 @@ const shown = ref<string>();
           >
             {{ $t("journal.more") }}
           </button>
+          <span v-if="moreError" class="tone-negative" role="alert">{{ $t(moreError) }}</span>
         </div>
       </template>
     </section>
     <!-- Not in the card: a note being typed stays when a filter leaves no trades. -->
-    <TradeDrawer ref="drawer" v-model:shown="shown" :rows="rows" :body="body" :fallback-focus="card" @saved="onSaved" />
+    <TradeDrawer ref="drawer" v-model:shown="shown" :rows="rows" :body="body" :fallback-focus="card" />
   </div>
 </template>
 

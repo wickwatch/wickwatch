@@ -54,7 +54,7 @@ Through MCP, not inside wickwatch: no API key to keep, no provider to choose, an
 | New tool | Returns |
 | --- | --- |
 | `get_statistics` | Total and the groups of **one** dimension, with all filters. One dimension per call keeps the answer small. |
-| `list_trades` | Closed trades with result, R, holding time, tags and note; same filters, at most 200 per call, with paging. |
+| `list_trades` | Closed trades with result, R, opening (if known) and closing time, tags and note; same filters, at most 200 per call, with paging. |
 
 - Both name the accounts that miss trades (`incomplete`), so the model does not draw conclusions from half the data.
 - They stay read-only. The model can suggest tags; a person sets them.
