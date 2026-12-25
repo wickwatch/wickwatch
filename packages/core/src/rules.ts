@@ -164,3 +164,23 @@ export const isUpToDate = (instance: Parameters<typeof onlySettingsDiffer>[0]): 
 
 /** A calendar month as the statistics name it, e.g. "2026-12". */
 export const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Limits of a journal entry (the note and tags of a trade). */
+export const JOURNAL = { note: 5000, tags: 20, tag: 40 } as const;
+
+/** A journal tag as it is stored: no commas, as they separate tags where they are typed; empty if nothing is left. */
+export const tagName = (raw: string): string =>
+  raw
+    .normalize("NFC")
+    .replace(/[\s,]+/g, " ")
+    .trim();
+
+/** Tags with the same key are the same tag: "News" and "news". */
+export const tagKey = (name: string): string => tagName(name).toLowerCase();
+
+/** The tags of a text or list, cleaned, each once in its first spelling. */
+export function uniqueTags(raw: readonly string[]): string[] {
+  const tags = new Map<string, string>();
+  for (const name of raw.map(tagName)) if (name && !tags.has(tagKey(name))) tags.set(tagKey(name), name);
+  return [...tags.values()];
+}

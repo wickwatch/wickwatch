@@ -80,6 +80,8 @@ class FakeEventSource {
 }
 
 beforeEach(async () => {
+  vi.spyOn(api, "journalEntry").mockResolvedValue({ note: "", tags: [], revision: 0 });
+  vi.spyOn(api, "journalTags").mockResolvedValue([]);
   setLocale("en", false);
   session.value = {
     setupRequired: false,

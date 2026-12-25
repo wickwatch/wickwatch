@@ -93,8 +93,12 @@ const step = (by: number) => {
 function showRow(event: MouseEvent, item: TradeItem) {
   if (event.target instanceof Element && event.target.closest("button, a")) return;
   if (window.getSelection()?.isCollapsed === false) return;
-  show(item);
+  if (modal.value && selected.value) modal.value.guard(() => show(item));
+  else show(item);
 }
+const modal = ref<InstanceType<typeof AppModal>>();
+/** The note or tags in the drawer were changed and not saved. */
+const dirty = ref(false);
 /** The rows of the table shown: a click on another one keeps the drawer open, a click anywhere else closes it. */
 const body = ref<HTMLElement>();
 const detailTitle = computed(() => {
@@ -325,7 +329,9 @@ const detailTitle = computed(() => {
       {{ showAll ? $t("trade.showLess") : $t("trade.showAll", { count: allDeals.length }) }}
     </button>
     <AppModal
+      ref="modal"
       :open="selected !== undefined"
+      :dirty="dirty"
       :title="detailTitle"
       drawer
       :nav="nav"
@@ -340,6 +346,7 @@ const detailTitle = computed(() => {
         :now="selected.now"
         :account="account"
         :period="periodOf(selected.item)"
+        @dirty="dirty = $event"
       />
     </AppModal>
   </div>

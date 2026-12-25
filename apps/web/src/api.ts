@@ -35,6 +35,8 @@ import type {
   InstanceStatus,
   LogFilter,
   LogPeriod,
+  JournalEntry,
+  JournalInput,
   LogSearchResult,
   Overview,
   PauseWindow,
@@ -231,6 +233,18 @@ export const api = {
     request<PositionChange[]>(
       `accounts/${encodeURIComponent(account)}/positions/${encodeURIComponent(positionId)}/changes`,
     ),
+  /** The note and tags of a position, open or closed. */
+  journalEntry: (account: string, positionId: string) =>
+    request<JournalEntry>(
+      `accounts/${encodeURIComponent(account)}/positions/${encodeURIComponent(positionId)}/journal`,
+    ),
+  saveJournalEntry: (account: string, positionId: string, entry: JournalInput) =>
+    send<JournalEntry>(
+      "PUT",
+      `accounts/${encodeURIComponent(account)}/positions/${encodeURIComponent(positionId)}/journal`,
+      entry,
+    ),
+  journalTags: () => request<string[]>("journal/tags"),
   /** Candles around a position, open (without `to`) or closed, and its stops over its life. */
   tradeChart: (
     account: string,

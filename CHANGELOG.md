@@ -5,6 +5,7 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ## Unreleased
 
 ### Added
+- **Trade journal:** a note and tags on a trade, open or closed, in its details panel. Admins write, viewers read; the audit log says that an entry changed, not its text. In the API as `GET` and `PUT /accounts/{number}/positions/{positionId}/journal` and `GET /journal/tags`.
 - **Statistics by month:** compare closed trades by the month they closed in, or filter by one or more months. In the API as `month` and `months`.
 - **MCP:** `get_statistics` gives AI clients the key figures of the closed trades, compared by one dimension and with all filters of the statistics page.
 

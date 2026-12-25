@@ -27,7 +27,7 @@ The core only knows these interfaces. Adapters translate to and from a concrete 
 | `deals-csv.ts` | `dealsCsv()`: closed deals as a CSV file, times in a time zone, with a decimal point or comma (pure) |
 | `money.ts` | `dealResult()` (P&L plus commission and swap), `tradeCosts()`, `positionGross()` and `positionCosts()` (an open position's P&L before costs and the costs, from `grossPnl` or commission and swap), `round2()` |
 | `instance-detail.ts` | `buildInstanceDetail()`: one instance with its positions, orders, deals and figures (pure) |
-| `rules.ts` | Rules shared by server and web: input rules (`MIN_PASSWORD_LENGTH`, `INSTANCE_NAME`, `SAFE_NAME`), `isUp()`, `logRuleMatchers()` for log rules, algo families (`algoFamilyKey()`) and image versions (`newerVersion()`) |
+| `rules.ts` | Rules shared by server and web: input rules (`MIN_PASSWORD_LENGTH`, `INSTANCE_NAME`, `SAFE_NAME`), `isUp()`, `logRuleMatchers()` for log rules, algo families (`algoFamilyKey()`), image versions (`newerVersion()`) and journal tags (`uniqueTags()`) |
 | `errors.ts` | `AdapterError`, `isAdapterError()`, `errorCode()` |
 | `json.ts`, `group-by.ts`, `async.ts` | `isObject()`, `groupBy()` (keeps insertion order), `settle()`: a promise's value, or undefined if it fails or takes too long |
 | `schemas/` | TypeBox schemas of the adapter contracts and of the API responses; the web imports them as types |

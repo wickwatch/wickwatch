@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, useId, watch } from "vue";
+import { onMounted, ref, shallowRef, useId, watch } from "vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import IconButton from "./IconButton.vue";
 
@@ -29,7 +29,8 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; prev: []; next: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const titleId = useId();
-const asking = ref(false);
+/** What waits for the answer to the discard question; undefined while it is not asked. */
+const asking = shallowRef<() => void>();
 let returnTo: HTMLElement | null = null;
 
 // After the render. The dialog itself takes the focus: nothing looks selected, and no field shows a problem before
@@ -86,10 +87,15 @@ function onDocumentClick(event: MouseEvent) {
   requestClose();
 }
 
-function requestClose() {
-  if (props.dirty) asking.value = true;
-  else emit("close");
+/** Runs what would lose typed input, with `dirty` only after asking; also for a page that swaps the content. */
+function guard(action: () => void) {
+  if (props.dirty) asking.value = action;
+  else action();
 }
+defineExpose({ guard });
+const requestClose = () => guard(() => emit("close"));
+const prev = () => guard(() => emit("prev"));
+const next = () => guard(() => emit("next"));
 /** Up and down step through a drawer's entries, unless the focus is in a field or the discard question is open. */
 function onKey(event: KeyboardEvent) {
   if (!props.nav || asking.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -98,15 +104,16 @@ function onKey(event: KeyboardEvent) {
     return;
   if (event.key === "ArrowUp" && props.nav.prev) {
     event.preventDefault();
-    emit("prev");
+    prev();
   } else if (event.key === "ArrowDown" && props.nav.next) {
     event.preventDefault();
-    emit("next");
+    next();
   }
 }
 function discard() {
-  asking.value = false;
-  emit("close");
+  const action = asking.value;
+  asking.value = undefined;
+  action?.();
 }
 </script>
 
@@ -130,7 +137,7 @@ function discard() {
             :tooltip="false"
             variant="ghost"
             :disabled="!nav.prev"
-            @click="emit('prev')"
+            @click="prev"
           />
           <IconButton
             icon="chevronDown"
@@ -138,7 +145,7 @@ function discard() {
             :tooltip="false"
             variant="ghost"
             :disabled="!nav.next"
-            @click="emit('next')"
+            @click="next"
           />
         </template>
         <IconButton icon="close" :label="$t('modal.close')" :tooltip="false" variant="ghost" @click="requestClose" />
@@ -149,12 +156,12 @@ function discard() {
       <slot v-if="open" :close="requestClose" />
     </div>
     <ConfirmDialog
-      :open="asking"
+      :open="asking !== undefined"
       :title="$t('modal.discardTitle')"
       :message="$t('modal.discardMessage')"
       :confirm-label="$t('modal.discard')"
       @confirm="discard"
-      @cancel="asking = false"
+      @cancel="asking = undefined"
     />
   </dialog>
 </template>

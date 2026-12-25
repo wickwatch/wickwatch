@@ -322,6 +322,29 @@ export interface GuardTripsTable {
 }
 
 /** What can change on an open position, as seen over time; a row per first sight and per change. */
+/** Note of a trade; its row stays when the note and tags are taken away, so `revision` never starts again. */
+export interface JournalEntriesTable {
+  account_id: number;
+  position_id: string;
+  note: string;
+  revision: number;
+  updated_by: number | null;
+  updated_at: string;
+}
+
+export interface JournalTagsTable {
+  id: Generated<number>;
+  /** `tagKey()` of the name: how spellings of the same tag are found. */
+  key: string;
+  name: string;
+}
+
+export interface JournalEntryTagsTable {
+  account_id: number;
+  position_id: string;
+  tag_id: number;
+}
+
 export interface PositionHistoryTable {
   id: Generated<number>;
   account_id: number;
@@ -402,6 +425,9 @@ export interface Database {
   daily_summaries: DailySummariesTable;
   guard_trips: GuardTripsTable;
   position_history: PositionHistoryTable;
+  journal_entries: JournalEntriesTable;
+  journal_tags: JournalTagsTable;
+  journal_entry_tags: JournalEntryTagsTable;
   deals: DealsTable;
   instance_algos: InstanceAlgosTable;
   deal_coverage: DealCoverageTable;
