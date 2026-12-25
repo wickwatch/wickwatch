@@ -128,7 +128,13 @@ describe("global pause", () => {
     ]);
 
     // Neither the keeper nor the scheduler starts anything meanwhile.
-    const keeper = new InstanceKeeper({ db: t.db, runtime, log: t.app.log, paused: () => pause.active() });
+    const keeper = new InstanceKeeper({
+      labelPrefix: "wickwatch",
+      db: t.db,
+      runtime,
+      log: t.app.log,
+      paused: () => pause.active(),
+    });
     await keeper.check();
     await scheduler.check();
     expect(calls).toEqual(["stop bot-a"]);
@@ -296,7 +302,13 @@ describe("global pause", () => {
 
   it("keeps the keeper from starting an instance when the pause began during its check", async () => {
     let paused = false;
-    const keeper = new InstanceKeeper({ db: t.db, runtime, log: t.app.log, paused: () => paused });
+    const keeper = new InstanceKeeper({
+      labelPrefix: "wickwatch",
+      db: t.db,
+      runtime,
+      log: t.app.log,
+      paused: () => paused,
+    });
     // bot-b is meant to run and ended cleanly; the pause begins while the keeper reads its log.
     onLogs = () => {
       paused = true;

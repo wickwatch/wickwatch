@@ -1,6 +1,7 @@
 import { AdapterError, type LogLine, type RuntimeAdapter, type RuntimeInstance } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbAccountDirectory } from "../src/accounts";
+import { loadAlgoTimes, noteAlgo } from "../src/services/instance-algos";
 import { InstanceKeeper, setShouldRun, startOnPurpose, stopAccount } from "../src/services/instance-keeper";
 import { withLogEvents } from "../src/services/log-tracker";
 import { loginAs, startApp, type TestApp } from "./helpers";
@@ -69,9 +70,37 @@ afterEach(async () => {
   await t.app.close();
 });
 
-const keeper = () => new InstanceKeeper({ db: t.db, runtime, log: t.app.log, now: () => now });
+const keeper = () =>
+  new InstanceKeeper({ labelPrefix: "wickwatch", db: t.db, runtime, log: t.app.log, now: () => now });
 
 describe("instance keeper", () => {
+  it("notes the algo an instance runs by its labels, not the one only saved", async () => {
+    const { id, account_id } = await t.db.selectFrom("instances").selectAll().executeTakeFirstOrThrow();
+    const config = { instance_id: id, algo_id: null, algo_version: "1", symbol: "GER40", period: "h1" };
+    const rest = { parameters: "{}", attribution: "auto", created_at: "2026-09-30T00:00:00.000Z" };
+    await t.db
+      .insertInto("instance_configs")
+      .values([
+        { ...config, ...rest, version: 1, algo_name: "A" },
+        { ...config, ...rest, version: 2, algo_name: "B" },
+      ])
+      .execute();
+    // As the migration takes it over: B was saved last, but A runs.
+    const since = new Date("2026-09-30T05:00:00.000Z");
+    await noteAlgo(t.db, { accountId: account_id, instance: "bot-a", algo: { id: null, name: "B" }, since });
+    const run = (version: number, startedAt: string) => {
+      instances = [{ ...bot("running"), labels: { "wickwatch.config-version": String(version) }, startedAt }];
+      return keeper().check();
+    };
+    await run(1, "2026-09-30T04:00:00.000Z");
+    await run(1, "2026-09-30T04:00:00.000Z");
+    await run(2, "2026-09-30T08:00:00.000Z");
+    const algoAt = await loadAlgoTimes(t.db);
+    const at = (hour: string) => algoAt(account_id, "bot-a", `2026-09-30T${hour}:00:00.000Z`);
+    expect(["04", "07", "09"].map(at)).toEqual(["A", "A", "B"]);
+    expect(await t.db.selectFrom("instance_algos").select("id").execute()).toHaveLength(3);
+  });
+
   it("takes over a running instance as meant to run", async () => {
     instances = [bot("running")];
     await keeper().check();
@@ -185,7 +214,14 @@ describe("a stop that failed", () => {
 
   it("is tried again during the global pause, but not while the first stop may still be under way", async () => {
     instances = [bot("running")];
-    const k = new InstanceKeeper({ db: t.db, runtime, log: t.app.log, now: () => now, paused: () => true });
+    const k = new InstanceKeeper({
+      labelPrefix: "wickwatch",
+      db: t.db,
+      runtime,
+      log: t.app.log,
+      now: () => now,
+      paused: () => true,
+    });
     await toStop(10);
     await k.check();
     expect(stopped).toEqual([]);
@@ -256,7 +292,14 @@ describe("a stop that failed", () => {
     await toStop(60);
     instances = [bot("running")];
     const stop = vi.spyOn(runtime, "stop").mockReturnValueOnce(new Promise<void>(() => undefined));
-    const k = new InstanceKeeper({ db: t.db, runtime, log: t.app.log, now: () => now, answerLimitMs: 10 });
+    const k = new InstanceKeeper({
+      labelPrefix: "wickwatch",
+      db: t.db,
+      runtime,
+      log: t.app.log,
+      now: () => now,
+      answerLimitMs: 10,
+    });
     await k.check();
     await k.check();
     stop.mockRestore();
@@ -267,6 +310,7 @@ describe("a stop that failed", () => {
     await toStop(60);
     instances = [bot("running")];
     const k = new InstanceKeeper({
+      labelPrefix: "wickwatch",
       db: t.db,
       runtime,
       log: t.app.log,

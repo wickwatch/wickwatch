@@ -1,0 +1,153 @@
+import { buildLabels, type Deal, type RuntimeInstance, type Statistics } from "@wickwatch/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dbAccountDirectory } from "../src/accounts";
+import { DealStore } from "../src/services/deal-store";
+import { noteAlgo } from "../src/services/instance-algos";
+import { loginAs, startApp, type TestApp } from "./helpers";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+let t: TestApp;
+let cookie: string;
+let store: DealStore;
+let accountId: number;
+
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
+const deal = (days: number, extra: Partial<Deal> = {}): Deal => ({
+  id: `d${days}`,
+  positionId: `p${days}`,
+  symbol: "GER40",
+  side: "buy",
+  volume: 1,
+  price: 110,
+  pnl: 10,
+  label: "bot-a",
+  time: daysAgo(days).toISOString(),
+  ...extra,
+});
+const get = async (query = "") => {
+  const res = await t.app.inject({ url: `/api/v1/statistics${query}`, headers: { cookie } });
+  return { status: res.statusCode, body: res.json<Statistics>() };
+};
+const instance = (ref: string): RuntimeInstance => ({
+  ref,
+  labels: buildLabels("wickwatch", { instance: ref, account: "1111111", symbol: "GER40" }),
+  status: "running",
+  restartCount: 0,
+});
+
+beforeEach(async () => {
+  t = await startApp();
+  cookie = await loginAs(t, "viewer");
+  store = new DealStore({ db: t.db, accounts: dbAccountDirectory(t.db, t.cipher, "demo"), log: {} as never });
+  ({ id: accountId } = await t.db
+    .selectFrom("accounts")
+    .select("id")
+    .where("number", "=", "1111111")
+    .executeTakeFirstOrThrow());
+  vi.spyOn(t.adapters.runtime, "list").mockResolvedValue([instance("bot-a"), instance("bot-b")]);
+});
+afterEach(async () => {
+  await t.app.close();
+});
+
+describe("GET /statistics", () => {
+  it("needs a login and knows its accounts", async () => {
+    expect((await t.app.inject("/api/v1/statistics")).statusCode).toBe(401);
+    expect((await get("?account=999")).status).toBe(404);
+  });
+
+  it("answers from the stored deals without asking the broker, for the range and account", async () => {
+    const asked = vi.spyOn(t.adapters.broker, "deals");
+    await store.record(accountId, daysAgo(200), new Date(), [deal(100), deal(5)], new Date());
+
+    const all = await get();
+    expect(all.body.total.trades).toBe(2);
+    expect(all.body.range.from).toBeUndefined();
+    // Nothing is known about how far the history goes back; the other accounts have no deals stored at all.
+    expect(all.body.incomplete).toHaveLength(3);
+
+    const recent = await get("?days=30&account=1111111");
+    expect(recent.body.total.trades).toBe(1);
+    expect(recent.body.incomplete).toEqual([]);
+    expect((await get("?account=2222222")).body.total).toMatchObject({ trades: 0, money: [] });
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("follows manual corrections and remembered owners, and links existing instances only", async () => {
+    await store.record(
+      accountId,
+      daysAgo(30),
+      new Date(),
+      [deal(4), deal(3, { label: "bot-b" }), deal(2), deal(1)],
+      new Date(),
+    );
+    const at = new Date().toISOString();
+    await t.db
+      .insertInto("attribution_overrides")
+      .values({ account_id: accountId, position_id: "p2", instance: null, user_id: null, created_at: at })
+      .execute();
+    await t.db
+      .insertInto("attribution_remembered")
+      .values({ account_id: accountId, position_id: "p1", instance: "deleted-bot", created_at: at })
+      .execute();
+    const { body } = await get("?account=1111111");
+    expect(body.groups.instance.map((g) => [g.name, g.ref])).toEqual([
+      ["bot-a", "bot-a"],
+      ["bot-b", "bot-b"],
+      [undefined, undefined],
+      ["deleted-bot", undefined],
+    ]);
+  });
+
+  it("counts a trade for the algo its instance ran when it opened, also for a name used again", async () => {
+    const ran = (algo: string, days: number) =>
+      noteAlgo(t.db, { accountId, instance: "bot-a", algo: { id: null, name: algo }, since: daysAgo(days) });
+    await ran("First-v1.0", 50);
+    await ran("First-v1.0", 40);
+    await ran("First-v1.1", 30);
+    await ran("Second", 10);
+    // Deleted: a bot set up elsewhere under its name counts by the instance.
+    await noteAlgo(t.db, { accountId, instance: "bot-a", algo: null, since: daysAgo(4) });
+    expect(await t.db.selectFrom("instance_algos").select("id").execute()).toHaveLength(4);
+    await store.record(
+      accountId,
+      daysAgo(90),
+      new Date(),
+      // Before the first one, under the first two, opened before and closed after the change, and after it.
+      [deal(60), deal(40), deal(20), deal(9, { openedAt: daysAgo(11).toISOString() }), deal(5), deal(3)],
+      new Date(),
+    );
+    const { body } = await get("?account=1111111");
+    expect(body.groups.bot.map((g) => [g.name, g.stats.trades])).toEqual([
+      ["bot-a", 2],
+      ["First", 3],
+      ["Second", 1],
+    ]);
+  });
+
+  it("names accounts whose newest trades are missing, but not one paused since then", async () => {
+    const stale = daysAgo(10);
+    await store.record(accountId, daysAgo(200), stale, [deal(100)], new Date());
+    await store.markWalked(accountId);
+    const incomplete = async () => (await get("?account=1111111")).body.incomplete;
+    expect(await incomplete()).toEqual([
+      {
+        number: "1111111",
+        displayName: expect.any(String) as string,
+        older: false,
+        paused: false,
+        until: stale.toISOString(),
+      },
+    ]);
+    const holds = vi.spyOn(t.app.pause, "holds").mockReturnValue(true);
+    expect(await incomplete()).toMatchObject([{ paused: true, until: stale.toISOString() }]);
+    holds.mockRestore();
+    const stats = { balance: 1, equity: 1, time: stale.toISOString() };
+    await t.db
+      .updateTable("accounts")
+      .set({ paused_since: stale.toISOString(), paused_stats: JSON.stringify({ stats, deals: [] }) })
+      .where("id", "=", accountId)
+      .execute();
+    expect(await incomplete()).toEqual([]);
+  });
+});

@@ -13,7 +13,8 @@
     "accounts": "Accounts",
     "backtests": "Backtests",
     "algos": "Algos",
-    "schedules": "Schedules"
+    "schedules": "Schedules",
+    "statistics": "Statistics"
   },
   "status": {
     "running": "Running",
@@ -539,6 +540,37 @@
     "averageR": "Avg R",
     "totalR": "Total R",
     "rTrades": "from {count} of {total} trades"
+  },
+  "statistics": {
+    "title": "Statistics",
+    "intro": "Closed trades compared, with commission and swap. From the trades wickwatch has stored, also of paused accounts.",
+    "account": "Account",
+    "allAccounts": "All accounts",
+    "groupBy": "Compare by",
+    "dimensions": {
+      "bot": "Bot",
+      "instance": "Instance",
+      "symbol": "Symbol",
+      "account": "Account"
+    },
+    "hints": {
+      "bot": "All versions of a bot together, on all its instances. Trades from before wickwatch set the instance up count by the instance, as do bots set up elsewhere.",
+      "instance": "Deleted instances are listed as long as wickwatch knows their trades.",
+      "symbol": "Brokers may name the same market differently.",
+      "account": "Manual trades included."
+    },
+    "noInstance": "No instance",
+    "total": "Total",
+    "maxDrawdown": "Max. drawdown",
+    "maxDrawdownHint": "Max. drawdown: the largest fall of the realised result from a high, over closed trades only.",
+    "few": "few trades",
+    "fewHint": "“{few}”: fewer than {min}, so the figures may be chance.",
+    "rCoverage": "R from {count} of {total} trades",
+    "none": "No closed trades in this time range.",
+    "older": "Older trades are still missing for: {accounts}. They are loaded in the background; for a paused account once it is resumed.",
+    "behind": "wickwatch could not ask the broker about {account} since {since}: trades closed after that are missing.",
+    "loaded": "{count} trade | {count} trades",
+    "behindPaused": "The broker was last asked about {account} on {since} and is not asked now because of a pause: trades closed since then are loaded once it ends."
   },
   "trade": {
     "opened": "Opened",

@@ -49,6 +49,9 @@ async function logout() {
         <RouterLink to="/accounts" class="nav-link" active-class="nav-link--active">{{
           $t("nav.accounts")
         }}</RouterLink>
+        <RouterLink to="/statistics" class="nav-link" active-class="nav-link--active">{{
+          $t("nav.statistics")
+        }}</RouterLink>
         <RouterLink to="/algos" class="nav-link" active-class="nav-link--active">{{ $t("nav.algos") }}</RouterLink>
         <RouterLink to="/schedules" class="nav-link" active-class="nav-link--active">{{
           $t("nav.schedules")

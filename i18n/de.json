@@ -13,7 +13,8 @@
     "accounts": "Konten",
     "backtests": "Backtests",
     "algos": "Algos",
-    "schedules": "Zeitpläne"
+    "schedules": "Zeitpläne",
+    "statistics": "Statistik"
   },
   "status": {
     "running": "Läuft",
@@ -539,6 +540,37 @@
     "averageR": "Ø R",
     "totalR": "Summe R",
     "rTrades": "aus {count} von {total} Trades"
+  },
+  "statistics": {
+    "title": "Statistik",
+    "intro": "Geschlossene Trades im Vergleich, mit Kommission und Swap. Aus den Trades, die wickwatch gespeichert hat, auch von pausierten Konten.",
+    "account": "Konto",
+    "allAccounts": "Alle Konten",
+    "groupBy": "Vergleichen nach",
+    "dimensions": {
+      "bot": "Bot",
+      "instance": "Instanz",
+      "symbol": "Symbol",
+      "account": "Konto"
+    },
+    "hints": {
+      "bot": "Alle Versionen eines Bots zusammen, auf allen seinen Instanzen. Trades aus der Zeit, bevor wickwatch die Instanz eingerichtet hat, zählen nach der Instanz, ebenso anderswo eingerichtete Bots.",
+      "instance": "Gelöschte Instanzen stehen hier, solange wickwatch ihre Trades kennt.",
+      "symbol": "Broker benennen denselben Markt manchmal unterschiedlich.",
+      "account": "Manuelle Trades eingeschlossen."
+    },
+    "noInstance": "Keine Instanz",
+    "total": "Gesamt",
+    "maxDrawdown": "Max. Drawdown",
+    "maxDrawdownHint": "Max. Drawdown: der größte Rückgang des realisierten Ergebnisses von einem Höchststand, nur über geschlossene Trades.",
+    "few": "wenige Trades",
+    "fewHint": "„{few}“: weniger als {min}, die Werte können also Zufall sein.",
+    "rCoverage": "R aus {count} von {total} Trades",
+    "none": "Keine geschlossenen Trades in diesem Zeitraum.",
+    "older": "Ältere Trades fehlen noch für: {accounts}. Sie werden im Hintergrund geladen, bei einem pausierten Konto, sobald es fortgesetzt wird.",
+    "behind": "wickwatch konnte den Broker seit {since} nicht zu {account} fragen: Danach geschlossene Trades fehlen.",
+    "loaded": "{count} Trade | {count} Trades",
+    "behindPaused": "Der Broker wurde zuletzt am {since} zu {account} gefragt, zurzeit nicht wegen einer Pause: Seitdem geschlossene Trades werden geladen, sobald sie endet."
   },
   "trade": {
     "opened": "Eröffnet",

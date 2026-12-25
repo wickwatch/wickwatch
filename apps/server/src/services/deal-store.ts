@@ -128,17 +128,12 @@ export class DealStore {
       .execute();
   }
 
-  /** The stored deals of an account before `time`, oldest first. */
-  async before(accountId: number, time: Date): Promise<Deal[]> {
-    const rows = await this.options.db
-      .selectFrom("deals")
-      .selectAll()
-      .where("account_id", "=", accountId)
-      .where("time", "<", time.toISOString())
-      .orderBy("time")
-      .orderBy("deal_id")
-      .orderBy("fill")
-      .execute();
+  /** The stored deals of an account from `from` on and before `before`, oldest first. */
+  async read(accountId: number, { from, before }: { from?: Date; before?: Date } = {}): Promise<Deal[]> {
+    let query = this.options.db.selectFrom("deals").selectAll().where("account_id", "=", accountId);
+    if (from) query = query.where("time", ">=", from.toISOString());
+    if (before) query = query.where("time", "<", before.toISOString());
+    const rows = await query.orderBy("time").orderBy("deal_id").orderBy("fill").execute();
     return rows.map(toDeal);
   }
 }

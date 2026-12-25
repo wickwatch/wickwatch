@@ -40,7 +40,8 @@ Added along the way:
 - [x] Daily summaries (`DAILY_SUMMARY_TIME`); notifications for challenge limits, breaches, passed challenges and the loss guard exist too.
 - [x] Schedules: pauses on weekends, holidays and around economic news, per instance.
 - Exposure across accounts, canary rollout of algo versions.
-- Trade journal, statistics across instances, bots, symbols and accounts.
+- [x] Statistics across instances, bots, symbols and accounts.
+- Trade journal; patterns by weekday and time of day, CSV export.
 - OIDC login, role management UI.
 - [x] API tokens (hashed, revocable, with expiry and role) for scripts and external clients.
 - [x] Read-only MCP endpoint (`<base>/mcp`) on top of the core services: instances, accounts and challenge status, logs, alerts, audit log, host status. No write actions, since bot logs reach the model as untrusted text.

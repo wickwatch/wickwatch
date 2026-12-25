@@ -14,6 +14,7 @@ export * from "./overview";
 export * from "./operations";
 export * from "./risk";
 export * from "./stats";
+export * from "./statistics";
 export * from "./instance-detail";
 export * from "./trading-day";
 export * from "./challenge";

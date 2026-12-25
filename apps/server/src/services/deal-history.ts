@@ -106,7 +106,7 @@ export function createDealHistory(broker: BrokerAdapter, store: DealStore, log: 
   const stored = async (entry: AccountEntry, before: Date): Promise<Deal[] | undefined> => {
     try {
       const covered = await store.coverage(entry.id);
-      return covered?.walkedAt && covered.to >= before ? await store.before(entry.id, before) : undefined;
+      return covered?.walkedAt && covered.to >= before ? await store.read(entry.id, { before }) : undefined;
     } catch (error) {
       log.warn({ err: error, account: entry.number }, "Reading the stored deals failed");
       throw error;

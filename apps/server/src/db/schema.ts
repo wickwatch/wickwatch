@@ -369,6 +369,18 @@ export interface DealCoverageTable {
   walked_at: string | null;
 }
 
+/** From when on an instance ran an algo version; a row per change, kept when the instance is deleted. */
+export interface InstanceAlgosTable {
+  id: Generated<number>;
+  account_id: number;
+  /** Instance name. */
+  instance: string;
+  algo_id: number | null;
+  /** Null from when the instance was deleted. */
+  algo_name: string | null;
+  since: string;
+}
+
 export interface Database {
   users: UsersTable;
   credentials: CredentialsTable;
@@ -391,6 +403,7 @@ export interface Database {
   guard_trips: GuardTripsTable;
   position_history: PositionHistoryTable;
   deals: DealsTable;
+  instance_algos: InstanceAlgosTable;
   deal_coverage: DealCoverageTable;
   schedules: SchedulesTable;
   holiday_calendars: HolidayCalendarsTable;

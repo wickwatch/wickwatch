@@ -14,6 +14,7 @@ import type { AccountEntry } from "../accounts";
 import type { Db } from "../db";
 import type { Database } from "../db/schema";
 import { audit } from "./audit";
+import { syncAlgos } from "./instance-algos";
 
 const INTERVAL_MS = 15_000;
 /** A stop still under way is not repeated before this: a bot may take a while to shut down. */
@@ -164,6 +165,8 @@ export class InstanceKeeper {
       now?: () => number;
       /** While the global pause holds, nothing is started. */
       paused?: () => boolean;
+      /** Prefix of the labels that tell which configuration an instance runs. */
+      labelPrefix: string;
     },
   ) {}
 
@@ -301,6 +304,11 @@ export class InstanceKeeper {
       // Runtime not reachable (e.g. Docker restarting): nothing to judge until it is back.
       return;
     }
+    await syncAlgos(db, instances, this.opts.labelPrefix, new Date((this.opts.now ?? Date.now)())).catch(
+      (error: unknown) => {
+        log.warn({ err: error }, "Noting the algos of the instances failed; trying again next check");
+      },
+    );
     const byRef = new Map(instances.map((i) => [i.ref, i]));
     const rows = await db
       .selectFrom("instances")

@@ -107,6 +107,18 @@ The account page lists all open positions, pending orders and the **closed trade
 
 The **status** badge says whether the bot runs, is stopped, could not be stopped (**Stop failed**: it still runs, see [Emergency stop and protection](#8-emergency-stop-and-protection)), has no container yet, has lost its broker connection (the container keeps running meanwhile), or gives **No sign of life** (it runs, but the bot stopped logging the line it should; only for bots that log one, see [Sign of life](#sign-of-life)). Errors the bot throws while it keeps running are counted and shown with the latest message.
 
+### Statistics
+
+The **Statistics** page compares closed trades by **bot** (all versions of an algo together, on all its instances), **instance**, **symbol** or **account**, for a time range and all accounts or one. Click a column to sort by it.
+
+- **Net** includes commission and swap. Amounts in different currencies are never added up: a bot on accounts in USD and EUR has one line for each. To compare across accounts of different size or currency, use **Avg R** and **Total R**; they need trades with a known initial stop loss, and the table says how many have one.
+- **Max. drawdown** is the largest fall of the realised result from a high. It counts closed trades only, so the loss of open positions in between is not in it.
+- **few trades** marks fewer than 30 trades: a good or bad result can then be chance.
+- A position closed in parts counts once per part, as on the instance page.
+- Trades belong to instances by the same rules as everywhere else, manual corrections included; those of no instance have their own row. A bot counts with the algo its instance ran when the trade opened, also after the instance was deleted. Trades from before wickwatch set the instance up count by the instance name, as do those of bots set up elsewhere.
+
+The trades come from wickwatch's own database, so paused accounts are included. After the update that added this, the older trades of each account are loaded in the background. The page names the accounts that miss older trades, or newer ones because wickwatch did not ask the broker for more than three days, as it was paused or got no answer.
+
 ## 7. Prop challenges
 
 On the account page: **Add challenge profile**.

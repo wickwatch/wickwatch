@@ -236,6 +236,19 @@ describe("managed instances", () => {
     expect(release).toHaveBeenCalledWith({ ref: "x1", run: false });
   });
 
+  it("notes the algo when a deploy brings it up, not when it is saved, and keeps it when the instance is deleted", async () => {
+    await create("x1");
+    const noted = () => t.db.selectFrom("instance_algos").select(["instance", "algo_name"]).execute();
+    expect(await noted()).toEqual([]);
+    await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1" });
+    const { algo_name } = await t.db.selectFrom("instance_configs").select("algo_name").executeTakeFirstOrThrow();
+    const row = { instance: "x1", algo_name };
+    expect(await noted()).toEqual([row]);
+    await inject("POST", "/managed-instances/x1/deploy", { confirm: "x1" });
+    expect((await inject("DELETE", "/managed-instances/x1", { confirm: "x1" })).statusCode).toBe(204);
+    expect(await noted()).toEqual([row, { instance: "x1", algo_name: null }]);
+  });
+
   it("ends the account's quiet time when a deploy starts the instance its schedule held", async () => {
     // Only x1 on the runtime: the demo's other bots would keep the account busy.
     const { runtime } = t.adapters;

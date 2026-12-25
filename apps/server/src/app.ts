@@ -28,6 +28,7 @@ import { overviewRoutes } from "./routes/overview";
 import { parameterTemplateRoutes } from "./routes/parameter-templates";
 import { holidayCalendarRoutes } from "./routes/holiday-calendars";
 import { scheduleRoutes } from "./routes/schedules";
+import { statisticsRoutes } from "./routes/statistics";
 import { systemRoutes } from "./routes/system";
 import { createCipher } from "./security/cipher";
 import { createDealHistory, type DealHistory } from "./services/deal-history";
@@ -228,6 +229,16 @@ export async function buildApp({
     readLog,
     history,
     marketHours,
+    prefix: api,
+  });
+  await app.register(statisticsRoutes, {
+    db,
+    accounts,
+    deals: dealStore,
+    runtime: adapters.runtime,
+    brokerId: adapters.broker.id,
+    labelPrefix,
+    pause,
     prefix: api,
   });
   await app.register(credentialRoutes, { db, cipher, adapters, prefix: api });

@@ -59,6 +59,9 @@ export function algoFamilyKey(name: string, extensions: readonly string[] = []):
     .replace(/[^a-z0-9]/g, "");
 }
 
+/** An algo name without its version, for display: "Sample-Bot" for "Sample-Bot-v4.2". */
+export const algoBaseName = (name: string): string => name.trim().replace(VERSION_SUFFIX, "") || name;
+
 /**
  * Challenge rules reported by an alert of their own (the days without a trade): they get no bar on the account and no
  * line in the daily summary, and do not make the challenge "near a limit". A breach still counts like any other.

@@ -1,3 +1,4 @@
+import { sql } from "kysely";
 import { NO_MIGRATIONS } from "kysely/migration";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDatabase, createMigrator, migrateToLatest, type Db } from "../src/db";
@@ -41,9 +42,30 @@ describe("database", () => {
     ]);
   });
 
+  it("takes over which algo the instances ran from their configurations", async () => {
+    db = createDatabase({ client: "sqlite", filename: ":memory:" });
+    await createMigrator(db).migrateTo("0033-deals");
+    const at = (day: number) => `2026-10-0${String(day)}T00:00:00.000Z`;
+    await sql`INSERT INTO accounts (id, adapter, number, broker, currency, display_name, created_at, updated_at)
+      VALUES (1, 'demo', '1', 'Demo', 'USD', 'Demo', ${at(1)}, ${at(1)})`.execute(db);
+    await sql`INSERT INTO instances (id, name, account_id, created_at) VALUES (1, 'x1', 1, ${at(1)})`.execute(db);
+    for (const [index, algo] of ["A", "A", "B", "A"].entries()) {
+      await sql`INSERT INTO instance_configs
+        (instance_id, version, algo_name, algo_version, symbol, period, parameters, attribution, created_at)
+        VALUES (1, ${index + 1}, ${algo}, '1', 'GER40', 'h1', '{}', 'auto', ${at(index + 1)})`.execute(db);
+    }
+    await migrateToLatest(db);
+    const rows = await db
+      .selectFrom("instance_algos")
+      .select(["account_id", "instance", "algo_name", "since"])
+      .execute();
+    const row = (algo_name: string, day: number) => ({ account_id: 1, instance: "x1", algo_name, since: at(day) });
+    expect(rows).toEqual([row("A", 1), row("B", 3), row("A", 4)]);
+  });
+
   it("migrates up, is idempotent and migrates down", async () => {
     db = createDatabase({ client: "sqlite", filename: ":memory:" });
-    expect((await migrateToLatest(db)).map((r) => r.status)).toEqual(Array(33).fill("Success"));
+    expect((await migrateToLatest(db)).map((r) => r.status)).toEqual(Array(34).fill("Success"));
     expect(await migrateToLatest(db)).toEqual([]);
 
     const tables = (await db.introspection.getTables()).map((t) => t.name).sort();
@@ -63,6 +85,7 @@ describe("database", () => {
       "deals",
       "guard_trips",
       "holiday_calendars",
+      "instance_algos",
       "instance_configs",
       "instance_schedules",
       "instances",

@@ -56,6 +56,7 @@ import {
   toConfig,
   type ConfigRow,
 } from "../services/instance-configs";
+import { noteAlgo } from "../services/instance-algos";
 import type { Images } from "../services/images";
 import { endPause, notePendingStop, startOnPurpose, setShouldRun } from "../services/instance-keeper";
 import type { SymbolCache } from "../services/symbols";
@@ -556,8 +557,10 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
           orderLabel: config.attribution.orderLabel,
         }),
       };
+      const since = new Date();
       let runtime = replaced ? await adapters.runtime.update(name, spec) : await adapters.runtime.create(spec);
       await db.updateTable("instances").set({ image: launched.image }).where("name", "=", name).execute();
+      await noteAlgo(db, { accountId: entry.id, instance: name, algo: { id: algo.id, name: algo.name }, since });
       const started = options.start && runtime.status !== "running";
       if (started) {
         await adapters.runtime.start(name);
@@ -1130,7 +1133,11 @@ export const managedInstanceRoutes: FastifyPluginAsyncTypebox<ManagedInstanceRou
             // Gone: an instance created again under its name is not one the global pause stopped.
             app.pause.release({ ref: name, run: false });
           }
-          await db.deleteFrom("instances").where("id", "=", instance.id).execute();
+          await db.transaction().execute(async (trx) => {
+            await trx.deleteFrom("instances").where("id", "=", instance.id).execute();
+            // Its trades keep their algo; a bot set up elsewhere under this name does not take it over.
+            await noteAlgo(trx, { accountId: instance.account.id, instance: name, algo: null, since: new Date() });
+          });
           return { versions: instance.config.version, containerRemoved };
         },
         (details) => details,
