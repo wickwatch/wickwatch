@@ -552,7 +552,8 @@
       "account": "Account",
       "side": "Direction",
       "weekday": "Weekday",
-      "hour": "Time of day"
+      "hour": "Time of day",
+      "heatmap": "Weekday × time"
     },
     "hints": {
       "bot": "All versions of a bot together, on all its instances. Trades from before wickwatch set the instance up count by the instance, as do bots set up elsewhere.",
@@ -561,7 +562,8 @@
       "account": "Manual trades included.",
       "side": "The direction of the position.",
       "weekday": "The weekday the trades were opened on, in the time zone {timeZone}.",
-      "hour": "The hour the trades were opened in, in the time zone {timeZone}."
+      "hour": "The hour the trades were opened in, in the time zone {timeZone}.",
+      "heatmap": "When the trades were opened, in the time zone {timeZone}. Each cell has the result and below it the number of trades; paler cells have fewer than {min} and may be chance. Click a cell to see only its trades, then compare them by something else."
     },
     "noInstance": "No instance",
     "total": "Total",
@@ -595,7 +597,9 @@
     "removeFilter": "Remove filter: {filter}",
     "reset": "Reset filters",
     "only": "Only {name}",
-    "narrowHint": "Click a row to see only its trades, then compare them by something else."
+    "narrowHint": "Click a row to see only its trades, then compare them by something else.",
+    "netIn": "Net {currency}",
+    "colourBy": "Colour by"
   },
   "trade": {
     "opened": "Opened",

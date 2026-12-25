@@ -6186,6 +6186,7 @@
                     "range",
                     "total",
                     "groups",
+                    "heatmap",
                     "bots",
                     "instances",
                     "symbols",
@@ -7034,6 +7035,51 @@
                                       }
                                     }
                                   }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "heatmap": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "weekday",
+                          "hour",
+                          "trades",
+                          "money"
+                        ],
+                        "properties": {
+                          "weekday": {
+                            "type": "string"
+                          },
+                          "hour": {
+                            "type": "string"
+                          },
+                          "trades": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "averageR": {
+                            "type": "number"
+                          },
+                          "money": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "currency",
+                                "net"
+                              ],
+                              "properties": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "net": {
+                                  "type": "number"
                                 }
                               }
                             }

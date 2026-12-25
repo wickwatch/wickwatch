@@ -48,6 +48,18 @@ const STATS: Statistics = {
     ],
     hour: [group("9", 40, [money("USD", 1)])],
   },
+  heatmap: [
+    { weekday: "1", hour: "9", trades: 40, averageR: 0.25, money: [{ currency: "USD", net: 100 }] },
+    {
+      weekday: "2",
+      hour: "11",
+      trades: 5,
+      money: [
+        { currency: "USD", net: -50 },
+        { currency: "EUR", net: 7 },
+      ],
+    },
+  ],
   bots: bots.map(({ key, name }) => ({ key, name: name! })),
   instances: [{ key: '["none"]' }, { key: '["instance","1111111","alpha"]', name: "alpha", account: "1111111" }],
   symbols: ["NAS100", "USTEC"].map((name) => ({ key: name, name })),
@@ -239,6 +251,32 @@ describe("StatisticsView", () => {
     await router.push("/profile");
     await flushPromises();
     expect(searches).toHaveLength(2);
+  });
+
+  it("shows weekday by hour as a heatmap, and narrows to a cell and back", async () => {
+    const { wrapper, click, names } = await render();
+    await click("Weekday × time");
+    expect(router.currentRoute.value.query).toEqual({ by: "heatmap" });
+    // The hour without trades in between stays as a gap; no trades on the weekend.
+    expect(names()).toEqual(["09:00 AM", "10:00 AM", "11:00 AM"]);
+    expect(wrapper.findAll("thead th")).toHaveLength(6);
+    const cells = () => wrapper.findAll(".heat").map((c) => c.attributes("aria-label"));
+    expect(cells()).toEqual([
+      "Monday 09:00 AM, +100 USD, 40 trades",
+      "Tuesday 11:00 AM, −50 USD, 5 trades, few trades",
+    ]);
+    await click("Net EUR");
+    expect(cells()[1]).toContain("+7 EUR");
+    await click("Avg R");
+    expect(cells()).toEqual(["Monday 09:00 AM, +0.25 R, 40 trades", "Tuesday 11:00 AM, –, 5 trades, few trades"]);
+
+    await wrapper.findAll(".heat")[1]!.trigger("click");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90&weekday=2&hour=11");
+    expect(wrapper.findAll(".heat")[1]!.attributes("aria-pressed")).toBe("true");
+    await wrapper.findAll(".heat")[1]!.trigger("click");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90");
   });
 
   it("narrows to a row by a click on it or its button, and back", async () => {

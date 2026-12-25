@@ -552,7 +552,8 @@
       "account": "Konto",
       "side": "Richtung",
       "weekday": "Wochentag",
-      "hour": "Uhrzeit"
+      "hour": "Uhrzeit",
+      "heatmap": "Wochentag × Uhrzeit"
     },
     "hints": {
       "bot": "Alle Versionen eines Bots zusammen, auf allen seinen Instanzen. Trades aus der Zeit, bevor wickwatch die Instanz eingerichtet hat, zählen nach der Instanz, ebenso anderswo eingerichtete Bots.",
@@ -561,7 +562,8 @@
       "account": "Manuelle Trades eingeschlossen.",
       "side": "Die Richtung der Position.",
       "weekday": "Der Wochentag, an dem die Trades eröffnet wurden, in der Zeitzone {timeZone}.",
-      "hour": "Die Stunde, in der die Trades eröffnet wurden, in der Zeitzone {timeZone}."
+      "hour": "Die Stunde, in der die Trades eröffnet wurden, in der Zeitzone {timeZone}.",
+      "heatmap": "Wann die Trades eröffnet wurden, in der Zeitzone {timeZone}. Jede Zelle zeigt das Ergebnis und darunter die Zahl der Trades; blassere haben weniger als {min} und können Zufall sein. Ein Klick auf eine Zelle zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst."
     },
     "noInstance": "Keine Instanz",
     "total": "Gesamt",
@@ -595,7 +597,9 @@
     "removeFilter": "Filter entfernen: {filter}",
     "reset": "Filter zurücksetzen",
     "only": "Nur {name}",
-    "narrowHint": "Ein Klick auf eine Zeile zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst."
+    "narrowHint": "Ein Klick auf eine Zeile zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst.",
+    "netIn": "Netto {currency}",
+    "colourBy": "Einfärben nach"
   },
   "trade": {
     "opened": "Eröffnet",

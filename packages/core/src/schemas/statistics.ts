@@ -59,6 +59,17 @@ export type TradeGroup = Type.Static<typeof TradeGroup>;
 export const StatisticsOption = Type.Pick(TradeGroup, ["key", "name", "account"]);
 export type StatisticsOption = Type.Static<typeof StatisticsOption>;
 
+/** The trades opened on one weekday in one hour. */
+export const HeatmapCell = Type.Object({
+  /** As the keys of `weekday` and `hour`. */
+  weekday: Type.String(),
+  hour: Type.String(),
+  ...Type.Pick(TradeGroupStats, ["trades", "averageR"]).properties,
+  /** As in TradeGroupStats. */
+  money: Type.Array(Type.Pick(CurrencyStats, ["currency", "net"])),
+});
+export type HeatmapCell = Type.Static<typeof HeatmapCell>;
+
 export const Statistics = Type.Object({
   /** `from` is missing when all trades were asked for. */
   range: Type.Object({ from: Type.Optional(IsoTime), to: IsoTime }),
@@ -75,6 +86,8 @@ export const Statistics = Type.Object({
     weekday: Type.Array(TradeGroup),
     hour: Type.Array(TradeGroup),
   }),
+  /** Weekday by hour, only those with trades and in no order; trades without a known opening time are not in it. */
+  heatmap: Type.Array(HeatmapCell),
   /** What to filter by: the bots, instances and symbols with trades in the range and accounts, whatever else is filtered. */
   bots: Type.Array(StatisticsOption),
   instances: Type.Array(StatisticsOption),

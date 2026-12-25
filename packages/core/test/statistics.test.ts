@@ -192,6 +192,33 @@ describe("buildStatistics", () => {
     ]);
   });
 
+  it("crosses weekday and hour, without trades of unknown opening and openings alone", () => {
+    const at = (openedAt: string) => ({ openedAt });
+    const { heatmap } = buildStatistics(
+      [
+        item(5, {}, { ...at("2026-10-05T23:30:00.000Z"), entryPrice: 100, initialStopLoss: 95 }),
+        item(-2, { account: EUR }, at("2026-10-12T23:10:00.000Z")),
+        item(3, {}, at("2026-10-05T10:00:00.000Z")),
+        item(0, {}, { ...at("2026-10-07T10:00:00.000Z"), commission: -1 }),
+        item(9),
+      ],
+      { timeZone: "Europe/Berlin" },
+    );
+    expect(heatmap).toEqual([
+      {
+        weekday: "2",
+        hour: "1",
+        trades: 2,
+        averageR: 1,
+        money: [
+          { currency: "USD", net: 5 },
+          { currency: "EUR", net: -2 },
+        ],
+      },
+      { weekday: "1", hour: "12", trades: 1, money: [{ currency: "USD", net: 3 }] },
+    ]);
+  });
+
   it("finds each group again by its key as a filter", () => {
     const items = [
       item(1, { algo: "Sample-v1" }, { openedAt: "2026-10-05T10:00:00.000Z" }),
