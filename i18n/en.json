@@ -383,6 +383,30 @@
     "notDeployed": "Set up, not running",
     "notDeployedHint": "Saved in wickwatch; no container runs under this name yet."
   },
+  "exposure": {
+    "title": "Open risk",
+    "hint": "What is lost from the current prices if every stop loss is hit now. Gaps and slippage cost more. Buys and sells are not offset, as both stops can be hit.",
+    "account": "Account",
+    "ofEquity": "Of the equity",
+    "left": "Left until the limit",
+    "openPositions": "Open positions",
+    "symbol": "Symbol",
+    "limits": {
+      "dailyLoss": "Daily",
+      "maxLoss": "Max"
+    },
+    "exceeded": "More than is left until a limit",
+    "positions": "{count} position | {count} positions",
+    "accounts": "{count} account | {count} accounts",
+    "unknown": {
+      "stop": "No stop loss, risk unknown",
+      "value": "Not known yet"
+    },
+    "unknownCount": "{count} with unknown risk | {count} with unknown risk",
+    "pending": "{count} pending order, not included | {count} pending orders, not included",
+    "asOf": "As of {time}",
+    "missing": "Positions not known, as paused or not answered: {accounts}"
+  },
   "table": {
     "instance": "Instance",
     "account": "Account",

@@ -118,6 +118,8 @@ export const RuleResult = Type.Object({
   /** value / limit, not capped. */
   usage: Type.Number(),
   unit: Type.Union([Type.Literal("percent"), Type.Literal("days")]),
+  /** Loss limits: what the equity can still lose until the limit, in the account currency; 0 once breached. */
+  left: Type.Optional(Type.Number({ minimum: 0 })),
   /** Based on an estimate, e.g. day-start equity was not recorded at the reset. */
   approximate: Type.Optional(Type.Boolean()),
   /** Still being loaded, e.g. the trading days before the start of a new profile: the value may change. */

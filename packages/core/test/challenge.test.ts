@@ -109,6 +109,16 @@ describe("evaluateChallenge", () => {
     expect(breached.status).toBe("breached");
   });
 
+  it("says what the equity can still lose until each limit", () => {
+    // 5 % of 100,000 below the day start of 104,180.20, and 10 % below the initial balance.
+    expect(rule(evaluateChallenge(input()), "dailyLoss")?.left).toBe(5210.4);
+    expect(rule(evaluateChallenge(input()), "maxLoss")?.left).toBe(14_390.6);
+    expect(rule(evaluateChallenge(input()), "profitTarget")).not.toHaveProperty("left");
+    // Breached stays breached, also after a recovery.
+    const breached = evaluateChallenge(input({ today: { ...input().today, minEquity: 99_000 } }));
+    expect(rule(breached, "dailyLoss")?.left).toBe(0);
+  });
+
   it("uses the lowest equity of the day, not only the current one", () => {
     const result = evaluateChallenge(input({ today: { ...input().today, minEquity: 100_180.2 } }));
     expect(rule(result, "dailyLoss")).toMatchObject({ value: 4, status: "danger" });

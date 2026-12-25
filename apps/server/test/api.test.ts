@@ -1,6 +1,6 @@
 import { Value } from "typebox/value";
-import { AccountDetail, Overview, type EmergencyStopReport } from "@wickwatch/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AccountDetail, Exposure, Overview, type EmergencyStopReport } from "@wickwatch/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loginAs, startApp, type TestApp } from "./helpers";
 
 let t: TestApp;
@@ -47,6 +47,21 @@ describe("overview API", () => {
     expect(overview.alerts).toContainEqual(
       expect.objectContaining({ code: "instance_error", subject: "beta-us500-own" }),
     );
+  });
+
+  it("adds up what the open positions stand to lose, from the overview's broker answers", async () => {
+    const positions = vi.spyOn(t.adapters.broker, "positions");
+    const overview = (await get("/api/v1/overview")).json<Overview>();
+    const asked = positions.mock.calls.length;
+    const exposure = (await get("/api/v1/exposure")).json<Exposure>();
+    expect(Value.Errors(Exposure, exposure)).toEqual([]);
+    expect(positions).toHaveBeenCalledTimes(asked);
+    expect(exposure.accounts.map((a) => [a.number, a.positions])).toEqual(
+      overview.accounts.filter((a) => a.openPositions).map((a) => [a.number, a.openPositions]),
+    );
+    expect(exposure.accounts.length).toBeGreaterThan(0);
+    expect(exposure.positions.every((p) => p.ref !== undefined)).toBe(true);
+    expect((await t.app.inject("/api/v1/exposure")).statusCode).toBe(401);
   });
 
   it("returns one account with its instances and all positions and orders with their instance", async () => {

@@ -11,6 +11,7 @@ import GlobalPauseBanner from "../components/GlobalPauseBanner.vue";
 import GlobalPauseDialog from "../components/GlobalPauseDialog.vue";
 import IconButton from "../components/IconButton.vue";
 import InstanceTable from "../components/InstanceTable.vue";
+import OpenRisk from "../components/OpenRisk.vue";
 import type { Notice } from "../composables/notice";
 import { useEmergencyStop } from "../composables/useEmergencyStop";
 import { useInstanceActions } from "../composables/useInstanceActions";
@@ -114,6 +115,8 @@ const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LAB
           />
         </div>
       </section>
+
+      <OpenRisk v-if="data.accounts.some((a) => a.openPositions)" :time="data.time" />
 
       <section class="section" aria-labelledby="instances-title">
         <div class="section__head">

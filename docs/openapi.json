@@ -2598,6 +2598,10 @@
                                         }
                                       ]
                                     },
+                                    "left": {
+                                      "type": "number",
+                                      "minimum": 0
+                                    },
                                     "approximate": {
                                       "type": "boolean"
                                     },
@@ -3170,6 +3174,429 @@
         }
       }
     },
+    "/api/v1/exposure": {
+      "get": {
+        "summary": "What the open positions of all accounts stand to lose at their stops",
+        "tags": [
+          "overview"
+        ],
+        "description": "From the current prices to the current stop losses, per account next to what is left until its loss limits, and per symbol across accounts. Stops are taken to fill at their price; gaps and slippage cost more. A position without a stop loss has an unknown risk and is counted in `unknown`.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "time",
+                    "accounts",
+                    "symbols",
+                    "positions",
+                    "missing"
+                  ],
+                  "properties": {
+                    "time": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "Z$"
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "number",
+                          "displayName",
+                          "equity",
+                          "positions",
+                          "risk",
+                          "unknown",
+                          "limits"
+                        ],
+                        "properties": {
+                          "number": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "currency": {
+                            "type": "string"
+                          },
+                          "equity": {
+                            "type": "number"
+                          },
+                          "positions": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "pendingOrders": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "risk": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "riskPct": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "unknown": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "limits": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "rule",
+                                "left",
+                                "exceeded"
+                              ],
+                              "properties": {
+                                "rule": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "profitTarget"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "dailyLoss"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "maxLoss"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "tradingDays"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "duration"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "inactivity"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "left": {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                "exceeded": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          },
+                          "asOf": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "Z$"
+                          }
+                        }
+                      }
+                    },
+                    "symbols": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "symbol"
+                        ],
+                        "properties": {
+                          "symbol": {
+                            "type": "string"
+                          },
+                          "buy": {
+                            "type": "object",
+                            "required": [
+                              "positions",
+                              "accounts",
+                              "unknown",
+                              "risk"
+                            ],
+                            "properties": {
+                              "positions": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "unknown": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "risk": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "currency",
+                                    "amount"
+                                  ],
+                                  "properties": {
+                                    "currency": {
+                                      "type": "string"
+                                    },
+                                    "amount": {
+                                      "type": "number",
+                                      "minimum": 0
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "sell": {
+                            "type": "object",
+                            "required": [
+                              "positions",
+                              "accounts",
+                              "unknown",
+                              "risk"
+                            ],
+                            "properties": {
+                              "positions": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "unknown": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "risk": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "currency",
+                                    "amount"
+                                  ],
+                                  "properties": {
+                                    "currency": {
+                                      "type": "string"
+                                    },
+                                    "amount": {
+                                      "type": "number",
+                                      "minimum": 0
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "positions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "symbol",
+                          "side",
+                          "volume",
+                          "account"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "symbol": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "side": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "buy"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "sell"
+                                ]
+                              }
+                            ]
+                          },
+                          "volume": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "account": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "ref": {
+                            "type": "string"
+                          },
+                          "risk": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "unknown": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stop"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "value"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "number",
+                          "displayName",
+                          "reason"
+                        ],
+                        "properties": {
+                          "number": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "anyOf": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "auth_failed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not_found"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "unsupported"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "invalid_input"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "timeout"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "unavailable"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "paused"
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "account_paused"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/accounts/{number}/detail": {
       "get": {
         "summary": "One account: summary, instances, and all open positions and pending orders with their instance",
@@ -3536,6 +3963,10 @@
                                         ]
                                       }
                                     ]
+                                  },
+                                  "left": {
+                                    "type": "number",
+                                    "minimum": 0
                                   },
                                   "approximate": {
                                     "type": "boolean"

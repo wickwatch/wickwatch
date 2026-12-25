@@ -383,6 +383,30 @@
     "notDeployed": "Eingerichtet, läuft nicht",
     "notDeployedHint": "In wickwatch gespeichert; unter diesem Namen läuft noch kein Container."
   },
+  "exposure": {
+    "title": "Offenes Risiko",
+    "hint": "So viel geht vom aktuellen Kurs aus verloren, wenn jetzt jeder Stop-Loss greift. Kurslücken und Slippage kosten mehr. Buy und Sell werden nicht verrechnet, weil beide Stops greifen können.",
+    "account": "Konto",
+    "ofEquity": "Vom Eigenkapital",
+    "left": "Rest bis zum Limit",
+    "openPositions": "Offene Positionen",
+    "symbol": "Symbol",
+    "limits": {
+      "dailyLoss": "Tag",
+      "maxLoss": "Gesamt"
+    },
+    "exceeded": "Mehr als der Rest bis zu einem Limit",
+    "positions": "{count} Position | {count} Positionen",
+    "accounts": "{count} Konto | {count} Konten",
+    "unknown": {
+      "stop": "Kein Stop-Loss, Risiko unbekannt",
+      "value": "Noch nicht bekannt"
+    },
+    "unknownCount": "{count} mit unbekanntem Risiko | {count} mit unbekanntem Risiko",
+    "pending": "{count} Pending Order, nicht enthalten | {count} Pending Orders, nicht enthalten",
+    "asOf": "Stand {time}",
+    "missing": "Positionen nicht bekannt, weil pausiert oder ohne Antwort: {accounts}"
+  },
   "table": {
     "instance": "Instanz",
     "account": "Konto",

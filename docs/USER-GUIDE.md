@@ -108,6 +108,15 @@ The account page lists all open positions, pending orders and the **closed trade
 
 The **status** badge says whether the bot runs, is stopped, could not be stopped (**Stop failed**: it still runs, see [Emergency stop and protection](#8-emergency-stop-and-protection)), has no container yet, has lost its broker connection (the container keeps running meanwhile), or gives **No sign of life** (it runs, but the bot stopped logging the line it should; only for bots that log one, see [Sign of life](#sign-of-life)). Errors the bot throws while it keeps running are counted and shown with the latest message.
 
+### Open risk
+
+While there are open positions, the overview has a section **Open risk**: what is lost from the current prices if every stop loss is hit now. It uses the current stop, not the initial one, so moving a stop up lowers the risk, and profit that would be given back counts.
+
+- **By account:** the risk in money and in % of the equity, and for a challenge what is left until the daily and the max loss limit. "More than is left until a limit" means the account can fail although every stop works.
+- **By symbol:** the risk of all accounts, buys and sells apart, per currency. They are not offset, as both stops can be hit. A click on the symbol lists its positions. The same market can have different names at different brokers and then shows as several symbols.
+
+The risk is unknown for a position without a stop loss at the broker, also when the bot keeps its stop to itself, and for one just opened, until the price has moved. Such positions are counted next to the sum and not part of it. Pending orders are counted, but not included either. Gaps and slippage can cost more than the figures say.
+
 ### Statistics
 
 The **Statistics** page compares closed trades by **bot** (all versions of an algo together, on all its instances), **instance**, **symbol**, **account**, **direction**, **month**, **weekday**, **time of day** or **tag** (from the [journal](#journal)), for a time range. Click a column to sort by it.

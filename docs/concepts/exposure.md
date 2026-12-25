@@ -1,6 +1,6 @@
 # Exposure across accounts
 
-Status: proposal, nothing built.
+Status: step 1 built (open risk by account and symbol, `get_exposure`); markets and the alert are not.
 
 ## Goal
 
