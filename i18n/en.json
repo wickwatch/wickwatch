@@ -544,14 +544,13 @@
   "statistics": {
     "title": "Statistics",
     "intro": "Closed trades compared, with commission and swap. From the trades wickwatch has stored, also of paused accounts.",
-    "account": "Account",
-    "allAccounts": "All accounts",
     "groupBy": "Compare by",
     "dimensions": {
       "bot": "Bot",
       "instance": "Instance",
       "symbol": "Symbol",
       "account": "Account",
+      "side": "Direction",
       "weekday": "Weekday",
       "hour": "Time of day"
     },
@@ -560,6 +559,7 @@
       "instance": "Deleted instances are listed as long as wickwatch knows their trades.",
       "symbol": "Brokers may name the same market differently.",
       "account": "Manual trades included.",
+      "side": "The direction of the position.",
       "weekday": "The weekday the trades were opened on, in the time zone {timeZone}.",
       "hour": "The hour the trades were opened in, in the time zone {timeZone}."
     },
@@ -575,12 +575,29 @@
     "behind": "wickwatch could not ask the broker about {account} since {since}: trades closed after that are missing.",
     "loaded": "{count} trade | {count} trades",
     "behindPaused": "The broker was last asked about {account} on {since} and is not asked now because of a pause: trades closed since then are loaded once it ends.",
-    "allBots": "All bots",
     "export": "Export CSV",
     "winStreak": "Wins in a row",
     "lossStreak": "Losses in a row",
     "streakHint": "Wins and losses in a row: the longest series, in the order the trades closed.",
-    "noOpening": "Opening time unknown"
+    "noOpening": "Opening time unknown",
+    "all": {
+      "bot": "All bots",
+      "instance": "All instances",
+      "symbol": "All symbols",
+      "account": "All accounts",
+      "side": "Buy and sell",
+      "weekday": "All weekdays",
+      "hour": "All day"
+    },
+    "filters": "Active filters",
+    "chosen": "{count} chosen",
+    "noOptions": "No trades to choose from.",
+    "removeFilter": "Remove filter: {filter}",
+    "reset": "Reset filters",
+    "only": "Only {name}",
+    "narrowHint": "Click a row to see only its trades, then compare them by something else.",
+    "zoneHint": "Weekday and time of day are filtered in the time zone {timeZone}.",
+    "notLoaded": "Not loaded."
   },
   "trade": {
     "opened": "Opened",

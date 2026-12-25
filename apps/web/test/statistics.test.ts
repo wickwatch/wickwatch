@@ -3,11 +3,12 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n, setLocale } from "../src/i18n";
 import { router } from "../src/router";
+import { session } from "../src/session";
 import StatisticsView from "../src/views/StatisticsView.vue";
 
 const money = (currency: string, net: number) => ({ currency, net, maxDrawdown: 12.5, profitFactor: 1.5 });
 const group = (name: string | undefined, trades: number, amounts: TradeGroup["stats"]["money"]): TradeGroup => ({
-  key: name ?? "none",
+  key: name ?? "unknown",
   ...(name ? { name } : {}),
   stats: {
     trades,
@@ -38,6 +39,7 @@ const STATS: Statistics = {
       group(undefined, 40, [money("USD", 2)]),
     ],
     symbol: [],
+    side: [group("buy", 40, [money("USD", 1)])],
     account: [{ ...group("Main", 40, [money("USD", 1)]), account: "1111111" }],
     weekday: [
       group("1", 40, [money("USD", 1)]),
@@ -47,6 +49,8 @@ const STATS: Statistics = {
     hour: [group("9", 40, [money("USD", 1)])],
   },
   bots: bots.map(({ key, name }) => ({ key, name: name! })),
+  instances: [{ key: '["none"]' }, { key: '["instance","1111111","alpha"]', name: "alpha", account: "1111111" }],
+  symbols: ["NAS100", "USTEC"].map((name) => ({ key: name, name })),
   timeZone: "Europe/Berlin",
   incomplete: [
     { number: "2222222", displayName: "Paused", older: true, paused: true, until: "2026-11-01T12:00:00.000Z" },
@@ -60,8 +64,9 @@ const ACCOUNTS = [
 
 let searches: string[];
 let answer: () => Promise<Response>;
-beforeEach(() => {
+beforeEach(async () => {
   setLocale("en", false);
+  session.value = { user: { username: "sam", role: "viewer" }, setupRequired: false } as typeof session.value;
   searches = [];
   answer = () => Promise.resolve(new Response(JSON.stringify(STATS)));
   vi.stubGlobal(
@@ -76,13 +81,18 @@ beforeEach(() => {
       return answer();
     }),
   );
+  await router.push("/statistics");
 });
+/** The address is shared by the tests: a page still mounted would follow it into the next one. */
+let unmount: (() => void) | undefined;
 afterEach(() => {
+  unmount?.();
   vi.unstubAllGlobals();
 });
 
 async function render() {
   const wrapper = mount(StatisticsView, { global: { plugins: [i18n, router] } });
+  unmount = () => wrapper.unmount();
   await flushPromises();
   const click = async (text: string) => {
     await wrapper
@@ -96,7 +106,18 @@ async function render() {
       .trigger("click");
     await flushPromises();
   };
-  return { wrapper, click, names: () => wrapper.findAll("tbody th").map((h) => h.text()) };
+  const field = (label: string) => wrapper.findAll(".filter").find((f) => f.get("span").text() === label)!;
+  /** Opens the filter if needed and ticks or unticks a value. */
+  const tick = async (label: string, value: string) => {
+    if (!field(label).find("input").exists()) await field(label).get("button").trigger("click");
+    await field(label)
+      .findAll("label")
+      .find((l) => l.text() === value)!
+      .get("input")
+      .trigger("change");
+    await flushPromises();
+  };
+  return { wrapper, click, field, tick, names: () => wrapper.findAll("tbody th").map((h) => h.text()) };
 }
 
 describe("StatisticsView", () => {
@@ -155,10 +176,8 @@ describe("StatisticsView", () => {
   });
 
   it("asks for one bot, which stays chosen without trades, and exports what is shown", async () => {
-    const { wrapper, click } = await render();
-    const select = wrapper.findAll("select")[1]!;
-    await select.setValue("Euro");
-    await flushPromises();
+    const { wrapper, click, field, tick } = await render();
+    await tick("Bot", "Euro");
     expect(searches.at(-1)).toBe("?days=90&bot=Euro");
     const exported = (init: ResponseInit) => {
       answer = () => Promise.resolve(new Response(JSON.stringify({ error: "internal" }), init));
@@ -181,7 +200,138 @@ describe("StatisticsView", () => {
     answer = () => Promise.resolve(new Response(JSON.stringify(without)));
     await click("30 days");
     expect(searches.at(-1)).toBe("?days=30&bot=Euro");
-    expect((select.element as HTMLSelectElement).value).toBe("Euro");
+    expect(field("Bot").get("button").text()).toBe("Euro");
+  });
+
+  it("combines filters, keeps them in the address and takes them away by their chips", async () => {
+    const { wrapper, click, field, tick } = await render();
+    await tick("Symbol", "NAS100");
+    await tick("Symbol", "USTEC");
+    await tick("Weekday", "Tuesday");
+    expect(searches.at(-1)).toBe("?days=90&symbol=NAS100&symbol=USTEC&weekday=2");
+    expect(field("Symbol").get("button").text()).toBe("2 chosen");
+    expect(router.currentRoute.value.query).toEqual({ symbol: ["NAS100", "USTEC"], weekday: ["2"] });
+    const chips = () => wrapper.findAll(".chip").map((c) => c.text());
+    expect(chips()).toEqual(["Symbol: NAS100", "Symbol: USTEC", "Weekday: Tuesday"]);
+
+    await wrapper.get('[aria-label="Remove filter: Symbol: NAS100"]').trigger("click");
+    await flushPromises();
+    expect(chips()).toEqual(["Symbol: USTEC", "Weekday: Tuesday"]);
+    expect(searches.at(-1)).toBe("?days=90&symbol=USTEC&weekday=2");
+    await click("Reset filters");
+    expect(searches.at(-1)).toBe("?days=90");
+    expect(chips()).toEqual([]);
+    expect(router.currentRoute.value.query).toEqual({});
+  });
+
+  it("opens with what the address says, ignoring values that do not exist, and follows it", async () => {
+    const bot = encodeURIComponent('["algo","gone"]');
+    await router.push(`/statistics?days=all&by=weekday&hour=9&hour=99&side=long&bot=${bot}`);
+    const { wrapper, names } = await render();
+    expect(searches).toEqual([`?${new URLSearchParams({ bot: '["algo","gone"]', hour: "9" }).toString()}`]);
+    expect(names()[0]).toBe("Monday");
+    expect(wrapper.findAll(".chip").map((c) => c.text())).toEqual(["Bot: gone", "Time of day: 09:00 AM–09:59 AM"]);
+    // The link in the header while on the page.
+    await router.push("/statistics");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90");
+    // Leaving loads nothing.
+    await router.push("/profile");
+    await flushPromises();
+    expect(searches).toHaveLength(2);
+  });
+
+  it("brings back several values chosen before a row was clicked", async () => {
+    await router.push("/statistics?by=weekday&weekday=1&weekday=0");
+    const { wrapper } = await render();
+    const only = () => wrapper.get('[aria-label="Only Monday"]');
+    await only().trigger("click");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90&weekday=1");
+    await only().trigger("click");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90&weekday=1&weekday=0");
+  });
+
+  it("names the time zone of a weekday filter in every comparison", async () => {
+    await router.push("/statistics?weekday=1");
+    const { wrapper } = await render();
+    expect(wrapper.text()).toContain("filtered in the time zone Europe/Berlin");
+  });
+
+  it("keeps the choices and the focus after a failed load", async () => {
+    const { wrapper, click, field, tick } = await render();
+    const root = document.body.appendChild(document.createElement("div"));
+    root.append(wrapper.element);
+    await click("Weekday");
+    answer = () => Promise.resolve(new Response(JSON.stringify({ error: "internal" }), { status: 500 }));
+    const row = wrapper.get<HTMLElement>('[aria-label="Only Monday"]');
+    row.element.focus();
+    await row.trigger("click");
+    await flushPromises();
+    expect(wrapper.find("table").exists()).toBe(false);
+    expect(document.activeElement).toBe(field("Bot").get("button").element);
+    await wrapper.get(".chip").trigger("click");
+    await flushPromises();
+    expect(document.activeElement).toBe(field("Bot").get("button").element);
+    await tick("Symbol", "USTEC");
+    expect(searches.at(-1)).toBe("?days=90&symbol=USTEC");
+    root.remove();
+  });
+
+  it("keeps a value without trades in the open list when it is unticked", async () => {
+    await router.push("/statistics?symbol=GONE");
+    const { field, tick } = await render();
+    await tick("Symbol", "GONE");
+    expect(searches.at(-1)).toBe("?days=90");
+    expect(
+      field("Symbol")
+        .findAll("label")
+        .map((l) => l.text()),
+    ).toContain("GONE");
+  });
+
+  it("moves the focus on when the filter of the only account goes with its value", async () => {
+    await router.push("/statistics?account=1111111");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: URL) => {
+        const body = input.pathname.endsWith("/statistics") ? STATS : ACCOUNTS.slice(0, 1);
+        return Promise.resolve(new Response(JSON.stringify(body)));
+      }),
+    );
+    const { wrapper, field, tick } = await render();
+    const root = document.body.appendChild(document.createElement("div"));
+    root.append(wrapper.element);
+    await tick("Account", "Main · 1111111");
+    expect(field("Account")).toBeUndefined();
+    expect(document.activeElement).toBe(field("Bot").get("button").element);
+    root.remove();
+  });
+
+  it("does not claim there are no trades before anything is loaded", async () => {
+    answer = () => Promise.resolve(new Response(JSON.stringify({ error: "internal" }), { status: 500 }));
+    const { field } = await render();
+    await field("Symbol").get("button").trigger("click");
+    expect(field("Symbol").text()).toContain("Not loaded.");
+  });
+
+  it("narrows to a row by a click on it or its button, and back", async () => {
+    const { wrapper, click } = await render();
+    await click("Weekday");
+    await wrapper.findAll("tbody tr")[0]!.findAll("td")[1]!.trigger("click");
+    await flushPromises();
+    // The fixtures use the name as key.
+    expect(searches.at(-1)).toBe("?days=90&weekday=1");
+    const button = wrapper.get('[aria-label="Only Monday"]');
+    expect(button.attributes("aria-pressed")).toBe("true");
+    await button.trigger("click");
+    await flushPromises();
+    expect(searches.at(-1)).toBe("?days=90");
+    // The total is no group.
+    await wrapper.get("tr.total").trigger("click");
+    await flushPromises();
+    expect(searches).toHaveLength(3);
   });
 
   it("falls back to UTC when the server does not know the browser's time zone", async () => {
@@ -214,10 +364,9 @@ describe("StatisticsView", () => {
   });
 
   it("loads for the range and account chosen, and shows no old figures after an error", async () => {
-    const { wrapper, click } = await render();
+    const { wrapper, click, tick } = await render();
     await click("All");
-    await wrapper.find("select").setValue("1111111");
-    await flushPromises();
+    await tick("Account", "Main · 1111111");
     expect(searches).toEqual(["?days=90", "", "?account=1111111"]);
 
     answer = () => Promise.resolve(new Response(JSON.stringify({ error: "internal" }), { status: 500 }));

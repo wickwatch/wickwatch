@@ -44,6 +44,7 @@ import type {
   ScheduleInput,
   ScheduleRules,
   Statistics,
+  StatisticsDimension,
   SystemInfo,
   TradeChart,
   SilenceSettings,
@@ -151,15 +152,18 @@ export interface TotpSetup {
   qr: string;
 }
 
-/** Without `days` all trades, without `account` all accounts, without `bot` (its key) all bots. */
+/** Without `days` all trades; `filters` has the keys to keep per dimension, all of one without any. */
 export interface StatisticsQuery {
   days?: number;
-  account?: string;
-  bot?: string;
+  filters: Partial<Record<StatisticsDimension, readonly string[]>>;
   timeZone: string;
 }
-const statisticsParams = (query: StatisticsQuery) =>
-  new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString();
+const statisticsParams = ({ days, filters, timeZone }: StatisticsQuery) =>
+  new URLSearchParams([
+    ...(days === undefined ? [] : [["days", String(days)]]),
+    ...Object.entries(filters).flatMap(([dimension, keys]) => keys.map((key) => [dimension, key])),
+    ["timeZone", timeZone],
+  ]).toString();
 
 export const api = {
   session: () => request<SessionInfo>("auth/session"),

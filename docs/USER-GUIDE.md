@@ -109,14 +109,16 @@ The **status** badge says whether the bot runs, is stopped, could not be stopped
 
 ### Statistics
 
-The **Statistics** page compares closed trades by **bot** (all versions of an algo together, on all its instances), **instance**, **symbol**, **account**, **weekday** or **time of day**, for a time range, and for all accounts and bots or one. Click a column to sort by it.
+The **Statistics** page compares closed trades by **bot** (all versions of an algo together, on all its instances), **instance**, **symbol**, **account**, **direction**, **weekday** or **time of day**, for a time range. Click a column to sort by it.
+
+The same things are **filters**: choose one or more values each, e.g. two symbols that are the same market at different brokers. Several values of one filter add up, different filters narrow each other down. A click on a row (or its filter button) shows only its trades, which you can then compare by something else: click Tuesday, then compare by symbol. A second click brings back what was chosen before, as long as the page stays open. What is chosen is shown above the table and kept in the address, so it can be bookmarked; weekdays and hours are then read in the time zone of the browser that opens it.
 
 - **Net** includes commission and swap. Amounts in different currencies are never added up: a bot on accounts in USD and EUR has one line for each. To compare across accounts of different size or currency, use **Avg R** and **Total R**; they need trades with a known initial stop loss, and the table says how many have one.
 - **Max. drawdown** is the largest fall of the realised result from a high. It counts closed trades only, so the loss of open positions in between is not in it.
 - **few trades** marks fewer than 30 trades: a good or bad result can then be chance.
-- **Weekday** and **time of day** are those a trade was opened in, in your browser's time zone (UTC if the server does not know it; the page names the one used). Choose a bot to see when it does well. Such groups get small quickly, so a pattern in a few trades is likely chance.
+- **Weekday** and **time of day** are those a trade was opened in, in your browser's time zone (UTC if the server does not know it; the page names the one used). Filter by a bot or symbol to see when it does well. Such groups get small quickly, so a pattern in a few trades is likely chance.
 - **Wins in a row** and **Losses in a row** are the longest series, in the order the trades closed. A bot that trades the same signal on several accounts has each of these trades in its series.
-- **Export CSV** saves the trades of the chosen range, account and bot, one line each, with times in the same time zone. Trades closed exactly at their entry price are in it with their costs, though the page does not count them as trades (nor in a series). When trades are missing, the file name ends in `-incomplete`. In German the file has decimal commas and semicolons, as spreadsheets expect there.
+- **Export CSV** saves the trades of the chosen range and filters, one line each, with times in the same time zone. Trades closed exactly at their entry price are in it with their costs, though the page does not count them as trades (nor in a series). When trades are missing, the file name ends in `-incomplete`. In German the file has decimal commas and semicolons, as spreadsheets expect there.
 - A position closed in parts counts once per part, as on the instance page.
 - Trades belong to instances by the same rules as everywhere else, manual corrections included; those of no instance have their own row. A bot counts with the algo its instance ran when the trade opened, also after the instance was deleted. Trades from before wickwatch set the instance up count by the instance name, as do those of bots set up elsewhere.
 

@@ -1,6 +1,6 @@
 import { groupBy } from "./group-by";
 import { algoBaseName, algoFamilyKey } from "./rules";
-import type { CurrencyStats, Deal, TradeGroup, TradeGroupStats, Statistics } from "./schemas";
+import type { CurrencyStats, Deal, TradeGroup, TradeGroupStats, Statistics, StatisticsDimension } from "./schemas";
 import { dealResult, dealStats, round2 } from "./stats";
 import { zonedDay, zonedParts } from "./trading-day";
 
@@ -83,77 +83,96 @@ export const botKey = (i: StatisticsDeal): string =>
   // A name that is only a version has no family.
   i.instance !== undefined && i.algo ? key("algo", algoFamilyKey(i.algo) || i.algo) : instanceKey(i);
 
+/** The keys to keep per dimension; all of a dimension that is missing or empty. */
+export type StatisticsFilters = Partial<Record<StatisticsDimension, readonly string[] | undefined>>;
+
 export interface StatisticsOptions {
   /** IANA time zone for weekdays and hours. */
   timeZone?: string | undefined;
-  /** Only the trades of this bot, by its botKey. */
-  bot?: string | undefined;
+  filters?: StatisticsFilters | undefined;
 }
 
-/**
- * The figures of all deals together and per bot, instance, symbol, account, and weekday and hour of the opening. Pure:
- * no I/O.
- */
+/** Key of a trade without a known opening time, as weekday and hour. */
+const UNKNOWN_OPENING = "unknown";
+
+/** The key a trade has in each dimension. */
+function keysIn(timeZone: string): Record<StatisticsDimension, (item: StatisticsDeal) => string> {
+  const byOpening =
+    (read: (opened: Date) => number) =>
+    ({ deal }: StatisticsDeal) =>
+      deal.openedAt ? String(read(new Date(deal.openedAt))) : UNKNOWN_OPENING;
+  return {
+    bot: botKey,
+    instance: instanceKey,
+    symbol: (i) => i.deal.symbol,
+    account: (i) => i.account.number,
+    side: (i) => i.deal.side,
+    weekday: byOpening((opened) => zonedDay(opened, timeZone).weekday),
+    hour: byOpening((opened) => zonedParts(opened, timeZone).hour),
+  };
+}
+
+/** The trades that match the filters: one of the keys in each dimension that has some. */
+export function filterDeals(
+  items: StatisticsDeal[],
+  { timeZone = "UTC", filters = {} }: StatisticsOptions = {},
+): StatisticsDeal[] {
+  const keys = keysIn(timeZone);
+  const checks = (Object.keys(keys) as StatisticsDimension[]).flatMap((dimension) => {
+    const wanted = new Set(filters[dimension]);
+    return wanted.size ? [(item: StatisticsDeal) => wanted.has(keys[dimension](item))] : [];
+  });
+  return checks.length ? items.filter((item) => checks.every((check) => check(item))) : items;
+}
+
+/** The figures of the deals that match the filters, together and per group of each dimension. Pure: no I/O. */
 export function buildStatistics(
   items: StatisticsDeal[],
-  { timeZone = "UTC", bot }: StatisticsOptions = {},
-): Pick<Statistics, "total" | "groups" | "bots" | "timeZone"> {
+  { timeZone = "UTC", filters }: StatisticsOptions = {},
+): Pick<Statistics, "total" | "groups" | "bots" | "instances" | "symbols" | "timeZone"> {
   const all = [...items].sort((a, b) => a.deal.time.localeCompare(b.deal.time));
-  const sorted = bot === undefined ? all : all.filter((i) => botKey(i) === bot);
-  const groups = (
-    from: StatisticsDeal[],
-    keyOf: (item: StatisticsDeal) => string,
-    describe: (last: StatisticsDeal) => Pick<TradeGroup, "name" | "account">,
-  ): TradeGroup[] =>
-    [...groupBy(from, keyOf)].flatMap(([k, own]) => {
+  const sorted = filterDeals(all, { timeZone, filters });
+  const keys = keysIn(timeZone);
+  const describe: Record<StatisticsDimension, (last: StatisticsDeal) => Pick<TradeGroup, "name" | "account">> = {
+    bot: ({ instance, algo, account }) => {
+      if (instance === undefined) return {};
+      return algo ? { name: algoBaseName(algo) } : { name: instance, account: account.number };
+    },
+    instance: ({ instance, account }) => (instance === undefined ? {} : { name: instance, account: account.number }),
+    symbol: ({ deal }) => ({ name: deal.symbol }),
+    account: ({ account }) => ({ name: account.displayName, account: account.number }),
+    side: ({ deal }) => ({ name: deal.side }),
+    weekday: (i) => opening(keys.weekday(i)),
+    hour: (i) => opening(keys.hour(i)),
+  };
+  const opening = (name: string) => (name === UNKNOWN_OPENING ? {} : { name });
+  const groups = (dimension: StatisticsDimension, from = sorted): TradeGroup[] =>
+    [...groupBy(from, keys[dimension])].flatMap(([key, own]) => {
       const stats = tradeGroupStats(own);
       const last = own.at(-1);
       // Openings alone are no trades yet.
-      return last && stats.trades > 0 ? [{ key: k, ...describe(last), stats }] : [];
+      return last && stats.trades > 0 ? [{ key, ...describe[dimension](last), stats }] : [];
     });
-  /** By a number read from the opening time, in the order of `rank`; the trades without one last. */
-  const byOpening = (read: (opened: Date) => number, rank = (value: number) => value): TradeGroup[] => {
-    const nameOf = ({ deal }: StatisticsDeal) => (deal.openedAt ? String(read(new Date(deal.openedAt))) : undefined);
+  /** In the order of `rank`; the trades without a known opening time last. */
+  const inOrder = (list: TradeGroup[], rank = (value: number) => value) => {
     const order = ({ name }: TradeGroup) => (name === undefined ? Infinity : rank(Number(name)));
-    return groups(
-      sorted,
-      (i) => nameOf(i) ?? "unknown",
-      (i) => {
-        const name = nameOf(i);
-        return name === undefined ? {} : { name };
-      },
-    ).sort((a, b) => order(a) - order(b));
+    return list.sort((a, b) => order(a) - order(b));
   };
-  const bots = (from: StatisticsDeal[]) =>
-    groups(from, botKey, ({ instance, algo, account }) => {
-      if (instance === undefined) return {};
-      return algo ? { name: algoBaseName(algo) } : { name: instance, account: account.number };
-    });
-  const allBots = bots(all);
+  const options = (dimension: StatisticsDimension) => groups(dimension, all).map(({ stats: _, ...rest }) => rest);
   return {
     total: tradeGroupStats(sorted),
     groups: {
-      bot: bot === undefined ? allBots : bots(sorted),
-      instance: groups(sorted, instanceKey, ({ instance, account }) =>
-        instance === undefined ? {} : { name: instance, account: account.number },
-      ),
-      symbol: groups(
-        sorted,
-        (i) => i.deal.symbol,
-        ({ deal }) => ({ name: deal.symbol }),
-      ),
-      account: groups(
-        sorted,
-        (i) => i.account.number,
-        ({ account }) => ({ name: account.displayName, account: account.number }),
-      ),
-      weekday: byOpening(
-        (opened) => zonedDay(opened, timeZone).weekday,
-        (day) => (day + 6) % 7,
-      ),
-      hour: byOpening((opened) => zonedParts(opened, timeZone).hour),
+      bot: groups("bot"),
+      instance: groups("instance"),
+      symbol: groups("symbol"),
+      account: groups("account"),
+      side: groups("side"),
+      weekday: inOrder(groups("weekday"), (day) => (day + 6) % 7),
+      hour: inOrder(groups("hour")),
     },
-    bots: allBots.map(({ stats: _, ...rest }) => rest),
+    bots: options("bot"),
+    instances: options("instance"),
+    symbols: options("symbol"),
     timeZone,
   };
 }

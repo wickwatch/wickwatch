@@ -3,14 +3,15 @@ import { IsoTime } from "./common";
 import { DealStats } from "./instance";
 
 /**
- * What the figures are grouped by. `bot` is an algo in all its versions, on whatever instances it ran; `weekday` and
- * `hour` are those the trades were opened in.
+ * What the figures are grouped and filtered by. `bot` is an algo in all its versions, on whatever instances it ran;
+ * `side` is the direction of the position; `weekday` and `hour` are those the trades were opened in.
  */
 export const StatisticsDimension = Type.Union([
   Type.Literal("bot"),
   Type.Literal("instance"),
   Type.Literal("symbol"),
   Type.Literal("account"),
+  Type.Literal("side"),
   Type.Literal("weekday"),
   Type.Literal("hour"),
 ]);
@@ -40,7 +41,7 @@ export const TradeGroupStats = Type.Object({
 export type TradeGroupStats = Type.Static<typeof TradeGroupStats>;
 
 export const TradeGroup = Type.Object({
-  /** Unique within its dimension. */
+  /** Unique within its dimension; filters take it. */
   key: Type.String(),
   /**
    * A `weekday` is a number, "0" for Sunday, and so is an `hour`, "0" to "23". Missing for the trades of no instance
@@ -55,6 +56,9 @@ export const TradeGroup = Type.Object({
 });
 export type TradeGroup = Type.Static<typeof TradeGroup>;
 
+export const StatisticsOption = Type.Pick(TradeGroup, ["key", "name", "account"]);
+export type StatisticsOption = Type.Static<typeof StatisticsOption>;
+
 export const Statistics = Type.Object({
   /** `from` is missing when all trades were asked for. */
   range: Type.Object({ from: Type.Optional(IsoTime), to: IsoTime }),
@@ -65,12 +69,16 @@ export const Statistics = Type.Object({
     instance: Type.Array(TradeGroup),
     symbol: Type.Array(TradeGroup),
     account: Type.Array(TradeGroup),
+    /** Named "buy" and "sell". */
+    side: Type.Array(TradeGroup),
     /** From Monday on. */
     weekday: Type.Array(TradeGroup),
     hour: Type.Array(TradeGroup),
   }),
-  /** The bots with trades in the range, to choose one from; also when only one was asked for. */
-  bots: Type.Array(Type.Pick(TradeGroup, ["key", "name", "account"])),
+  /** What to filter by: the bots, instances and symbols with trades in the range and accounts, whatever else is filtered. */
+  bots: Type.Array(StatisticsOption),
+  instances: Type.Array(StatisticsOption),
+  symbols: Type.Array(StatisticsOption),
   /** The time zone of `weekday` and `hour`. */
   timeZone: Type.String(),
   /** The accounts asked for that miss trades of the range. */

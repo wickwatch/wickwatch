@@ -42,6 +42,7 @@ Added along the way:
 - Exposure across accounts, canary rollout of algo versions.
 - [x] Statistics across instances, bots, symbols and accounts.
 - [x] Statistics by weekday and time of day, winning and losing streaks, CSV export.
+- [x] Statistics filters for each dimension.
 - Trade journal.
 - OIDC login, role management UI.
 - [x] API tokens (hashed, revocable, with expiry and role) for scripts and external clients.

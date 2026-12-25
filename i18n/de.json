@@ -544,14 +544,13 @@
   "statistics": {
     "title": "Statistik",
     "intro": "Geschlossene Trades im Vergleich, mit Kommission und Swap. Aus den Trades, die wickwatch gespeichert hat, auch von pausierten Konten.",
-    "account": "Konto",
-    "allAccounts": "Alle Konten",
     "groupBy": "Vergleichen nach",
     "dimensions": {
       "bot": "Bot",
       "instance": "Instanz",
       "symbol": "Symbol",
       "account": "Konto",
+      "side": "Richtung",
       "weekday": "Wochentag",
       "hour": "Uhrzeit"
     },
@@ -560,6 +559,7 @@
       "instance": "Gelöschte Instanzen stehen hier, solange wickwatch ihre Trades kennt.",
       "symbol": "Broker benennen denselben Markt manchmal unterschiedlich.",
       "account": "Manuelle Trades eingeschlossen.",
+      "side": "Die Richtung der Position.",
       "weekday": "Der Wochentag, an dem die Trades eröffnet wurden, in der Zeitzone {timeZone}.",
       "hour": "Die Stunde, in der die Trades eröffnet wurden, in der Zeitzone {timeZone}."
     },
@@ -575,12 +575,29 @@
     "behind": "wickwatch konnte den Broker seit {since} nicht zu {account} fragen: Danach geschlossene Trades fehlen.",
     "loaded": "{count} Trade | {count} Trades",
     "behindPaused": "Der Broker wurde zuletzt am {since} zu {account} gefragt, zurzeit nicht wegen einer Pause: Seitdem geschlossene Trades werden geladen, sobald sie endet.",
-    "allBots": "Alle Bots",
     "export": "CSV-Export",
     "winStreak": "Gewinne in Folge",
     "lossStreak": "Verluste in Folge",
     "streakHint": "Gewinne und Verluste in Folge: die längste Serie, in der Reihenfolge, in der die Trades geschlossen wurden.",
-    "noOpening": "Eröffnungszeit unbekannt"
+    "noOpening": "Eröffnungszeit unbekannt",
+    "all": {
+      "bot": "Alle Bots",
+      "instance": "Alle Instanzen",
+      "symbol": "Alle Symbole",
+      "account": "Alle Konten",
+      "side": "Buy und Sell",
+      "weekday": "Alle Wochentage",
+      "hour": "Ganzer Tag"
+    },
+    "filters": "Aktive Filter",
+    "chosen": "{count} ausgewählt",
+    "noOptions": "Keine Trades zur Auswahl.",
+    "removeFilter": "Filter entfernen: {filter}",
+    "reset": "Filter zurücksetzen",
+    "only": "Nur {name}",
+    "narrowHint": "Ein Klick auf eine Zeile zeigt nur deren Trades, die du dann nach etwas anderem vergleichen kannst.",
+    "zoneHint": "Wochentag und Uhrzeit sind in der Zeitzone {timeZone} gefiltert.",
+    "notLoaded": "Nicht geladen."
   },
   "trade": {
     "opened": "Eröffnet",

@@ -1,48 +1,105 @@
 <script setup lang="ts">
-import type { Statistics, StatisticsDimension, TradeGroup, TradeGroupStats } from "@wickwatch/core";
-import { computed, onMounted, ref, shallowRef } from "vue";
+import type { Statistics, StatisticsDimension, StatisticsOption, TradeGroup, TradeGroupStats } from "@wickwatch/core";
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { RouteLocationRaw } from "vue-router";
+import { useRoute, useRouter, type LocationQuery, type RouteLocationRaw } from "vue-router";
 import { api, ApiError, errorKey, saveBlob } from "../api";
 import AppBanner from "../components/AppBanner.vue";
+import AppIcon from "../components/AppIcon.vue";
 import AppSpinner from "../components/AppSpinner.vue";
+import FilterSelect from "../components/FilterSelect.vue";
 import IconButton from "../components/IconButton.vue";
 import SignedValue from "../components/SignedValue.vue";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import { accountLabel, formatDateTime, formatNumber, formatPercent, usesDecimalComma, weekdayName } from "../format";
 
-/** Closed trades compared by bot, instance, symbol, account, or the weekday or hour they were opened in. */
+/** Closed trades compared by bot, instance, symbol, account, direction, or the weekday or hour they were opened in. */
 const { t, locale } = useI18n();
 
 const RANGES = [30, 90, 365, "all"] as const;
+type Range = (typeof RANGES)[number];
+const DEFAULT_RANGE = 90;
 const DIMENSIONS = [
   "bot",
   "instance",
   "symbol",
   "account",
+  "side",
   "weekday",
   "hour",
 ] as const satisfies readonly StatisticsDimension[];
+/** From Monday on, as keys; trades without a known opening time are "unknown" in both. */
+const WEEKDAYS = ["1", "2", "3", "4", "5", "6", "0", "unknown"];
+const HOURS = [...Array.from({ length: 24 }, (_, hour) => String(hour)), "unknown"];
+/** The dimensions with fixed keys. */
+const FIXED: Partial<Record<StatisticsDimension, string[]>> = { side: ["buy", "sell"], weekday: WEEKDAYS, hour: HOURS };
 /** Below that, a good or bad result says little about the bot. */
 const FEW_TRADES = 30;
 
-const days = ref<(typeof RANGES)[number]>(90);
-const account = ref("");
-/** Key of the only bot to show, or "". */
-const bot = ref("");
+type Filters = Record<StatisticsDimension, string[]>;
+interface Selection {
+  days: Range;
+  by: StatisticsDimension;
+  filters: Filters;
+}
+
+const route = useRoute();
+const router = useRouter();
+
+/** What is shown is kept in the address, so it survives a reload and coming back, and can be bookmarked. */
+function readQuery(query: LocationQuery): Selection {
+  const values = (name: string) => [query[name] ?? []].flat().filter((v) => v !== null);
+  const filters = Object.fromEntries(
+    DIMENSIONS.map((d) => [d, [...new Set(values(d))].filter((key) => key && (FIXED[d]?.includes(key) ?? true))]),
+  ) as Filters;
+  return {
+    days: RANGES.find((r) => String(r) === values("days")[0]) ?? DEFAULT_RANGE,
+    by: DIMENSIONS.find((d) => d === values("by")[0]) ?? "bot",
+    filters,
+  };
+}
+const selection = shallowRef(readQuery(route.query));
+watch(
+  () => route.query,
+  (query) => {
+    // Not when leaving for another page.
+    if (route.name === "statistics") selection.value = readQuery(query);
+  },
+);
+function select(change: Partial<Selection>) {
+  // At once, not only when the address has changed: the next click builds on it.
+  selection.value = { ...selection.value, ...change };
+  const { days, by, filters } = selection.value;
+  const query = {
+    ...(days === DEFAULT_RANGE ? {} : { days: String(days) }),
+    ...(by === "bot" ? {} : { by }),
+    ...Object.fromEntries(Object.entries(filters).filter(([, keys]) => keys.length)),
+  };
+  void router.replace({ query });
+}
+function setFilter(d: StatisticsDimension, keys: string[]) {
+  before.delete(d);
+  select({ filters: { ...selection.value.filters, [d]: keys } });
+}
+/** What was chosen before a click narrowed it down to one value, for the second click. */
+const before = new Map<StatisticsDimension, string[]>();
+
+const days = computed(() => selection.value.days);
+const dimension = computed(() => selection.value.by);
+const filters = computed(() => selection.value.filters);
+
 /** For weekdays and hours; all other times on the page are the browser's, too. */
 let timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const dimension = ref<StatisticsDimension>("bot");
 const data = shallowRef<Statistics>();
+/** What the filters offer; unlike the figures it stays after a failed load. */
+const offers = shallowRef<Pick<Statistics, "bots" | "instances" | "symbols">>();
 const accounts = shallowRef<{ number: string; displayName: string }[]>([]);
-const bots = shallowRef<Statistics["bots"]>([]);
 const loading = ref(true);
 const error = ref<string>();
 
 const query = () => ({
   ...(days.value === "all" ? {} : { days: days.value }),
-  ...(account.value ? { account: account.value } : {}),
-  ...(bot.value ? { bot: bot.value } : {}),
+  filters: filters.value,
   timeZone,
 });
 const { busy: exporting, run } = useAsyncAction();
@@ -50,6 +107,10 @@ const exportCsv = () =>
   run(async () => saveBlob(await api.tradesCsv(query(), usesDecimalComma(locale.value) ? "comma" : "point")), {
     error,
   });
+
+/** All bots and instances seen so far: a chosen one keeps its name without trades in a new range. */
+const seen = new Map<string, StatisticsOption>();
+const seenKey = (d: StatisticsDimension, key: string) => `${d} ${key}`;
 
 let latest = 0;
 async function load() {
@@ -59,12 +120,10 @@ async function load() {
   try {
     const loaded = await api.statistics(query());
     if (asked !== latest) return;
+    for (const o of loaded.bots) seen.set(seenKey("bot", o.key), o);
+    for (const o of loaded.instances) seen.set(seenKey("instance", o.key), o);
     data.value = loaded;
-    // The chosen bot stays in the list, also without trades in the new range or account.
-    const chosen = bots.value.find((b) => b.key === bot.value);
-    bots.value = [...loaded.bots, ...(chosen && !loaded.bots.some((b) => b.key === chosen.key) ? [chosen] : [])].sort(
-      (a, b) => botLabel(a).localeCompare(botLabel(b), locale.value),
-    );
+    offers.value = loaded;
   } catch (e) {
     if (asked !== latest) return;
     if (e instanceof ApiError && e.code === "invalid_timezone" && timeZone !== "UTC") {
@@ -73,12 +132,19 @@ async function load() {
       return await load();
     }
     // Not the figures of the filter before under the new one.
+    const focused = card.value?.contains(document.activeElement);
     data.value = undefined;
     error.value = errorKey(e);
+    // The table goes, and with it a row button that had the focus.
+    if (focused) void nextTick(focusFilters);
   } finally {
     if (asked === latest) loading.value = false;
   }
 }
+watch(
+  () => JSON.stringify([days.value, filters.value]),
+  () => void load(),
+);
 onMounted(() => {
   void load();
   // Only for the filter; without them the page still shows all accounts.
@@ -87,10 +153,6 @@ onMounted(() => {
     () => undefined,
   );
 });
-function setDays(value: (typeof RANGES)[number]) {
-  days.value = value;
-  void load();
-}
 
 type Column =
   | "trades"
@@ -114,13 +176,12 @@ const COLUMNS: { id: Column; label: string }[] = [
   { id: "longestLossStreak", label: "statistics.lossStreak" },
 ];
 const BY_NET = { column: "net", descending: true } as const;
-/** Undefined: as they come, for weekdays and hours in their order. */
-const sort = ref<{ column: Column; descending: boolean } | undefined>(BY_NET);
 const isTime = (d: StatisticsDimension) => d === "weekday" || d === "hour";
-function setDimension(value: StatisticsDimension) {
-  if (isTime(value) !== isTime(dimension.value)) sort.value = isTime(value) ? undefined : BY_NET;
-  dimension.value = value;
-}
+/** Undefined: as they come, for weekdays and hours in their order. */
+const sort = ref<{ column: Column; descending: boolean } | undefined>(isTime(dimension.value) ? undefined : BY_NET);
+watch(dimension, (now, before) => {
+  if (isTime(now) !== isTime(before)) sort.value = isTime(now) ? undefined : BY_NET;
+});
 function sortBy(column: Column) {
   sort.value = { column, descending: sort.value?.column === column ? !sort.value.descending : true };
 }
@@ -153,27 +214,112 @@ const lines = computed((): { key: string; group?: TradeGroup; stats: TradeGroupS
   ...(data.value && rows.value.length > 1 ? [{ key: "total", stats: data.value.total }] : []),
 ]);
 
-/** As accountLabel for a bot that counts by its instance: two of one name are told apart by the account. */
-const botLabel = ({ key, name, account: number }: Statistics["bots"][number]) => {
-  if (name === undefined) return t("statistics.noInstance");
-  const twin = bots.value.some((b) => b.key !== key && b.name === name);
-  return number && twin ? accountLabel({ displayName: name, number }) : name;
-};
-const nameOf = (group: TradeGroup) => {
-  if (isTime(dimension.value)) {
-    if (group.name === undefined) return t("statistics.noOpening");
-    if (dimension.value === "weekday") return weekdayName(locale.value, Number(group.name));
+/** The name of a group or filter value; `list` is what it is shown among. */
+function labelOf(d: StatisticsDimension, item: StatisticsOption, list: readonly StatisticsOption[]): string {
+  const { key, name, account } = item;
+  if (d === "side") return t(`trade.${key}`);
+  if (isTime(d)) {
+    if (key === "unknown") return t("statistics.noOpening");
+    if (d === "weekday") return weekdayName(locale.value, Number(key));
     const clock = (minute: number) =>
-      formatDateTime(locale.value, new Date(2026, 0, 1, Number(group.name), minute).toISOString(), "clock");
+      formatDateTime(locale.value, new Date(2026, 0, 1, Number(key), minute).toISOString(), "clock");
     return `${clock(0)}–${clock(59)}`;
   }
-  if (group.name === undefined) return t("statistics.noInstance");
-  // Rows of the same name, e.g. an instance name used on two accounts, are told apart by the account.
-  const twin = rows.value.some((row) => row.key !== group.key && row.name === group.name);
-  return group.account && (dimension.value === "account" || twin)
-    ? accountLabel({ displayName: group.name, number: group.account })
-    : group.name;
+  if (name === undefined) return t("statistics.noInstance");
+  // Those of the same name, e.g. an instance name used on two accounts, are told apart by the account.
+  const twin = list.some((other) => other.key !== key && other.name === name);
+  return account && (d === "account" || twin) ? accountLabel({ displayName: name, number: account }) : name;
+}
+const nameOf = (group: TradeGroup) => labelOf(dimension.value, group, rows.value);
+
+/** A chosen value the server did not name, e.g. from a bookmark: bots and instances have their name in the key. */
+function unlisted(d: StatisticsDimension, key: string): StatisticsOption {
+  const known = seen.get(seenKey(d, key));
+  if (known) return known;
+  if (d !== "bot" && d !== "instance") return { key, name: key };
+  try {
+    const parts = JSON.parse(key) as unknown;
+    if (Array.isArray(parts) && parts.length > 1) return { key, name: String(parts.at(-1)) };
+    if (Array.isArray(parts)) return { key };
+  } catch {
+    // Not a key of wickwatch: shown as it is.
+  }
+  return { key, name: key };
+}
+/** What each filter offers: what has trades in the range and accounts, and what is chosen. */
+const filterFields = computed(() =>
+  DIMENSIONS.map((d) => {
+    const offered: Partial<Record<StatisticsDimension, StatisticsOption[] | undefined>> = {
+      bot: offers.value?.bots,
+      instance: offers.value?.instances,
+      symbol: offers.value?.symbols,
+      account: accounts.value.map((a) => ({ key: a.number, name: a.displayName, account: a.number })),
+    };
+    const listed = offered[d] ?? FIXED[d]?.map((key) => ({ key })) ?? [];
+    const chosen = filters.value[d];
+    const missing = chosen.filter((key) => !listed.some((o) => o.key === key)).map((key) => unlisted(d, key));
+    const all = [...listed, ...missing];
+    const options = all.map((o) => ({ key: o.key, label: labelOf(d, o, all) }));
+    if (!FIXED[d]) options.sort((a, b) => a.label.localeCompare(b.label, locale.value));
+    return { dimension: d, options, chosen };
+  }).filter((f) => f.dimension !== "account" || f.options.length > 1 || f.chosen.length),
+);
+const chips = computed(() =>
+  filterFields.value.flatMap(({ dimension: d, options, chosen }) =>
+    options.filter((o) => chosen.includes(o.key)).map((o) => ({ ...o, dimension: d })),
+  ),
+);
+/** With its filter: weekday and time of day both have an unknown one, bot and instance both "No instance". */
+const chipLabel = (chip: { dimension: StatisticsDimension; label: string }) =>
+  `${t(`statistics.dimensions.${chip.dimension}`)}: ${chip.label}`;
+const chipList = ref<HTMLElement>();
+const fields = ref<HTMLElement>();
+const card = ref<HTMLElement>();
+const focusFilters = () => fields.value?.querySelector<HTMLElement>("button")?.focus();
+/** The focus goes to the next chip, or to the filters: the button that had it is gone. */
+async function refocus(index: number) {
+  await nextTick();
+  const left = chipList.value?.querySelectorAll<HTMLElement>(".chip") ?? [];
+  const next = left[Math.min(index, left.length - 1)];
+  if (next) next.focus();
+  else focusFilters();
+}
+async function choose(d: StatisticsDimension, keys: string[]) {
+  setFilter(d, keys);
+  await nextTick();
+  // With a single account its filter goes with the last value, and the focus with it.
+  if (!filterFields.value.some((f) => f.dimension === d)) focusFilters();
+}
+function removeChip({ dimension: d, key }: { dimension: StatisticsDimension; key: string }, index: number) {
+  setFilter(
+    d,
+    filters.value[d].filter((k) => k !== key),
+  );
+  void refocus(index);
+}
+function resetFilters() {
+  before.clear();
+  select({ filters: readQuery({}).filters });
+  void refocus(0);
+}
+
+const isOnlyKey = (chosen: string[], key: string) => chosen.length === 1 && chosen[0] === key;
+/** Whether a row is the only one chosen; a click on it then brings back what was chosen before. */
+const isOnly = ({ key }: TradeGroup) => {
+  return isOnlyKey(filters.value[dimension.value], key);
 };
+function narrow(group: TradeGroup) {
+  const d = dimension.value;
+  const earlier = before.get(d) ?? [];
+  const chosen = filters.value[d];
+  setFilter(d, isOnly(group) ? earlier : [group.key]);
+  if (!isOnlyKey(chosen, group.key)) before.set(d, chosen);
+}
+/** A click anywhere on a row, except on its link and button or to mark text; the button is for the keyboard. */
+function onRow(event: MouseEvent, group: TradeGroup | undefined) {
+  if (!group || (event.target as Element).closest("a, button") || window.getSelection()?.toString()) return;
+  narrow(group);
+}
 function linkOf(group: TradeGroup): RouteLocationRaw | undefined {
   if (dimension.value === "instance" && group.ref) return { name: "instance", params: { ref: group.ref } };
   if (dimension.value === "account" && group.account) return { name: "account", params: { number: group.account } };
@@ -209,25 +355,11 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
           type="button"
           class="btn btn--ghost btn--small"
           :aria-pressed="days === r"
-          @click="setDays(r)"
+          @click="select({ days: r })"
         >
           {{ r === "all" ? $t("instance.allTime") : $t("instance.days", { days: r }) }}
         </button>
       </div>
-      <label v-if="accounts.length > 1" class="field">
-        {{ $t("statistics.account") }}
-        <select v-model="account" class="input" @change="load()">
-          <option value="">{{ $t("statistics.allAccounts") }}</option>
-          <option v-for="a in accounts" :key="a.number" :value="a.number">{{ accountLabel(a) }}</option>
-        </select>
-      </label>
-      <label class="field">
-        {{ $t("statistics.dimensions.bot") }}
-        <select v-model="bot" class="input" @change="load()">
-          <option value="">{{ $t("statistics.allBots") }}</option>
-          <option v-for="b in bots" :key="b.key" :value="b.key">{{ botLabel(b) }}</option>
-        </select>
-      </label>
       <IconButton
         v-if="data?.total.trades"
         icon="download"
@@ -237,6 +369,34 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
         :aria-busy="exporting"
         @click="exportCsv()"
       />
+    </div>
+    <div ref="fields" class="fields">
+      <FilterSelect
+        v-for="f in filterFields"
+        :key="f.dimension"
+        :label="$t(`statistics.dimensions.${f.dimension}`)"
+        :all-label="$t(`statistics.all.${f.dimension}`)"
+        :options="f.options"
+        :loaded="!!offers"
+        :model-value="f.chosen"
+        @update:model-value="choose(f.dimension, $event)"
+      />
+    </div>
+    <div v-if="chips.length" ref="chipList" class="buttons" role="group" :aria-label="$t('statistics.filters')">
+      <button
+        v-for="(c, index) in chips"
+        :key="`${c.dimension} ${c.key}`"
+        type="button"
+        class="btn btn--small chip"
+        :aria-label="$t('statistics.removeFilter', { filter: chipLabel(c) })"
+        @click="removeChip(c, index)"
+      >
+        {{ chipLabel(c) }}
+        <AppIcon name="close" :size="14" />
+      </button>
+      <button type="button" class="btn btn--ghost btn--small" @click="resetFilters()">
+        {{ $t("statistics.reset") }}
+      </button>
     </div>
 
     <p v-if="error" class="tone-negative" role="alert">{{ $t(error) }}</p>
@@ -256,7 +416,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
       <AppBanner v-if="older" tone="neutral">{{ $t("statistics.older", { accounts: older }) }}</AppBanner>
     </div>
     <AppSpinner v-if="loading && !data" />
-    <section v-else-if="data" class="panel card" :aria-label="$t('statistics.title')" :aria-busy="loading">
+    <section v-else-if="data" ref="card" class="panel card" :aria-label="$t('statistics.title')" :aria-busy="loading">
       <div class="buttons" role="group" :aria-label="$t('statistics.groupBy')">
         <button
           v-for="d in DIMENSIONS"
@@ -264,12 +424,17 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
           type="button"
           class="btn btn--ghost btn--small"
           :aria-pressed="dimension === d"
-          @click="setDimension(d)"
+          @click="select({ by: d })"
         >
           {{ $t(`statistics.dimensions.${d}`) }}
         </button>
       </div>
-      <p class="muted hint">{{ $t(`statistics.hints.${dimension}`, { timeZone: data.timeZone }) }}</p>
+      <p class="muted hint">
+        {{ $t(`statistics.hints.${dimension}`, { timeZone: data.timeZone }) }} {{ $t("statistics.narrowHint") }}
+      </p>
+      <p v-if="!isTime(dimension) && (filters.weekday.length || filters.hour.length)" class="muted hint">
+        {{ $t("statistics.zoneHint", { timeZone: data.timeZone }) }}
+      </p>
       <p v-if="!rows.length" class="muted hint">{{ $t("statistics.none") }}</p>
       <div v-else class="table-wrap">
         <table class="table">
@@ -292,8 +457,22 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
             </tr>
           </thead>
           <tbody>
-            <tr v-for="{ key, group, stats } in lines" :key="key" :class="{ total: !group }">
+            <tr
+              v-for="{ key, group, stats } in lines"
+              :key="key"
+              :class="group ? 'row' : 'total'"
+              @click="onRow($event, group)"
+            >
               <th scope="row">
+                <IconButton
+                  v-if="group"
+                  icon="filter"
+                  variant="ghost"
+                  small
+                  :label="$t('statistics.only', { name: nameOf(group) })"
+                  :aria-pressed="isOnly(group)"
+                  @click="narrow(group)"
+                />
                 <RouterLink v-if="group && linkOf(group)" :to="linkOf(group) ?? '/'">{{ nameOf(group) }}</RouterLink>
                 <template v-else>{{ group ? nameOf(group) : $t("statistics.total") }}</template>
               </th>
@@ -363,8 +542,10 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
   align-items: flex-end;
 }
 
-.filters .field {
-  min-width: min(280px, 100%);
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  gap: var(--ww-space-3) var(--ww-space-4);
 }
 
 .buttons {
@@ -422,6 +603,25 @@ thead th {
 
 tbody th {
   font-weight: 400;
+}
+
+.row {
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--ww-surface-raised);
+}
+
+/* Within the line, so rows stay as high as their text. */
+.row .btn {
+  margin: -6px var(--ww-space-1) -6px calc(-1 * var(--ww-space-2));
+  vertical-align: middle;
+}
+
+tbody th,
+tbody td {
+  vertical-align: baseline;
 }
 
 .total > * {
