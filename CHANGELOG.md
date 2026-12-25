@@ -4,6 +4,8 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.15.1 – 2026-12-25
+
 ### Added
 - **Statistics filters:** bot, instance, symbol, account, direction, weekday and time of day, each with one or more values and combined at will, also for the CSV export. A click on a row shows only its trades, to compare them by something else, e.g. the symbols traded on Tuesdays. The choice is kept in the address. Trades can also be compared by direction (buy, sell). In the API, `account` and `bot` of `GET /statistics` can be repeated, and `instance`, `symbol`, `side`, `weekday` and `hour` are new.
 - **Weekday × time** in the statistics: a heatmap of net result or average R by weekday and hour, to click a cell and see what was traded then. In the API as `heatmap`.
