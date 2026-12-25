@@ -12,6 +12,7 @@ export * from "./managed-instance";
 export * from "./audit";
 export * from "./api-token";
 export * from "./parameter-template";
+export * from "./holidays";
 export * from "./schedule";
 export * from "./platform";
 export * from "./algo-update";

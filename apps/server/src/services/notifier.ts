@@ -69,11 +69,19 @@ const SUCCESSORS: Partial<Record<Alert["code"], Alert["code"][]>> = {
   challenge_inactive: ["challenge_breached"],
 };
 
+/** Alerts about neither an instance nor an account: the server, new versions, holiday calendars. */
+const GENERAL: ReadonlySet<Alert["code"]> = new Set([
+  "host_clock",
+  "platform_update",
+  "wickwatch_update",
+  "holiday_calendar_ending",
+]);
+
 /** How a gone alert went away, judged from the overview it is missing from. */
 function resolutionOf(alert: Alert, overview: Overview): Resolution {
   if (alert.code.startsWith("instance_")) {
     if (!overview.instances.some((i) => i.name === alert.subject)) return "removed";
-  } else if (!alert.code.startsWith("host_") && !overview.accounts.some((a) => a.number === alert.subject)) {
+  } else if (!GENERAL.has(alert.code) && !overview.accounts.some((a) => a.number === alert.subject)) {
     return "removed";
   }
   if (alert.code === "instance_silent") {
@@ -208,10 +216,9 @@ export class AlertNotifier {
   }
 
   private event(event: AlertEvent["event"], alert: Alert, time: string, text: string): AlertEvent {
-    // Host alerts are about the server itself, neither an instance nor an account.
     const about = alert.code.startsWith("instance_")
       ? { instance: alert.subject }
-      : alert.code.startsWith("host_")
+      : GENERAL.has(alert.code)
         ? {}
         : { account: alert.subject };
     return { event, time, ...alert, ...about, text, content: text };

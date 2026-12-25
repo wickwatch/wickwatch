@@ -1,15 +1,27 @@
-import type { NewsEvent, NewsImpact, PauseReason, PauseWindow, ScheduleRules } from "./schemas";
+import type {
+  HolidayDay,
+  HolidayName,
+  NewsEvent,
+  NewsImpact,
+  PauseReason,
+  PauseWindow,
+  ScheduleRules,
+} from "./schemas";
 import { tradingDayStartOf, zonedDay, zonedToUtc } from "./trading-day";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 const RANK: Record<NewsImpact, number> = { medium: 0, high: 1 };
 
+/** The days of the holiday calendars, in order, by calendar id. */
+export type HolidayDays = ReadonlyMap<number, HolidayDay[]>;
+
 interface Span {
   start: number;
   end: number;
   reason: PauseReason;
   label?: string;
+  holiday?: HolidayName;
 }
 
 /** A local calendar day `offset` days after another; plain calendar arithmetic, the same in every zone. */
@@ -29,7 +41,7 @@ function at(day: { year: number; month: number; day: number }, time: string, tim
 }
 
 /** The pauses one schedule makes: its weekends (from a week before `from`), holidays and news, unmerged. */
-function spansOf(rules: ScheduleRules, events: NewsEvent[], from: Date, to: Date): Span[] {
+function spansOf(rules: ScheduleRules, events: NewsEvent[], from: Date, to: Date, calendars: HolidayDays): Span[] {
   const { timezone, weekend, holidays, news } = rules;
   const spans: Span[] = [];
 
@@ -55,6 +67,19 @@ function spansOf(rules: ScheduleRules, events: NewsEvent[], from: Date, to: Date
       reason: "holiday",
       ...(holiday.name ? { label: holiday.name } : {}),
     });
+  }
+
+  for (const { id, earlyCloses } of rules.calendars ?? []) {
+    // All of them, also past ones: a pause they began may still run on.
+    for (const { day, name, early } of calendars.get(id) ?? []) {
+      if (early && !earlyCloses) continue;
+      spans.push({
+        start: at(parseDay(day), "00:00", timezone),
+        end: at(addDays(parseDay(day), 1), "00:00", timezone),
+        reason: "holiday",
+        holiday: name,
+      });
+    }
   }
 
   for (const period of rules.periods ?? []) {
@@ -86,25 +111,41 @@ function spansOf(rules: ScheduleRules, events: NewsEvent[], from: Date, to: Date
 
 /**
  * When schedules pause their instances between `from` and `to`: their weekends every week, their holidays as whole
- * local days and the news of their currencies from `before` to `after` minutes around them. Pauses that overlap or
+ * local days (also those of holiday calendars) and the news of their currencies from `before` to `after` minutes around them. Pauses that overlap or
  * touch are merged first, also across schedules, so a pause runs on without a start in between and keeps the start of
- * its first part even when that part is over. Pure: the news come from the caller.
+ * its first part even when that part is over. Pure: the news and the
+ * calendars come from the caller.
  */
-export function pauseWindows(schedules: ScheduleRules[], events: NewsEvent[], from: Date, to: Date): PauseWindow[] {
-  const spans = schedules.flatMap((rules) => spansOf(rules, events, from, to));
-  const windows: { start: number; end: number; reasons: Set<PauseReason>; labels: string[] }[] = [];
+export function pauseWindows(
+  schedules: ScheduleRules[],
+  events: NewsEvent[],
+  from: Date,
+  to: Date,
+  calendars: HolidayDays = new Map(),
+): PauseWindow[] {
+  const spans = schedules.flatMap((rules) => spansOf(rules, events, from, to, calendars));
+  const windows: {
+    start: number;
+    end: number;
+    reasons: Set<PauseReason>;
+    labels: string[];
+    holidays: HolidayName[];
+  }[] = [];
   for (const span of spans.filter((s) => s.end > s.start).sort((a, b) => a.start - b.start)) {
     const last = windows.at(-1);
     if (last && span.start <= last.end) {
       last.end = Math.max(last.end, span.end);
       last.reasons.add(span.reason);
       if (span.label && !last.labels.includes(span.label)) last.labels.push(span.label);
+      const { holiday } = span;
+      if (holiday && !last.holidays.some((h) => h.en === holiday.en)) last.holidays.push(holiday);
     } else {
       windows.push({
         start: span.start,
         end: span.end,
         reasons: new Set([span.reason]),
         labels: span.label ? [span.label] : [],
+        holidays: span.holiday ? [span.holiday] : [],
       });
     }
   }
@@ -115,5 +156,6 @@ export function pauseWindows(schedules: ScheduleRules[], events: NewsEvent[], fr
       end: new Date(w.end).toISOString(),
       reasons: [...w.reasons],
       labels: w.labels,
+      ...(w.holidays.length ? { holidays: w.holidays } : {}),
     }));
 }

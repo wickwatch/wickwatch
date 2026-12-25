@@ -5,12 +5,21 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ## Unreleased
 
 ### Added
+- **Holiday calendars:** schedules can pause for the holidays of an exchange instead of days typed in one by one, on request also on days it closes early. Calendars for NYSE/Nasdaq, Xetra/Frankfurt, London, Euronext, Tokyo and Hong Kong, and one for CFDs on gold and US indices, come with wickwatch (`templates/holidays/`) and get new years with updates; your changes to them stay. Calendars of your own can be typed in or imported from an `.ics` file. An alert says when a calendar in use has no days for the coming year. Existing schedules stay as they are.
 - **Statistics** page: closed trades compared by bot (all versions together), instance, symbol or account, over 30, 90 or 365 days or all, for all accounts or one: trades, win rate, profit factor, average and total R, net result and max. drawdown. Amounts in different currencies are never added up, and groups with fewer than 30 trades are marked. Also in the API (`GET /statistics`).
 - Statistics by the **weekday** and **time of day** trades were opened, for all bots or one, with the longest series of wins and losses, and a **CSV export** of the trades (`GET /statistics/trades.csv`).
 
 ### Changed
 - Closed trades are now kept in the database, from the answers wickwatch gets from the broker anyway. The older history of each account is loaded in the background after the update and then checked once a month, instead of every day; an account that is paused then follows once it is resumed.
 - A trade whose result is 0 after costs no longer counts as a win or loss because of rounding noise, on the instance page too.
+
+### Fixed
+- **Alert webhook:** alerts about new versions no longer carry an `account`, and when they are gone the message no longer says an account was removed.
+
+## 0.14.1 – 2026-12-25
+
+### Fixed
+- Algos: **Update instances** and **File under…** did nothing on a click; their dialogs open again.
 
 ### Security
 - Transitive dependencies with known vulnerabilities updated: the API docs at `/api/docs` no longer bring their own older glob and minimatch; domutils in the dev tooling.

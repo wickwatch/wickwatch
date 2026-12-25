@@ -31,6 +31,7 @@ import { evaluateForAccount, readProfiles } from "../challenges/store";
 import type { Db } from "../db";
 import { brokerErrorCode } from "./broker-error";
 import { clockOffset } from "./clock-check";
+import { endingCalendars } from "./holiday-calendars";
 import type { LogTracker } from "./log-tracker";
 import { pauseOf } from "./schedules";
 import { guardTripToday } from "./loss-guard";
@@ -304,6 +305,7 @@ export class OverviewLoader {
         }),
       ),
       ...(clockOffsetMs !== undefined ? { clockOffsetMs } : {}),
+      endingCalendars: await endingCalendars(db, now),
       ...(this.options.updates ? { updates: this.options.updates() } : {}),
     };
     // Owners as of now, kept for positions seen open for the first time.

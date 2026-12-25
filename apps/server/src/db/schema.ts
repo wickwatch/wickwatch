@@ -203,6 +203,18 @@ export interface InstanceSchedulesTable {
   schedule_id: number;
 }
 
+/** Exchange holidays (services/holiday-calendars.ts). */
+export interface HolidayCalendarsTable {
+  id: Generated<number>;
+  /** The id in its file (templates/holidays); null for one of the user's own. */
+  file_id: string | null;
+  name: string;
+  /** HolidayDay[] as JSON, in order. */
+  days: string;
+  /** The file's days last taken over, as JSON. */
+  file_days: Generated<string>;
+}
+
 export interface SchedulesTable {
   id: Generated<number>;
   name: string;
@@ -394,6 +406,7 @@ export interface Database {
   instance_algos: InstanceAlgosTable;
   deal_coverage: DealCoverageTable;
   schedules: SchedulesTable;
+  holiday_calendars: HolidayCalendarsTable;
   instance_schedules: InstanceSchedulesTable;
   news_events: NewsEventsTable;
   log_rule_actions: LogRuleActionsTable;
