@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { PauseWindow, Schedule, ScheduleInput, ScheduleRules } from "@wickwatch/core";
+import type { HolidayCalendar, PauseWindow, Schedule, ScheduleInput, ScheduleRules } from "@wickwatch/core";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api } from "../api";
 import { useAsyncAction } from "../composables/useAsyncAction";
-import { weekdayName } from "../format";
+import { formatDay, holidayName, weekdayName } from "../format";
+import { nextHolidays } from "@wickwatch/core/holidays";
 import { isTimeZone } from "@wickwatch/core/trading-day";
 import { system } from "../system";
 import { checks, TIME_ZONES, useValidation } from "../validation";
@@ -18,7 +19,7 @@ import PauseList from "./PauseList.vue";
  */
 const props = defineProps<{ schedule?: Schedule | undefined; close: () => void }>();
 const emit = defineEmits<{ saved: [schedule: Schedule]; dirty: [dirty: boolean] }>();
-const { locale } = useI18n();
+const { t, locale } = useI18n();
 const { busy, error, run } = useAsyncAction();
 
 const initial = props.schedule?.rules;
@@ -31,6 +32,31 @@ const useWeekend = ref(initial?.weekend !== undefined);
 const { from, to } = initial?.weekend ?? { from: { day: 5, time: "21:00" }, to: { day: 0, time: "23:00" } };
 const weekend = ref({ from: { ...from }, to: { ...to } });
 const holidays = ref((initial?.holidays ?? []).map((h) => ({ from: h.from, to: h.to ?? "", name: h.name ?? "" })));
+/** The holiday calendars it pauses for, by id, and whether their early closes pause too. */
+const useCalendars = ref((initial?.calendars ?? []).map((c) => c.id));
+// Pausing for early closes is the default: a bot that closes its trades at the end of the day misses it on those days.
+const skipEarly = ref((initial?.calendars ?? []).filter((c) => !c.earlyCloses).map((c) => c.id));
+const calendars = ref<HolidayCalendar[]>([]);
+const calendarsError = ref(false);
+onMounted(async () => {
+  try {
+    calendars.value = await api.holidayCalendars();
+  } catch {
+    // The ones chosen before stay chosen.
+    calendarsError.value = true;
+  }
+});
+/** How many of a calendar's next days the form names. */
+const UPCOMING = 5;
+const upcoming = (calendar: HolidayCalendar) =>
+  nextHolidays(calendar.days, new Date().toISOString().slice(0, 10), UPCOMING)
+    .map((d) =>
+      t(d.early ? "holidayCalendars.early" : "holidayCalendars.closed", {
+        day: formatDay(locale.value, d.day),
+        name: holidayName(locale.value, d.name),
+      }),
+    )
+    .join(" · ");
 const periods = ref((initial?.periods ?? []).map((p) => ({ from: p.from, to: p.to, name: p.name ?? "" })));
 const useNews = ref(initial?.news !== undefined);
 /** The instances it pauses, chosen from those set up in wickwatch. */
@@ -83,6 +109,9 @@ const rules = computed<ScheduleRules>(() => ({
       ...(h.to && h.to !== h.from ? { to: h.to } : {}),
       ...(h.name.trim() ? { name: h.name.trim() } : {}),
     })),
+  ...(useCalendars.value.length
+    ? { calendars: useCalendars.value.map((id) => ({ id, earlyCloses: !skipEarly.value.includes(id) })) }
+    : {}),
   ...(periods.value.some((p) => p.from && p.to)
     ? {
         periods: periods.value
@@ -198,6 +227,30 @@ function submit() {
           <option v-for="d in days" :key="d.day" :value="d.day">{{ d.name }}</option>
         </select>
         <input v-model="weekend.to.time" type="time" class="input" :aria-label="$t('schedules.toTime')" required />
+      </div>
+    </fieldset>
+
+    <fieldset class="group">
+      <legend>{{ $t("schedules.calendars") }}</legend>
+      <p class="muted hint">{{ $t("schedules.calendarsHint") }}</p>
+      <p v-if="calendarsError" class="tone-warning">{{ $t("error.api.network") }}</p>
+      <div v-for="c in calendars" :key="c.id" class="calendar">
+        <label class="check"><input v-model="useCalendars" type="checkbox" :value="c.id" /> {{ c.name }}</label>
+        <template v-if="useCalendars.includes(c.id)">
+          <label class="check">
+            <input
+              type="checkbox"
+              :checked="!skipEarly.includes(c.id)"
+              @change="
+                skipEarly = skipEarly.includes(c.id) ? skipEarly.filter((id) => id !== c.id) : [...skipEarly, c.id]
+              "
+            />
+            {{ $t("schedules.earlyCloses") }}
+          </label>
+          <p class="muted hint">
+            {{ upcoming(c) ? $t("schedules.upcoming", { days: upcoming(c) }) : $t("schedules.noUpcoming") }}
+          </p>
+        </template>
       </div>
     </fieldset>
 
@@ -409,6 +462,17 @@ function submit() {
   display: inline-flex;
   gap: var(--ww-space-2);
   align-items: center;
+}
+
+.calendar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ww-space-1);
+}
+
+/* What belongs to a ticked calendar sits below its name. */
+.calendar > :not(:first-child) {
+  margin-left: var(--ww-space-5);
 }
 
 .hint {

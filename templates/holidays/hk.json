@@ -1,0 +1,245 @@
+{
+  "id": "hk",
+  "name": "Hong Kong (HKEX)",
+  "source": "https://www.hkex.com.hk/Services/Trading/Derivatives/Overview/Trading-Calendar-and-Holiday-Schedule?sc_lang=en",
+  "asOf": "2026-12-25",
+  "days": [
+    {
+      "day": "2026-01-01",
+      "name": {
+        "en": "New Year's Day",
+        "de": "Neujahr"
+      }
+    },
+    {
+      "day": "2026-02-16",
+      "name": {
+        "en": "Lunar New Year's Eve",
+        "de": "Vorabend des chinesischen Neujahrs"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-02-17",
+      "name": {
+        "en": "Lunar New Year",
+        "de": "Chinesisches Neujahr"
+      }
+    },
+    {
+      "day": "2026-02-18",
+      "name": {
+        "en": "Lunar New Year",
+        "de": "Chinesisches Neujahr"
+      }
+    },
+    {
+      "day": "2026-02-19",
+      "name": {
+        "en": "Lunar New Year",
+        "de": "Chinesisches Neujahr"
+      }
+    },
+    {
+      "day": "2026-04-03",
+      "name": {
+        "en": "Good Friday",
+        "de": "Karfreitag"
+      }
+    },
+    {
+      "day": "2026-04-06",
+      "name": {
+        "en": "Day after the Ching Ming Festival",
+        "de": "Tag nach dem Ching-Ming-Fest"
+      }
+    },
+    {
+      "day": "2026-04-07",
+      "name": {
+        "en": "Day after Easter Monday",
+        "de": "Tag nach Ostermontag"
+      }
+    },
+    {
+      "day": "2026-05-01",
+      "name": {
+        "en": "Labour Day",
+        "de": "Tag der Arbeit"
+      }
+    },
+    {
+      "day": "2026-05-25",
+      "name": {
+        "en": "Day after Buddha's Birthday",
+        "de": "Tag nach Buddhas Geburtstag"
+      }
+    },
+    {
+      "day": "2026-06-19",
+      "name": {
+        "en": "Tuen Ng Festival",
+        "de": "Drachenbootfest"
+      }
+    },
+    {
+      "day": "2026-07-01",
+      "name": {
+        "en": "Hong Kong SAR Establishment Day",
+        "de": "Gründungstag der SVR Hongkong"
+      }
+    },
+    {
+      "day": "2026-10-01",
+      "name": {
+        "en": "National Day",
+        "de": "Nationalfeiertag"
+      }
+    },
+    {
+      "day": "2026-10-19",
+      "name": {
+        "en": "Day after the Chung Yeung Festival",
+        "de": "Tag nach dem Chung-Yeung-Fest"
+      }
+    },
+    {
+      "day": "2026-12-24",
+      "name": {
+        "en": "Christmas Eve",
+        "de": "Heiligabend"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-12-25",
+      "name": {
+        "en": "Christmas Day",
+        "de": "1. Weihnachtstag"
+      }
+    },
+    {
+      "day": "2026-12-31",
+      "name": {
+        "en": "New Year's Eve",
+        "de": "Silvester"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-01-01",
+      "name": {
+        "en": "New Year's Day",
+        "de": "Neujahr"
+      }
+    },
+    {
+      "day": "2027-02-05",
+      "name": {
+        "en": "Lunar New Year's Eve",
+        "de": "Vorabend des chinesischen Neujahrs"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-02-08",
+      "name": {
+        "en": "Lunar New Year",
+        "de": "Chinesisches Neujahr"
+      }
+    },
+    {
+      "day": "2027-02-09",
+      "name": {
+        "en": "Lunar New Year",
+        "de": "Chinesisches Neujahr"
+      }
+    },
+    {
+      "day": "2027-03-26",
+      "name": {
+        "en": "Good Friday",
+        "de": "Karfreitag"
+      }
+    },
+    {
+      "day": "2027-03-29",
+      "name": {
+        "en": "Easter Monday",
+        "de": "Ostermontag"
+      }
+    },
+    {
+      "day": "2027-04-05",
+      "name": {
+        "en": "Ching Ming Festival",
+        "de": "Ching-Ming-Fest"
+      }
+    },
+    {
+      "day": "2027-05-13",
+      "name": {
+        "en": "Buddha's Birthday",
+        "de": "Buddhas Geburtstag"
+      }
+    },
+    {
+      "day": "2027-06-09",
+      "name": {
+        "en": "Tuen Ng Festival",
+        "de": "Drachenbootfest"
+      }
+    },
+    {
+      "day": "2027-07-01",
+      "name": {
+        "en": "Hong Kong SAR Establishment Day",
+        "de": "Gründungstag der SVR Hongkong"
+      }
+    },
+    {
+      "day": "2027-09-16",
+      "name": {
+        "en": "Day after the Mid-Autumn Festival",
+        "de": "Tag nach dem Mondfest"
+      }
+    },
+    {
+      "day": "2027-10-01",
+      "name": {
+        "en": "National Day",
+        "de": "Nationalfeiertag"
+      }
+    },
+    {
+      "day": "2027-10-08",
+      "name": {
+        "en": "Chung Yeung Festival",
+        "de": "Chung-Yeung-Fest"
+      }
+    },
+    {
+      "day": "2027-12-24",
+      "name": {
+        "en": "Christmas Eve",
+        "de": "Heiligabend"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-12-27",
+      "name": {
+        "en": "First weekday after Christmas Day",
+        "de": "Erster Werktag nach Weihnachten"
+      }
+    },
+    {
+      "day": "2027-12-31",
+      "name": {
+        "en": "New Year's Eve",
+        "de": "Silvester"
+      },
+      "early": true
+    }
+  ]
+}

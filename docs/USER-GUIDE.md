@@ -137,9 +137,12 @@ With **Protection** switched on in the challenge profile, wickwatch runs the sam
 **Schedules** (main menu) pause bots on weekends, on holidays and around economic news. A schedule has a time zone and any of:
 
 - a weekly pause, e.g. Friday 21:00 to Sunday 23:00;
-- holidays as whole days (a range or a single day, with an optional name);
+- **holiday calendars** of exchanges, to tick; if you like also the days the exchange closes early (e.g. Christmas Eve in the US);
+- your own holidays as whole days (a range or a single day, with an optional name);
 - one-off pauses from a day and time to another, e.g. for a broker's maintenance;
 - news pauses, once an economic calendar is set (`NEWS_CALENDAR_URL`, e.g. Forex Factory's; without it the form does not offer them): currencies (e.g. USD, EUR), high or medium-and-high impact, and the minutes before and after. The calendar is fetched hourly while a schedule uses news; it covers the current week.
+
+Calendars for NYSE/Nasdaq, Xetra/Frankfurt, London, Euronext, Tokyo and Hong Kong come with wickwatch; updates bring new years. **Holiday calendars** on the Schedules page shows their days and lets admins change them, e.g. for a broker that keeps other hours; your changes stay when an update brings new days. There you also create calendars of your own, by hand or from an `.ics` file (events that repeat count only once, on the day the file gives). When a calendar in use has no days for the coming year, an alert says so a month ahead. Each day pauses as a whole in the schedule's time zone, also one with an early close: a pause does not close positions, so a bot that closes its trades at the end of the day should not open any on a shortened day. CFD brokers often trade for part of an exchange's holiday. Markets with different holidays need a schedule each.
 
 The form shows the pauses of the next 14 days the rules make, and lets you tick the instances it pauses. An instance can have several schedules (also chosen on its **Configuration** tab) and is paused while any of them pauses. When a pause begins, wickwatch stops the running instances of the schedule (status **Paused**, no alert) and starts them again when it ends; overlapping pauses run on as one. Open positions and orders stay open, with their stop loss and take profit at the broker; the bots take them over when they start (see [BOT-CONTRACT.md](BOT-CONTRACT.md)). What you do by hand wins: an instance you start during a pause keeps running, one you stop stays stopped, and a new configuration applied without starting it starts when the pause ends. The emergency stop and the loss guard end a pause too: their instances stay stopped. Every pause and start is in the audit log.
 

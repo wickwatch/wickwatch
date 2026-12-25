@@ -318,7 +318,12 @@
       "not_found": "Nicht gefunden.",
       "already_paused": "wickwatch ist bereits pausiert.",
       "bot_running": "Auf diesem Konto läuft ein Bot; stoppe ihn zuerst.",
-      "positions_open": "Das Konto hat offene Positionen oder Pending Orders; schließe sie zuerst."
+      "positions_open": "Das Konto hat offene Positionen oder Pending Orders; schließe sie zuerst.",
+      "holiday_calendar_exists": "Einen Kalender mit diesem Namen gibt es schon.",
+      "holiday_calendar_not_found": "Einen Feiertagskalender im Zeitplan gibt es nicht mehr.",
+      "holiday_calendar_in_use": "Ein Zeitplan nutzt diesen Kalender; entferne ihn dort zuerst.",
+      "holiday_calendar_built_in": "Mitgelieferte Kalender lassen sich nicht löschen.",
+      "holiday_days_invalid": "Jeder Tag muss ein gültiges Datum sein und darf nur einmal vorkommen."
     }
   },
   "parameterIssue": {
@@ -436,7 +441,8 @@
     "challenge_guard": "Konto {subject} wurde um {since} automatisch gestoppt: {rule} hat die Schutzgrenze erreicht",
     "host_clock": "Die Server-Uhr geht um {offset} s falsch. Bots, Handelstage und der Tagesreset hängen an der Uhrzeit; prüfe die Zeitsynchronisation (NTP) des Hosts.",
     "platform_update": "Neue Version der Plattform verfügbar: {latest} (bisher {current}). Umstellen auf der Seite Algos.",
-    "wickwatch_update": "Neue wickwatch-Version verfügbar: {latest} (läuft: {current})."
+    "wickwatch_update": "Neue wickwatch-Version verfügbar: {latest} (läuft: {current}).",
+    "holiday_calendar_ending": "Der Feiertagskalender {subject} hat keine Tage für {year}: Zeitpläne, die ihn nutzen, pausieren dann nicht für Feiertage. Aktualisiere wickwatch oder trage die Tage ein."
   },
   "emergencyStop": {
     "title": "Notstopp",
@@ -1101,7 +1107,10 @@
       "system_pause": "wickwatch pausiert",
       "system_resume": "wickwatch fortgesetzt",
       "account_pause": "Konto pausiert",
-      "account_resume": "Konto fortgesetzt"
+      "account_resume": "Konto fortgesetzt",
+      "holiday_calendar_create": "Feiertagskalender angelegt",
+      "holiday_calendar_update": "Feiertagskalender geändert",
+      "holiday_calendar_delete": "Feiertagskalender gelöscht"
     },
     "groups": {
       "account": "Konten",
@@ -1116,7 +1125,8 @@
       "api_token": "API-Tokens",
       "parameter_template": "Parametervorlagen",
       "schedule": "Zeitpläne",
-      "platform": "Plattform"
+      "platform": "Plattform",
+      "holiday_calendar": "Feiertagskalender"
     },
     "period": "Zeitraum",
     "periods": {
@@ -1194,7 +1204,7 @@
     "toDay": "Pause endet am",
     "toTime": "Pause endet um",
     "holidays": "Feiertage",
-    "holidaysHint": "Ganze Tage in der Zeitzone des Zeitplans; für einen Tag das Ende leer lassen.",
+    "holidaysHint": "Eigene Tage: ganze Tage in der Zeitzone des Zeitplans; für einen Tag das Ende leer lassen.",
     "holidayFrom": "Erster Tag",
     "holidayTo": "Letzter Tag",
     "holidayName": "Name (optional)",
@@ -1248,7 +1258,49 @@
     "periodName": "Name (optional), z. B. Wartung",
     "periodAdd": "Einmalige Pause hinzufügen",
     "periodRemove": "Einmalige Pause entfernen",
-    "periodsSummary": "keine einmaligen Pausen | 1 einmalige Pause | {count} einmalige Pausen"
+    "periodsSummary": "keine einmaligen Pausen | 1 einmalige Pause | {count} einmalige Pausen",
+    "calendars": "Feiertagskalender",
+    "calendarsHint": "Ganze Tage in der Zeitzone des Zeitplans. CFD-Broker handeln an manchen davon trotzdem einen Teil des Tages.",
+    "earlyCloses": "Auch ganz pausieren, wenn die Börse früher schließt",
+    "upcoming": "Als Nächstes: {days}",
+    "noUpcoming": "Keine kommenden Tage in diesem Kalender.",
+    "calendarSummary": "{name}",
+    "calendarSummaryEarly": "{name} mit verkürzten Tagen",
+    "calendarsManage": "Feiertagskalender"
+  },
+  "holidayCalendars": {
+    "title": "Feiertagskalender",
+    "back": "← Zurück zu den Zeitplänen",
+    "intro": "Tage, an denen Börsen geschlossen sind oder früher schließen. Ein Zeitplan, der einen Kalender nutzt, pausiert seine Bots an diesen Tagen. Mitgelieferte Kalender bekommen neue Jahre mit wickwatch-Updates; was du darin änderst, bleibt.",
+    "add": "Neuer Kalender",
+    "edit": "Bearbeiten",
+    "editTitle": "{name} bearbeiten",
+    "none": "Noch keine Kalender.",
+    "included": "Mitgeliefert",
+    "usedBy": "Genutzt von: {names}",
+    "unused": "Von keinem Zeitplan genutzt.",
+    "count": "keine Tage | 1 Tag bis {last} | {count} Tage bis {last}",
+    "allDays": "Alle Tage",
+    "closed": "{day} {name}",
+    "early": "{day} {name} (schließt früher)",
+    "name": "Name",
+    "days": "Tage",
+    "day": "Tag",
+    "dayName": "Name des Tages",
+    "earlyBox": "Schließt früher",
+    "dayAdd": "Tag hinzufügen",
+    "dayRemove": "Tag entfernen",
+    "file": "Kalenderdatei (.ics)",
+    "fileHint": "Ergänzt die Liste unten um die Tage der Datei; vorhandene Tage bleiben. Prüfe sie vor dem Speichern.",
+    "imported": "Keine neuen Tage in der Datei. | 1 Tag ergänzt. | {count} Tage ergänzt.",
+    "importFailed": "Die Datei konnte nicht gelesen werden.",
+    "incomplete": "Jeder Tag braucht ein Datum und einen Namen.",
+    "create": "Anlegen",
+    "save": "Speichern",
+    "created": "Kalender {name} angelegt.",
+    "saved": "Kalender {name} gespeichert.",
+    "deleted": "Kalender {name} gelöscht.",
+    "deleteConfirm": "Kalender {name} löschen?"
   },
   "platform": {
     "title": "Plattform-Version",

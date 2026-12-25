@@ -7,6 +7,7 @@ import { ErrorBody } from "../plugins/errors";
 import { audit } from "../services/audit";
 import type { NewsCalendar } from "../services/news-calendar";
 import {
+  calendarMissing,
   instanceIds,
   invalidRules,
   listSchedules,
@@ -27,6 +28,9 @@ export const scheduleRoutes: FastifyPluginAsyncTypebox<{ db: Db; news: NewsCalen
     const name = input.name.trim();
     const problem = invalidRules(input.rules);
     if (problem) return { ok: false, status: 400, error: problem } as const;
+    if (await calendarMissing(db, input.rules)) {
+      return { ok: false, status: 404, error: "holiday_calendar_not_found" } as const;
+    }
     if (!name || (await scheduleNameTaken(db, name, except))) {
       return { ok: false, status: 409, error: "schedule_exists" } as const;
     }
@@ -83,7 +87,7 @@ export const scheduleRoutes: FastifyPluginAsyncTypebox<{ db: Db; news: NewsCalen
     async (request, reply) => {
       const problem = invalidRules(request.body.rules);
       if (problem) return reply.code(400).send({ error: problem });
-      return upcomingPauses(news, request.body.rules);
+      return upcomingPauses(db, news, request.body.rules);
     },
   );
 

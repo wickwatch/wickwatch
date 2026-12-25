@@ -4,6 +4,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+### Added
+- **Holiday calendars:** schedules can pause for the holidays of an exchange instead of days typed in one by one, on request also on days it closes early. Calendars for NYSE/Nasdaq, Xetra/Frankfurt, London, Euronext, Tokyo and Hong Kong come with wickwatch (`templates/holidays/`) and get new years with updates; your changes to them stay. Calendars of your own can be typed in or imported from an `.ics` file. An alert says when a calendar in use has no days for the coming year. Existing schedules stay as they are.
+
 ## 0.14.1 – 2026-12-25
 
 ### Fixed

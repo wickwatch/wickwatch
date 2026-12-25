@@ -144,6 +144,16 @@ export function weekdayName(locale: string, day: number): string {
 export const formatWhen = (locale: string, iso: string): string =>
   `${formatDateTime(locale, iso, "weekday")} ${formatDateTime(locale, iso)}`;
 
+/** A holiday's name in the dashboard's language. */
+export const holidayName = (locale: string, name: { en: string; de: string }): string =>
+  locale.startsWith("de") ? name.de : name.en;
+
+/** A calendar day (YYYY-MM-DD) with its weekday, e.g. "Fri 25.12.2026"; the same day in every time zone. */
+export function formatDay(locale: string, day: string): string {
+  const noon = new Date(`${day}T12:00:00`).toISOString();
+  return `${formatDateTime(locale, noon, "weekday")} ${formatDateTime(locale, noon, "day")}`;
+}
+
 const BROWSERS: [RegExp, string][] = [
   [/Edg(A|iOS)?\//, "Edge"],
   [/OPR\//, "Opera"],

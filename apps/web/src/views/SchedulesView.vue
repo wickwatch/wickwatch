@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Schedule } from "@wickwatch/core";
+import type { HolidayCalendar, Schedule } from "@wickwatch/core";
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { api } from "../api";
@@ -16,10 +16,16 @@ import { isAdmin } from "../session";
 /** Schedules pause bots on weekends, holidays and around news; an instance can have several (also on its Configuration tab). */
 const { t, locale } = useI18n();
 const schedules = ref<Schedule[]>([]);
+/** For the names of those the schedules use. */
+const calendars = ref<HolidayCalendar[]>([]);
 const loading = ref(true);
 
 async function load() {
-  schedules.value = await api.schedules();
+  [schedules.value, calendars.value] = await Promise.all([
+    api.schedules(),
+    // Only for names: without them the page still works.
+    api.holidayCalendars().catch(() => []),
+  ]);
 }
 const { busy, running, error, notice, run } = useAsyncAction({ reload: load });
 onMounted(async () => {
@@ -36,6 +42,11 @@ function summary(s: Schedule): string {
         from: `${weekdayName(locale.value, weekend.from.day)} ${weekend.from.time}`,
         to: `${weekdayName(locale.value, weekend.to.day)} ${weekend.to.time}`,
       }),
+    ...(s.rules.calendars ?? []).map(({ id, earlyCloses }) =>
+      t(earlyCloses ? "schedules.calendarSummaryEarly" : "schedules.calendarSummary", {
+        name: calendars.value.find((c) => c.id === id)?.name ?? t("schedules.calendars"),
+      }),
+    ),
     holidays.length && t("schedules.holidaysSummary", holidays.length),
     s.rules.periods?.length && t("schedules.periodsSummary", s.rules.periods.length),
     news &&
@@ -92,7 +103,10 @@ function confirmRemove() {
         class="head__action"
         @click="edit()"
       />
-      <p class="muted intro">{{ $t("schedules.intro") }}</p>
+      <p class="muted intro">
+        {{ $t("schedules.intro") }}
+        <RouterLink :to="{ name: 'holiday-calendars' }">{{ $t("schedules.calendarsManage") }}</RouterLink>
+      </p>
     </div>
     <p class="status" role="status" aria-live="polite">{{ notice }}</p>
     <p v-if="error" class="tone-negative" role="alert">{{ $t(error) }}</p>

@@ -1,5 +1,6 @@
 import Type from "typebox";
 import { TimeOfDay } from "./challenge";
+import { HolidayName } from "./holidays";
 
 // Schedules pause bot instances on weekends, holidays and around economic news (services/scheduler.ts on the server).
 
@@ -25,6 +26,10 @@ export const ScheduleRules = Type.Object({
   holidays: Type.Array(
     Type.Object({ from: Day, to: Type.Optional(Day), name: Type.Optional(Type.String({ maxLength: 100 })) }),
     { maxItems: 200 },
+  ),
+  /** Holiday calendars whose days pause too, as whole days; with `earlyCloses` also the days with an early close. */
+  calendars: Type.Optional(
+    Type.Array(Type.Object({ id: Type.Integer(), earlyCloses: Type.Boolean() }), { maxItems: 50 }),
   ),
   /** One-off pauses from a day and time to another, e.g. for a broker's maintenance. */
   periods: Type.Optional(
@@ -69,6 +74,8 @@ export const PauseWindow = Type.Object({
   reasons: Type.Array(PauseReason),
   /** The holidays' names and the news, e.g. "USD Non-Farm Employment Change". */
   labels: Type.Array(Type.String()),
+  /** The days of holiday calendars in it, by name. */
+  holidays: Type.Optional(Type.Array(HolidayName)),
 });
 export type PauseWindow = Type.Static<typeof PauseWindow>;
 
