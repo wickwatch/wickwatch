@@ -1,6 +1,7 @@
 import type { HolidayCalendar } from "@wickwatch/core";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import HolidayCalendarForm from "../src/components/HolidayCalendarForm.vue";
 import ScheduleForm from "../src/components/ScheduleForm.vue";
 import { i18n, setLocale } from "../src/i18n";
 import { router } from "../src/router";
@@ -83,6 +84,52 @@ describe("holiday calendars page", () => {
         },
       },
     ]);
+    wrapper.unmount();
+  });
+});
+
+describe("holiday calendar form", () => {
+  const open = () =>
+    mount(HolidayCalendarForm, {
+      props: { calendar, close: () => undefined },
+      global: { plugins: [i18n, router] },
+      attachTo: document.body,
+    });
+
+  it("marks the row that lacks something and focuses it, without sending", async () => {
+    const wrapper = open();
+    await wrapper.find(".add").trigger("click");
+    await wrapper.trigger("submit");
+    await flushPromises();
+    const rows = wrapper.findAll(".row");
+    expect(rows.map((r) => r.text().includes("Enter a date and a name."))).toEqual([false, false, true]);
+    expect(document.activeElement).toBe(rows[2]?.find("input").element);
+    expect(sent).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it("says which day was removed and focuses the next one", async () => {
+    const wrapper = open();
+    await wrapper.find(".row .btn--danger").trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll(".row")).toHaveLength(1);
+    expect(wrapper.text()).toMatch(/24.*2026 removed\.|12\/24\/2026 removed\./);
+    expect(document.activeElement).toBe(wrapper.find(".row .btn--danger").element);
+    await wrapper.find(".row .btn--danger").trigger("click");
+    await flushPromises();
+    expect(document.activeElement).toBe(wrapper.find(".add").element);
+    wrapper.unmount();
+  });
+
+  it("does not take a file without events for one with nothing new", async () => {
+    const wrapper = open();
+    const input = wrapper.find("input[type=file]");
+    Object.defineProperty(input.element, "files", { value: [new File(["<html>Log in</html>"], "days.ics")] });
+    await input.trigger("change");
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain("No events found");
+    });
+    expect(wrapper.text()).not.toContain("No new days");
     wrapper.unmount();
   });
 });

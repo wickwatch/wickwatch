@@ -113,7 +113,7 @@ function confirmRemove() {
     <AppSpinner v-if="loading" />
 
     <template v-else>
-      <section v-if="!schedules.length" class="panel card">
+      <section v-if="!schedules.length && !error" class="panel card">
         <p class="muted">{{ $t("schedules.none") }}</p>
       </section>
       <section v-for="s in schedules" :key="s.id" class="panel card schedule" :aria-label="s.name">

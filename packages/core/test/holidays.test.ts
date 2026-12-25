@@ -72,6 +72,44 @@ describe("parseIcs", () => {
     ]);
     expect(parseIcs("not a calendar")).toEqual([]);
   });
+
+  const event = (...lines: string[]) => ["BEGIN:VEVENT", ...lines, "END:VEVENT"].join("\n");
+  it.each([
+    ["Early May bank holiday", false],
+    ["Yearly closing", false],
+    ["Market closes early", true],
+    ["Early market close", true],
+    ["Christmas Holiday half day", true],
+    ["Verkürzter Handel", true],
+    ["Börse schließt früher", true],
+  ])("takes %j as an early close: %s", (title, early) => {
+    expect(parseIcs(event("DTSTART:20270503", `SUMMARY:${title}`))).toEqual([day("2027-05-03", title, early)]);
+  });
+
+  it("keeps the event's title when its reminder has one", () => {
+    const alarm = ["BEGIN:VALARM", "SUMMARY:Alarm notification", "END:VALARM"];
+    expect(parseIcs(event("DTSTART:20261224", "SUMMARY:Early close", ...alarm))).toEqual([
+      day("2026-12-24", "Early close", true),
+    ]);
+  });
+
+  it("reads a time whose zone has a colon in its name", () => {
+    const start = 'DTSTART;TZID="(UTC-05:00) Eastern Time (US & Canada)":20261224T130000';
+    expect(parseIcs(event(start, "SUMMARY:A"))).toEqual([day("2026-12-24", "A")]);
+  });
+
+  it("takes all days of an event with times; an end at midnight is after the last one", () => {
+    const days = (end: string) =>
+      parseIcs(event("DTSTART:20270208T000000", `DTEND:${end}`, "SUMMARY:A")).map((d) => d.day);
+    expect(days("20270210T000000")).toEqual(["2027-02-08", "2027-02-09"]);
+    expect(days("20270210T120000")).toEqual(["2027-02-08", "2027-02-09", "2027-02-10"]);
+  });
+
+  it("puts times in UTC on the day it is in the file's time zone, else in the given one", () => {
+    const ics = event("DTSTART:20270325T230000Z", "DTEND:20270326T230000Z", "SUMMARY:Good Friday");
+    expect(parseIcs(ics, "Europe/Berlin")).toEqual([day("2027-03-26", "Good Friday")]);
+    expect(parseIcs(`X-WR-TIMEZONE:Europe/Berlin\n${ics}`)).toEqual([day("2027-03-26", "Good Friday")]);
+  });
 });
 
 describe("nextHolidays", () => {

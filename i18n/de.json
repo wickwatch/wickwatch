@@ -410,7 +410,8 @@
       "account_error": "Konto {subject} ist wieder erreichbar",
       "challenge_limit": "Konto {subject}: {rule} wieder unter der Warnschwelle",
       "challenge_inactive": "Konto {subject} hat wieder gehandelt",
-      "host_clock": "Die Server-Uhr geht wieder richtig"
+      "host_clock": "Die Server-Uhr geht wieder richtig",
+      "holiday_calendar_ending": "Der Feiertagskalender {subject} hat Tage für {year} oder wird von keinem Zeitplan mehr genutzt"
     },
     "removed": {
       "instance": "Erledigt: {subject} wurde entfernt",
@@ -1266,7 +1267,8 @@
     "noUpcoming": "Keine kommenden Tage in diesem Kalender.",
     "calendarSummary": "{name}",
     "calendarSummaryEarly": "{name} mit verkürzten Tagen",
-    "calendarsManage": "Feiertagskalender"
+    "calendarsManage": "Feiertagskalender",
+    "calendarsKept": "Der bisher gewählte Kalender bleibt gewählt. | Die {count} bisher gewählten Kalender bleiben gewählt."
   },
   "holidayCalendars": {
     "title": "Feiertagskalender",
@@ -1293,14 +1295,16 @@
     "file": "Kalenderdatei (.ics)",
     "fileHint": "Ergänzt die Liste unten um die Tage der Datei; vorhandene Tage bleiben. Prüfe sie vor dem Speichern.",
     "imported": "Keine neuen Tage in der Datei. | 1 Tag ergänzt. | {count} Tage ergänzt.",
-    "importFailed": "Die Datei konnte nicht gelesen werden.",
-    "incomplete": "Jeder Tag braucht ein Datum und einen Namen.",
+    "importFailed": "Keine Termine gefunden: Das ist keine Kalenderdatei (.ics) oder eine leere.",
+    "incomplete": "Gib ein Datum und einen Namen ein.",
     "create": "Anlegen",
     "save": "Speichern",
     "created": "Kalender {name} angelegt.",
     "saved": "Kalender {name} gespeichert.",
     "deleted": "Kalender {name} gelöscht.",
-    "deleteConfirm": "Kalender {name} löschen?"
+    "deleteConfirm": "Kalender {name} löschen?",
+    "row": "Tag {n}",
+    "dayRemoved": "{day} entfernt."
   },
   "platform": {
     "title": "Plattform-Version",

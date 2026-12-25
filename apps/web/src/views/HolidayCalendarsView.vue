@@ -10,7 +10,7 @@ import ConfirmDialog from "../components/ConfirmDialog.vue";
 import HolidayCalendarForm from "../components/HolidayCalendarForm.vue";
 import IconButton from "../components/IconButton.vue";
 import { useAsyncAction } from "../composables/useAsyncAction";
-import { formatDay, holidayName } from "../format";
+import { formatDay, holidayName, today } from "../format";
 import { isAdmin } from "../session";
 
 /** The days exchanges are closed or close early, for the schedules: calendars that come with wickwatch and own ones. */
@@ -33,8 +33,7 @@ const dayText = (d: HolidayCalendar["days"][number]) =>
     name: holidayName(locale.value, d.name),
   });
 const UPCOMING = 5;
-const upcoming = (c: HolidayCalendar) =>
-  nextHolidays(c.days, new Date().toISOString().slice(0, 10), UPCOMING).map(dayText).join(" · ");
+const upcoming = (c: HolidayCalendar) => nextHolidays(c.days, today(), UPCOMING).map(dayText).join(" · ");
 const count = (c: HolidayCalendar) => {
   const last = c.days.at(-1);
   return t("holidayCalendars.count", { last: last ? formatDay(locale.value, last.day) : "" }, c.days.length);
@@ -47,23 +46,29 @@ function edit(calendar?: HolidayCalendar) {
   dirty.value = false;
   editing.value = calendar ? { calendar } : {};
 }
+/** The saved calendar comes back from the server; the list takes it without loading all again. */
 function saved(calendar: HolidayCalendar) {
   const isNew = !editing.value?.calendar;
   editing.value = undefined;
-  void run(async () => undefined, {
-    done: () => t(isNew ? "holidayCalendars.created" : "holidayCalendars.saved", { name: calendar.name }),
-  });
+  calendars.value = [...calendars.value.filter((c) => c.id !== calendar.id), calendar].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  error.value = undefined;
+  notice.value = t(isNew ? "holidayCalendars.created" : "holidayCalendars.saved", { name: calendar.name });
 }
 
 const removing = ref<HolidayCalendar>();
-function confirmRemove() {
+const title = ref<HTMLElement>();
+async function confirmRemove() {
   const calendar = removing.value;
   removing.value = undefined;
   if (!calendar) return;
-  void run(() => api.deleteHolidayCalendar(calendar.id), {
+  await run(() => api.deleteHolidayCalendar(calendar.id), {
     as: `remove-${String(calendar.id)}`,
     done: () => t("holidayCalendars.deleted", { name: calendar.name }),
   });
+  // Its button is gone with the card.
+  title.value?.focus();
 }
 </script>
 
@@ -71,7 +76,7 @@ function confirmRemove() {
   <div class="page">
     <RouterLink :to="{ name: 'schedules' }" class="back">{{ $t("holidayCalendars.back") }}</RouterLink>
     <div class="head">
-      <h1>{{ $t("holidayCalendars.title") }}</h1>
+      <h1 ref="title" tabindex="-1">{{ $t("holidayCalendars.title") }}</h1>
       <IconButton
         v-if="isAdmin"
         icon="plus"
@@ -87,7 +92,7 @@ function confirmRemove() {
     <AppSpinner v-if="loading" />
 
     <template v-else>
-      <section v-if="!calendars.length" class="panel card">
+      <section v-if="!calendars.length && !error" class="panel card">
         <p class="muted">{{ $t("holidayCalendars.none") }}</p>
       </section>
       <section v-for="c in calendars" :key="c.id" class="panel card calendar" :aria-label="c.name">
@@ -125,7 +130,9 @@ function confirmRemove() {
           {{ upcoming(c) ? $t("schedules.upcoming", { days: upcoming(c) }) : $t("schedules.noUpcoming") }}
         </p>
         <details v-if="c.days.length" class="meta">
-          <summary>{{ $t("holidayCalendars.allDays") }}</summary>
+          <summary :aria-label="$t('table.actionOn', { action: $t('holidayCalendars.allDays'), name: c.name })">
+            {{ $t("holidayCalendars.allDays") }}
+          </summary>
           <ul class="days">
             <li v-for="d in c.days" :key="d.day">{{ dayText(d) }}</li>
           </ul>

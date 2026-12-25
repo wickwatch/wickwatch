@@ -1,3 +1,5 @@
+import { isTimeZone, tradingDayKey } from "@wickwatch/core/trading-day";
+
 // Locale-aware formatting with Intl. Pure functions, so they are easy to test.
 
 const MINUS = "−";
@@ -143,6 +145,10 @@ export function weekdayName(locale: string, day: number): string {
 /** A time with its weekday, e.g. "Fri 23.10.2026, 21:00", for pauses that span days. */
 export const formatWhen = (locale: string, iso: string): string =>
   `${formatDateTime(locale, iso, "weekday")} ${formatDateTime(locale, iso)}`;
+
+/** Today's calendar day (YYYY-MM-DD) in a time zone, by default the browser's. */
+export const today = (timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone): string =>
+  tradingDayKey(new Date(), "00:00", isTimeZone(timeZone) ? timeZone : "UTC");
 
 /** A holiday's name in the dashboard's language. */
 export const holidayName = (locale: string, name: { en: string; de: string }): string =>

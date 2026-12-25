@@ -2,9 +2,9 @@
 import type { HolidayCalendar, PauseWindow, Schedule, ScheduleInput, ScheduleRules } from "@wickwatch/core";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { api } from "../api";
+import { api, errorKey } from "../api";
 import { useAsyncAction } from "../composables/useAsyncAction";
-import { formatDay, holidayName, weekdayName } from "../format";
+import { formatDay, holidayName, today, weekdayName } from "../format";
 import { nextHolidays } from "@wickwatch/core/holidays";
 import { isTimeZone } from "@wickwatch/core/trading-day";
 import { system } from "../system";
@@ -37,19 +37,19 @@ const useCalendars = ref((initial?.calendars ?? []).map((c) => c.id));
 // Pausing for early closes is the default: a bot that closes its trades at the end of the day misses it on those days.
 const skipEarly = ref((initial?.calendars ?? []).filter((c) => !c.earlyCloses).map((c) => c.id));
 const calendars = ref<HolidayCalendar[]>([]);
-const calendarsError = ref(false);
+const calendarsError = ref<string>();
 onMounted(async () => {
   try {
     calendars.value = await api.holidayCalendars();
-  } catch {
+  } catch (e) {
     // The ones chosen before stay chosen.
-    calendarsError.value = true;
+    calendarsError.value = errorKey(e);
   }
 });
 /** How many of a calendar's next days the form names. */
 const UPCOMING = 5;
 const upcoming = (calendar: HolidayCalendar) =>
-  nextHolidays(calendar.days, new Date().toISOString().slice(0, 10), UPCOMING)
+  nextHolidays(calendar.days, today(timezone.value), UPCOMING)
     .map((d) =>
       t(d.early ? "holidayCalendars.early" : "holidayCalendars.closed", {
         day: formatDay(locale.value, d.day),
@@ -110,7 +110,12 @@ const rules = computed<ScheduleRules>(() => ({
       ...(h.name.trim() ? { name: h.name.trim() } : {}),
     })),
   ...(useCalendars.value.length
-    ? { calendars: useCalendars.value.map((id) => ({ id, earlyCloses: !skipEarly.value.includes(id) })) }
+    ? {
+        // In a fixed order, so unticking and ticking again is no change.
+        calendars: [...useCalendars.value]
+          .sort((a, b) => a - b)
+          .map((id) => ({ id, earlyCloses: !skipEarly.value.includes(id) })),
+      }
     : {}),
   ...(periods.value.some((p) => p.from && p.to)
     ? {
@@ -233,8 +238,11 @@ function submit() {
     <fieldset class="group">
       <legend>{{ $t("schedules.calendars") }}</legend>
       <p class="muted hint">{{ $t("schedules.calendarsHint") }}</p>
-      <p v-if="calendarsError" class="tone-warning">{{ $t("error.api.network") }}</p>
-      <div v-for="c in calendars" :key="c.id" class="calendar">
+      <p v-if="calendarsError" class="tone-warning" role="alert">
+        {{ $t(calendarsError) }}
+        <template v-if="useCalendars.length">{{ $t("schedules.calendarsKept", useCalendars.length) }}</template>
+      </p>
+      <div v-for="c in calendars" :key="c.id" class="calendar" role="group" :aria-label="c.name">
         <label class="check"><input v-model="useCalendars" type="checkbox" :value="c.id" /> {{ c.name }}</label>
         <template v-if="useCalendars.includes(c.id)">
           <label class="check">
