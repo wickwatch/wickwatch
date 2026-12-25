@@ -4,6 +4,8 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.14.1 – 2026-12-25
+
 ### Fixed
 - Algos: **Update instances** and **File under…** did nothing on a click; their dialogs open again.
 
