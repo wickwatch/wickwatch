@@ -264,6 +264,35 @@ describe("buildStatistics", () => {
   });
 });
 
+describe("tags", () => {
+  const items = [
+    item(10, { tags: ["News", "Late"] }),
+    item(-4, { tags: ["Late"] }, { symbol: "US30" }),
+    item(1),
+    item(2, { tags: [] }),
+  ];
+
+  it("count a trade in the group of each, and those without in one of their own", () => {
+    const { groups, total, tags } = buildStatistics(items);
+    expect(groups.tag.map((g) => [g.key, g.name, g.stats.trades, g.stats.money[0]?.net])).toEqual([
+      ["Late", "Late", 2, 6],
+      ["News", "News", 1, 10],
+      [",", undefined, 2, 3],
+    ]);
+    expect(total.trades).toBe(4);
+    expect(tags).toEqual([{ key: "Late", name: "Late" }, { key: "News", name: "News" }, { key: "," }]);
+  });
+
+  it("filter in any spelling, by any of several, and together with other filters", () => {
+    const nets = (tag: string[], symbol?: string[]) =>
+      filterDeals(items, { filters: { tag, symbol } }).map((i) => i.deal.pnl);
+    expect(nets(["NEWS"])).toEqual([10]);
+    expect(nets(["news", ","])).toEqual([10, 1, 2]);
+    expect(nets(["late"], ["US30"])).toEqual([-4]);
+    expect(nets([" "])).toEqual([]);
+  });
+});
+
 describe("dealsCsv", () => {
   const trade = item(
     10.5,
@@ -291,7 +320,7 @@ describe("dealsCsv", () => {
     expect(head).toMatch(/^closed_at;opened_at;time_zone;/);
     expect(line).toBe(
       '2026-10-01 10:15:30;2026-10-01 08:00:00;Europe/Berlin;1;Main;alpha;"Sample; Bot";GER40;buy;1;100;90;110,5;' +
-        `10,5;-0,2;-0,1;10,2;USD;1,02;"'=HYPERLINK(""x"")";p1;d1`,
+        `10,5;-0,2;-0,1;10,2;USD;1,02;"'=HYPERLINK(""x"")";p1;d1;;`,
     );
     // An opening without costs changes nothing.
     expect(more).toEqual([]);
@@ -306,6 +335,13 @@ describe("dealsCsv", () => {
     expect(label("\n=1+1;y")).toContain(`"\n'=1+1;y"`);
     expect(label("\t=1+1")).toContain("\t'=1+1");
     expect(label("my-bot+1")).toContain(",my-bot+1,");
+  });
+
+  it("has the tags and the note, also defused", () => {
+    const noted = item(1, { tags: ["Late", "News"], note: '-1R\n=SUM("a")' });
+    const [head, ...rest] = lines(dealsCsv([noted], { timeZone: "UTC" }));
+    expect(head).toMatch(/,tags,note$/);
+    expect(rest.join("\r\n")).toMatch(/,"Late, News","'-1R\n'=SUM\(""a""\)"$/);
   });
 
   it("adds up to the net of the statistics, costs of openings included", () => {

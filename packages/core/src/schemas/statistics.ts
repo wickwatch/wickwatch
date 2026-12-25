@@ -5,7 +5,7 @@ import { DealStats } from "./instance";
 /**
  * What the figures are grouped and filtered by. `bot` is an algo in all its versions, on whatever instances it ran;
  * `side` is the direction of the position; `month` is the one the trades closed in, as their result counts then;
- * `weekday` and `hour` are those they were opened in.
+ * `weekday` and `hour` are those they were opened in; `tag` is what people noted, and a trade with several counts for each.
  */
 export const StatisticsDimension = Type.Union([
   Type.Literal("bot"),
@@ -16,6 +16,7 @@ export const StatisticsDimension = Type.Union([
   Type.Literal("month"),
   Type.Literal("weekday"),
   Type.Literal("hour"),
+  Type.Literal("tag"),
 ]);
 export type StatisticsDimension = Type.Static<typeof StatisticsDimension>;
 
@@ -48,7 +49,7 @@ export const TradeGroup = Type.Object({
   /**
    * A `month` is a year and month, e.g. "2026-12". A `weekday` is a number, "0" for Sunday, and so is an `hour`, "0" to
    * "23". Missing for the trades of no instance (manual ones, unclear ones) in `bot` and `instance`, and for those without
-   * a known opening time in `weekday` and `hour`.
+   * a known opening time in `weekday` and `hour`, and those without a tag in `tag` (`key` ",").
    */
   name: Type.Optional(Type.String()),
   /** The account number, for `instance` and `account`, and a `bot` that counts by its instance. */
@@ -96,14 +97,17 @@ export const Statistics = Type.Object({
     /** From Monday on. */
     weekday: Type.Array(TradeGroup),
     hour: Type.Array(TradeGroup),
+    /** By name, those without a tag last. A trade is in the group of each of its tags, so they do not add up to the total. */
+    tag: Type.Array(TradeGroup),
   }),
   /** Weekday by hour, only those with trades and in no order; trades without a known opening time are not in it. */
   heatmap: Type.Array(HeatmapCell),
-  /** What to filter by: the bots, instances, symbols and months (oldest first) with trades in the range and accounts, whatever else is filtered. */
+  /** What to filter by: the bots, instances, symbols, months (oldest first) and tags with trades in the range and accounts, whatever else is filtered. */
   bots: Type.Array(StatisticsOption),
   instances: Type.Array(StatisticsOption),
   symbols: Type.Array(StatisticsOption),
   months: Type.Array(StatisticsOption),
+  tags: Type.Array(StatisticsOption),
   /** The time zone of `month`, `weekday` and `hour`. */
   timeZone: Type.String(),
   /** The accounts asked for that miss trades of the range. */

@@ -7,17 +7,18 @@ import {
   round2,
   toIsoTime,
   tradeGroupStats,
+  type JournalCalendar,
   type StatisticsDeal,
   type Trade,
   type Trades,
+  tradingDayKey,
+  groupBy,
 } from "@wickwatch/core";
-import { tagKey } from "@wickwatch/core/rules";
-import { positionKey, readEntries } from "./journal";
 import { instanceFinder, loadDeals, missingTrades, type StatisticsDeps, type StatisticsQuery } from "./statistics";
 
 export interface TradesQuery extends StatisticsQuery {
-  /** Only trades with one of these tags, in any spelling. */
-  tags?: string[] | undefined;
+  /** Only trades closed on this day, e.g. "2026-12-03", in the time zone of the query. */
+  day?: string | undefined;
   /** Only trades with (or without) a note. */
   withNote?: boolean | undefined;
   /** `next` of the page before. */
@@ -39,30 +40,23 @@ function readCursor(cursor: string): Place {
   return [time, account, id.join("~")];
 }
 
+const dayOf = ({ deal }: StatisticsDeal, timeZone?: string) => tradingDayKey(new Date(deal.time), "00:00", timeZone);
+
 /**
  * The closed trades the statistics count, newest first and in pages, with their notes and tags; undefined for an unknown
  * account. Like the statistics, without asking the broker.
  */
 export async function loadTrades(
   deps: StatisticsDeps,
-  { tags, withNote, before, limit, ...query }: TradesQuery,
+  { day, withNote, before, limit, ...query }: TradesQuery,
   now = new Date(),
 ): Promise<Trades | undefined> {
   const read = await loadDeals(deps, query, now);
   if (!read) return undefined;
-  const { from, instances, loaded, items } = read;
-  const ids = new Map(loaded.map(({ entry }) => [entry.number, entry.id]));
-  const entries = await readEntries(deps.db, [...ids.values()]);
-  const entryOf = ({ account, deal }: StatisticsDeal) =>
-    entries.get(positionKey(ids.get(account.number) ?? 0, deal.positionId));
-
-  const wanted = new Set(tags?.map(tagKey));
+  const { from, instances, items } = read;
   const matching = filterDeals(items, query)
-    .filter((item) => {
-      const entry = entryOf(item);
-      if (withNote !== undefined && withNote !== !!entry?.note) return false;
-      return !wanted.size || !!entry?.tags.some((name) => wanted.has(tagKey(name)));
-    })
+    .filter((item) => withNote === undefined || withNote === !!item.note)
+    .filter((item) => day === undefined || day === dayOf(item, query.timeZone))
     .sort((a, b) => compare(placeOf(b), placeOf(a)));
   // An opening is no trade, but its commission counts in the net.
   const trades = matching.filter(({ deal }) => deal.pnl !== 0);
@@ -76,14 +70,13 @@ export async function loadTrades(
   const last = page.at(-1);
 
   const find = instanceFinder(instances, deps.labelPrefix);
-  const { bots, instances: instanceOptions, symbols, months, timeZone } = buildStatistics(items, query);
+  const { bots, instances: instanceOptions, symbols, months, tags, timeZone } = buildStatistics(items, query);
   return {
     range: { ...(from ? { from: toIsoTime(from) } : {}), to: toIsoTime(now) },
     timeZone,
     total: tradeGroupStats(matching.reverse()),
     trades: page.map((item): Trade => {
-      const { deal, account, instance, algo } = item;
-      const entry = entryOf(item);
+      const { deal, account, instance, algo, tags = [], note } = item;
       const existing = find(account.number, instance);
       const [risk, r] = [dealRisk(deal), dealR(deal)];
       return {
@@ -98,8 +91,8 @@ export async function loadTrades(
         ...(existing ? { ref: existing.ref } : {}),
         ...(existing?.period !== undefined ? { period: existing.period } : {}),
         ...(algo !== undefined ? { algo } : {}),
-        tags: entry?.tags ?? [],
-        ...(entry?.note ? { note: entry.note } : {}),
+        tags: [...tags],
+        ...(note ? { note } : {}),
       };
     }),
     ...(last && end < rest.length ? { next: placeOf(last).join("~") } : {}),
@@ -107,6 +100,34 @@ export async function loadTrades(
     instances: instanceOptions,
     symbols,
     months,
+    tags,
     incomplete: missingTrades(read, deps.pause, now),
   };
+}
+
+/** Results, trades and notes per day of a month; undefined for an unknown account. */
+export async function loadCalendar(
+  deps: StatisticsDeps,
+  {
+    month,
+    withNote,
+    filters,
+    timeZone = "UTC",
+  }: Pick<TradesQuery, "filters" | "timeZone" | "withNote"> & { month: string },
+): Promise<JournalCalendar | undefined> {
+  const read = await loadDeals(deps, { filters }, new Date());
+  if (!read) return undefined;
+  const matching = filterDeals(read.items, { timeZone, filters: { ...filters, month: [month] } })
+    .filter((item) => withNote === undefined || withNote === !!item.note)
+    .sort((a, b) => compare(placeOf(a), placeOf(b)));
+  const days = [...groupBy(matching, (item) => dayOf(item, timeZone))].map(([day, own]) => {
+    const { trades, money } = tradeGroupStats(own);
+    return {
+      day,
+      trades,
+      notes: own.filter(({ deal, note }) => deal.pnl !== 0 && note).length,
+      money: money.map(({ currency, net }) => ({ currency, net })),
+    };
+  });
+  return { month, timeZone, days: days.filter(({ trades, money }) => trades || money.some(({ net }) => net)) };
 }

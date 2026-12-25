@@ -1,7 +1,7 @@
 import Type from "typebox";
 import { JournalEntry } from "./journal";
 import { TradeDeal } from "./instance";
-import { Statistics } from "./statistics";
+import { CurrencyStats, Statistics } from "./statistics";
 
 /** A closed deal of any account, with what it belongs to and what people noted on its position. */
 export const Trade = Type.Object({
@@ -31,6 +31,26 @@ export const Trades = Type.Object({
   trades: Type.Array(Trade),
   /** For the next page, as `before`; missing on the last one. */
   next: Type.Optional(Type.String()),
-  ...Type.Pick(Statistics, ["bots", "instances", "symbols", "months", "incomplete"]).properties,
+  ...Type.Pick(Statistics, ["bots", "instances", "symbols", "months", "tags", "incomplete"]).properties,
 });
 export type Trades = Type.Static<typeof Trades>;
+
+/** The trades of a calendar month by the day they closed on. */
+export const JournalCalendar = Type.Object({
+  /** "2026-12" */
+  month: Type.String(),
+  timeZone: Type.String(),
+  /** In their order; only those with trades or costs. */
+  days: Type.Array(
+    Type.Object({
+      /** "2026-12-03" */
+      day: Type.String(),
+      trades: Type.Integer({ minimum: 0 }),
+      /** How many of the trades have a note. */
+      notes: Type.Integer({ minimum: 0 }),
+      /** One entry per account currency, the one with the most trades first. */
+      money: Type.Array(Type.Pick(CurrencyStats, ["currency", "net"])),
+    }),
+  ),
+});
+export type JournalCalendar = Type.Static<typeof JournalCalendar>;

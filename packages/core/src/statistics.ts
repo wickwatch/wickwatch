@@ -1,5 +1,5 @@
 import { groupBy } from "./group-by";
-import { algoBaseName, algoFamilyKey } from "./rules";
+import { algoBaseName, algoFamilyKey, tagKey, UNTAGGED } from "./rules";
 import type { CurrencyStats, Deal, TradeGroup, TradeGroupStats, Statistics, StatisticsDimension } from "./schemas";
 import { dealResult, dealStats, round2 } from "./stats";
 import { zonedDay, zonedParts } from "./trading-day";
@@ -12,6 +12,9 @@ export interface StatisticsDeal {
   instance?: string | undefined;
   /** Name of the algo that instance ran when the trade opened, if known. */
   algo?: string | undefined;
+  /** Noted on its position. */
+  tags?: readonly string[] | undefined;
+  note?: string | undefined;
 }
 
 /** The largest fall of the summed-up results from their high so far (or from 0), for deals in the order they closed. */
@@ -95,8 +98,8 @@ export interface StatisticsOptions {
 /** Key of a trade without a known opening time, as weekday and hour. */
 const UNKNOWN_OPENING = "unknown";
 
-/** The key a trade has in each dimension. */
-function keysIn(timeZone: string): Record<StatisticsDimension, (item: StatisticsDeal) => string> {
+/** The key a trade has in each dimension but `tag`, where it can have several. */
+function keysIn(timeZone: string): Record<Exclude<StatisticsDimension, "tag">, (item: StatisticsDeal) => string> {
   const byOpening =
     (read: (opened: Date) => number) =>
     ({ deal }: StatisticsDeal) =>
@@ -116,16 +119,23 @@ function keysIn(timeZone: string): Record<StatisticsDimension, (item: Statistics
   };
 }
 
+const tagsOf = ({ tags }: StatisticsDeal): readonly string[] => (tags?.length ? tags : [UNTAGGED]);
+
 /** The trades that match the filters: one of the keys in each dimension that has some. */
 export function filterDeals(
   items: StatisticsDeal[],
   { timeZone = "UTC", filters = {} }: StatisticsOptions = {},
 ): StatisticsDeal[] {
   const keys = keysIn(timeZone);
-  const checks = (Object.keys(keys) as StatisticsDimension[]).flatMap((dimension) => {
+  const checks = (Object.keys(keys) as (keyof typeof keys)[]).flatMap((dimension) => {
     const wanted = new Set(filters[dimension]);
     return wanted.size ? [(item: StatisticsDeal) => wanted.has(keys[dimension](item))] : [];
   });
+  if (filters.tag?.length) {
+    const inOneSpelling = (tag: string) => (tag === UNTAGGED ? tag : tagKey(tag));
+    const wanted = new Set(filters.tag.map(inOneSpelling));
+    checks.push((item) => tagsOf(item).some((tag) => wanted.has(inOneSpelling(tag))));
+  }
   return checks.length ? items.filter((item) => checks.every((check) => check(item))) : items;
 }
 
@@ -133,11 +143,17 @@ export function filterDeals(
 export function buildStatistics(
   items: StatisticsDeal[],
   { timeZone = "UTC", filters }: StatisticsOptions = {},
-): Pick<Statistics, "total" | "groups" | "heatmap" | "bots" | "instances" | "symbols" | "months" | "timeZone"> {
+): Pick<
+  Statistics,
+  "total" | "groups" | "heatmap" | "bots" | "instances" | "symbols" | "months" | "tags" | "timeZone"
+> {
   const all = [...items].sort((a, b) => a.deal.time.localeCompare(b.deal.time));
   const sorted = filterDeals(all, { timeZone, filters });
   const keys = keysIn(timeZone);
-  const describe: Record<StatisticsDimension, (last: StatisticsDeal) => Pick<TradeGroup, "name" | "account">> = {
+  const describe: Record<
+    Exclude<StatisticsDimension, "tag">,
+    (last: StatisticsDeal) => Pick<TradeGroup, "name" | "account">
+  > = {
     bot: ({ instance, algo, account }) => {
       if (instance === undefined) return {};
       return algo ? { name: algoBaseName(algo) } : { name: instance, account: account.number };
@@ -151,13 +167,29 @@ export function buildStatistics(
     hour: (i) => opening(keys.hour(i)),
   };
   const opening = (name: string) => (name === UNKNOWN_OPENING ? {} : { name });
+  const byKey = (dimension: StatisticsDimension, from: StatisticsDeal[]) => {
+    if (dimension !== "tag") return groupBy(from, keys[dimension]);
+    const tagged = groupBy(
+      from.flatMap((item) => tagsOf(item).map((tag) => ({ tag, item }))),
+      ({ tag }) => tag,
+    );
+    return new Map([...tagged].map(([tag, own]) => [tag, own.map(({ item }) => item)]));
+  };
   const groups = (dimension: StatisticsDimension, from = sorted): TradeGroup[] =>
-    [...groupBy(from, keys[dimension])].flatMap(([key, own]) => {
+    [...byKey(dimension, from)].flatMap(([key, own]) => {
       const stats = tradeGroupStats(own);
       const last = own.at(-1);
       // Openings alone are no trades yet.
-      return last && stats.trades > 0 ? [{ key, ...describe[dimension](last), stats }] : [];
+      if (!last || !stats.trades) return [];
+      const named = dimension === "tag" ? (key === UNTAGGED ? {} : { name: key }) : describe[dimension](last);
+      return [{ key, ...named, stats }];
     });
+  const byName = <T extends { name?: string | undefined }>(list: T[]) =>
+    list.sort((a, b) =>
+      a.name === undefined || b.name === undefined
+        ? Number(a.name === undefined) - Number(b.name === undefined)
+        : a.name.localeCompare(b.name),
+    );
   /** In the order of `rank`; the trades without a known opening time last. */
   const inOrder = (list: TradeGroup[], rank = (value: number) => value) => {
     const order = ({ name }: TradeGroup) => (name === undefined ? Infinity : rank(Number(name)));
@@ -194,12 +226,14 @@ export function buildStatistics(
       month: groups("month"),
       weekday: inOrder(groups("weekday"), (day) => (day + 6) % 7),
       hour: inOrder(groups("hour")),
+      tag: byName(groups("tag")),
     },
     heatmap,
     bots: options("bot"),
     instances: options("instance"),
     symbols: options("symbol"),
     months: options("month"),
+    tags: byName(options("tag")),
     timeZone,
   };
 }

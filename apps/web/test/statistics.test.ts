@@ -48,6 +48,7 @@ const STATS: Statistics = {
       group(undefined, 3, [money("USD", -5)]),
     ],
     hour: [group("9", 40, [money("USD", 1)])],
+    tag: [group("News", 40, [money("USD", 1)]), { ...group(undefined, 60, [money("USD", 9)]), key: "," }],
   },
   heatmap: [
     {
@@ -72,6 +73,7 @@ const STATS: Statistics = {
   instances: [{ key: '["none"]' }, { key: '["instance","1111111","alpha"]', name: "alpha", account: "1111111" }],
   symbols: ["NAS100", "USTEC"].map((name) => ({ key: name, name })),
   months: ["2026-11", "2026-12"].map((name) => ({ key: name, name })),
+  tags: [{ key: "News", name: "News" }, { key: "," }],
   timeZone: "Europe/Berlin",
   incomplete: [
     { number: "2222222", displayName: "Paused", older: true, paused: true, until: "2026-11-01T12:00:00.000Z" },
@@ -158,6 +160,22 @@ describe("StatisticsView", () => {
     expect(wrapper.find('[role="status"]').text()).toMatch(
       /95 trades.*about Paused · 2222222 on .* because of a pause.*Warning.*still missing/s,
     );
+  });
+
+  it("compares and filters by tag, also trades without one", async () => {
+    await router.push("/statistics?tag=NEWS&tag=news&tag=%20");
+    const { wrapper, click, names } = await render();
+    expect(searches).toEqual(["?days=90&tag=NEWS"]);
+    expect(wrapper.findAll(".chip").map((c) => c.text())).toEqual(["Tag: News"]);
+    await router.push("/statistics?by=tag");
+    await flushPromises();
+    expect(names()).toEqual(["Without a tag", "News", "Total"]);
+    expect(wrapper.text()).toContain("do not add up to the total");
+    await wrapper.get('[aria-label="Only Without a tag"]').trigger("click");
+    await flushPromises();
+    expect(new URLSearchParams(searches.at(-1)).get("tag")).toBe(",");
+    await click("Symbol");
+    expect(wrapper.findAll(".chip").map((c) => c.text())).toEqual(["Tag: Without a tag"]);
   });
 
   it("links to the trades of the selection", async () => {

@@ -1,4 +1,4 @@
-import type { JournalEntry, Trade, Trades } from "@wickwatch/core";
+import type { JournalCalendar, JournalEntry, Trade, Trades } from "@wickwatch/core";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../src/api";
@@ -40,6 +40,7 @@ const page = (trades: Trade[], extra: Partial<Trades> = {}): Trades => ({
   instances: [],
   symbols: [{ key: "GER40", name: "GER40" }],
   months: [],
+  tags: [{ key: "News", name: "News" }, { key: "," }],
   incomplete: [],
   ...extra,
 });
@@ -179,7 +180,9 @@ describe("JournalView", () => {
 
   it("names the trade on its button", async () => {
     const { wrapper } = await render();
-    expect(wrapper.get("tbody button").attributes("aria-label")).toMatch(/^Details: GER40, 12\/03\/2026/);
+    expect(wrapper.get("tbody button").attributes("aria-label")).toMatch(
+      /^Details: GER40, 12\/03\/2026.*, Main · 1111111$/,
+    );
   });
 
   it("says next to the button that more trades did not load, but not for the filter before", async () => {
@@ -238,14 +241,6 @@ describe("JournalView", () => {
     expect(rows().map((text) => text.includes("Too early"))).toEqual([true, false]);
   });
 
-  it("does not take tags that did not load for none", async () => {
-    vi.spyOn(api, "journalTags").mockRejectedValue(new Error("network"));
-    const { wrapper } = await render();
-    const field = wrapper.findAll(".filter").find((f) => f.get("span").text() === "Tag")!;
-    await field.get("button").trigger("click");
-    expect(field.text()).toContain("Not loaded.");
-  });
-
   it("asks again in UTC for each of two requests in a time zone the server does not know", async () => {
     const zones: string[] = [];
     const refused = () => new Response(JSON.stringify({ error: "invalid_timezone" }), { status: 400 });
@@ -274,5 +269,116 @@ describe("JournalView", () => {
     expect(zones).toEqual(["Mars/Base", "Mars/Base", "UTC", "UTC"]);
     expect(rows()).toHaveLength(1);
     expect(wrapper.find("[role=alert]").exists()).toBe(false);
+  });
+
+  it("offers a tag as soon as a trade has it", async () => {
+    vi.spyOn(api, "saveJournalEntry").mockResolvedValue({ note: "", tags: ["Late"], revision: 1 });
+    const { wrapper } = await render();
+    await wrapper.get("tbody tr").trigger("click");
+    await flushPromises();
+    await wrapper.get(".journal textarea").setValue("x");
+    await wrapper.get(".journal form").trigger("submit");
+    await flushPromises();
+    const field = wrapper.findAll(".filter").find((f) => f.get("span").text() === "Tag")!;
+    await field.get("button").trigger("click");
+    expect(field.findAll("label").map((l) => l.text())).toEqual(expect.arrayContaining(["Late", "News"]));
+  });
+
+  it("shows a note saved while a list from before it was on its way", async () => {
+    vi.spyOn(api, "saveJournalEntry").mockResolvedValue({ note: "Too early", tags: [], revision: 1 });
+    const { wrapper, rows, button } = await render();
+    let late: (page: Trades) => void = () => undefined;
+    answer = () => new Promise<Trades>((resolve) => (late = resolve));
+    await button("Show more")!.trigger("click");
+    await flushPromises();
+    await wrapper.get("tbody tr").trigger("click");
+    await flushPromises();
+    await wrapper.get(".journal textarea").setValue("Too early");
+    await wrapper.get(".journal form").trigger("submit");
+    await flushPromises();
+    late(page([trade("1", { positionId: "p3" })]));
+    await flushPromises();
+    expect(rows().map((text) => text.includes("Too early"))).toEqual([true, false, true]);
+  });
+
+  describe("calendar", () => {
+    const CALENDAR: JournalCalendar = {
+      month: "2026-12",
+      timeZone: "Europe/Berlin",
+      days: [
+        { day: "2026-12-01", trades: 2, notes: 1, money: [{ currency: "EUR", net: 120.4 }] },
+        { day: "2026-12-31", trades: 1, notes: 0, money: [{ currency: "EUR", net: -3.5 }] },
+      ],
+    };
+    let months: string[];
+    beforeEach(() => {
+      months = [];
+      vi.spyOn(api, "journalCalendar").mockImplementation((month, { filters }) => {
+        months.push([month, ...(filters.symbol ?? [])].join(" "));
+        return Promise.resolve(CALENDAR);
+      });
+    });
+
+    it("shows the days of the month from Monday on, with result, trades and notes, and the month's trades", async () => {
+      await router.push("/journal?calendar=2026-12&days=30&month=2026-01&symbol=GER40");
+      const { wrapper } = await render();
+      expect(months).toEqual(["2026-12 GER40"]);
+      expect(asked).toEqual(["symbol=GER40&month=2026-12"]);
+      const days = wrapper.findAll(".day");
+      expect(days).toHaveLength(31);
+      // 1 December 2026 is a Tuesday.
+      expect(days[0]!.element.closest("td")?.cellIndex).toBe(1);
+      expect(days[0]!.attributes("aria-label")).toBe("December 1, 2026, +120.40 EUR, 2 trades, 1 with a note");
+      expect(days[0]!.text()).toMatch(/1.*\+120.*2 trades/s);
+      expect(days[30]!.text()).toContain("−3.50");
+      expect(days[1]!.element.tagName).toBe("SPAN");
+      expect(wrapper.text()).toContain("Net EUR");
+      // Neither the time range nor the month filter applies here.
+      expect(wrapper.findAll("button").some((b) => b.text() === "90 days")).toBe(false);
+      expect(wrapper.findAll(".chip").map((c) => c.text())).toEqual(["Symbol: GER40"]);
+    });
+
+    it("lists the trades of a day, of the month on the second click, and goes to other months", async () => {
+      await router.push("/journal?calendar=2026-12");
+      const { wrapper } = await render();
+      const first = () => wrapper.get("button.day");
+      await first().trigger("click");
+      await flushPromises();
+      expect(asked.at(-1)).toBe("day=2026-12-01");
+      expect(first().attributes("aria-pressed")).toBe("true");
+      expect(wrapper.text()).toContain("December 1, 2026");
+      expect(months).toHaveLength(1);
+      await first().trigger("click");
+      await flushPromises();
+      expect(asked.at(-1)).toBe("month=2026-12");
+      await first().trigger("click");
+      await wrapper.get('[aria-label="Previous month"]').trigger("click");
+      await flushPromises();
+      expect([asked.at(-1), months.at(-1)]).toEqual(["month=2026-11", "2026-11"]);
+      expect(router.currentRoute.value.query).toEqual({ calendar: "2026-11" });
+    });
+
+    it("begins with the month filtered by, and goes back to the list with its filters", async () => {
+      await router.push("/journal?month=2026-10");
+      const { button } = await render();
+      await button("Calendar")!.trigger("click");
+      await flushPromises();
+      expect(months).toEqual(["2026-10"]);
+      await button("List")!.trigger("click");
+      await flushPromises();
+      expect(asked.at(-1)).toBe("days=90&month=2026-10");
+    });
+
+    it("says that it did not load, and ignores a month or day that cannot exist", async () => {
+      await router.push("/journal?calendar=2026-13&day=2026-12-01");
+      const { wrapper } = await render();
+      expect(months).toEqual([]);
+      expect(asked).toEqual(["days=90"]);
+      vi.spyOn(api, "journalCalendar").mockRejectedValue(new ApiError(503, "unavailable"));
+      await router.push("/journal?calendar=2026-12&day=2026-11-01");
+      await flushPromises();
+      expect(asked.at(-1)).toBe("month=2026-12");
+      expect(wrapper.find("[role=alert]").exists()).toBe(true);
+    });
   });
 });

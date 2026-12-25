@@ -1,5 +1,5 @@
 import type { StatisticsDimension, StatisticsOption } from "@wickwatch/core";
-import { JOURNAL, MONTH_KEY, uniqueTags } from "@wickwatch/core/rules";
+import { JOURNAL, MONTH_KEY, tagKey, tagName, UNTAGGED } from "@wickwatch/core/rules";
 import { computed, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter, type LocationQuery } from "vue-router";
@@ -19,10 +19,11 @@ export const DIMENSIONS = [
   "month",
   "weekday",
   "hour",
+  "tag",
 ] as const satisfies readonly StatisticsDimension[];
-/** What trades are filtered by: the dimensions of the statistics and, in the journal, what is noted on them. */
-export type FilterKind = StatisticsDimension | "tag" | "withNote";
-export const JOURNAL_KINDS = [...DIMENSIONS, "tag", "withNote"] as const satisfies readonly FilterKind[];
+/** What trades are filtered by: the dimensions of the statistics and, in the journal, whether they have a note. */
+export type FilterKind = StatisticsDimension | "withNote";
+export const JOURNAL_KINDS = [...DIMENSIONS, "withNote"] as const satisfies readonly FilterKind[];
 export type Filters = Partial<Record<FilterKind, string[]>>;
 
 /** From Monday on, as keys; trades without a known opening time are "unknown" in both. */
@@ -38,15 +39,15 @@ export const FIXED: Partial<Record<FilterKind, string[]>> = {
 /** Whether an address may name this key; the server refuses a month, tag or fixed key that cannot exist. */
 const isKey = (kind: FilterKind, key: string) => {
   if (kind === "month") return MONTH_KEY.test(key);
-  if (kind === "tag") return key.length <= JOURNAL.tag;
+  if (kind === "tag") return key === UNTAGGED || (tagName(key) !== "" && key.length <= JOURNAL.tag);
   return key !== "" && (FIXED[kind]?.includes(key) ?? true);
 };
 export const isTime = (kind: FilterKind) => kind === "month" || kind === "weekday" || kind === "hour";
 
 interface Selection {
   days: Range;
-  /** What the statistics compare by, as the address has it. */
-  by: string | undefined;
+  /** What else the page keeps in the address, as it is there. */
+  extra: Record<string, string | undefined>;
   filters: Filters;
 }
 
@@ -57,18 +58,23 @@ export const filterQuery = ({ days, filters }: Pick<Selection, "days" | "filters
 });
 
 /**
- * Time range and filters of the page `name`. They are kept in the address, so they survive a reload and coming back,
+ * Time range and filters of the page `name`, and what else it keeps by the names in `extras`. They are kept in the address, so they survive a reload and coming back,
  * and can be bookmarked.
  */
-export function useTradeFilters(name: string, kinds: readonly FilterKind[]) {
+export function useTradeFilters(name: string, kinds: readonly FilterKind[], extras: readonly string[]) {
   const route = useRoute();
   const router = useRouter();
   function read(query: LocationQuery): Selection {
     const values = (key: string) => [query[key] ?? []].flat().filter((v) => v !== null);
-    const keysOf = (kind: FilterKind) => (kind === "tag" ? uniqueTags(values(kind)) : [...new Set(values(kind))]);
+    const keysOf = (kind: FilterKind) => {
+      const keys = [...new Set(values(kind))];
+      if (kind !== "tag") return keys;
+      // The same tag in another spelling.
+      return keys.filter((key, i) => keys.findIndex((other) => tagKey(other) === tagKey(key)) === i);
+    };
     return {
       days: RANGES.find((r) => String(r) === values("days")[0]) ?? DEFAULT_RANGE,
-      by: values("by")[0],
+      extra: Object.fromEntries(extras.map((key) => [key, values(key)[0]])),
       filters: Object.fromEntries(kinds.map((kind) => [kind, keysOf(kind).filter((key) => isKey(kind, key))])),
     };
   }
@@ -83,8 +89,8 @@ export function useTradeFilters(name: string, kinds: readonly FilterKind[]) {
   function select(change: Partial<Selection>) {
     // At once, not only when the address has changed: the next click builds on it.
     selection.value = { ...selection.value, ...change };
-    const { by } = selection.value;
-    const query = { ...filterQuery(selection.value), ...(by === undefined ? {} : { by }) };
+    const extra = Object.entries(selection.value.extra).filter(([, value]) => value !== undefined);
+    const query = { ...filterQuery(selection.value), ...Object.fromEntries(extra) };
     void router.replace({ query }).then((failure) => {
       // Refused to keep a note that is being typed: then the choice does not count either.
       if (isNavigationFailure(failure, NavigationFailureType.aborted)) selection.value = read(route.query);
@@ -107,7 +113,7 @@ export function useTradeFilters(name: string, kinds: readonly FilterKind[]) {
   }
   return {
     days: computed(() => selection.value.days),
-    by: computed(() => selection.value.by),
+    extra: computed(() => selection.value.extra),
     filters: computed(() => selection.value.filters),
     select,
     /** For a reset. */
@@ -125,6 +131,7 @@ export function useTradeLabels() {
     if (kind === "side") return t(`trade.${key}`);
     if (kind === "withNote") return t(key === "true" ? "journal.withNote" : "journal.withoutNote");
     if (kind === "month") return monthName(locale.value, key);
+    if (kind === "tag") return key === UNTAGGED ? t("statistics.untagged") : (name ?? key);
     if (isTime(kind)) {
       if (key === "unknown") return t("statistics.noOpening");
       if (kind === "weekday") return weekdayName(locale.value, Number(key));

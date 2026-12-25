@@ -166,6 +166,9 @@ export const isUpToDate = (instance: Parameters<typeof onlySettingsDiffer>[0]): 
 export const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** Limits of a journal entry (the note and tags of a trade). */
+/** A calendar day, e.g. "2026-12-03". */
+export const DAY_KEY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
 export const JOURNAL = { note: 5000, tags: 20, tag: 40 } as const;
 
 /** A journal tag as it is stored: no commas, as they separate tags where they are typed; empty if nothing is left. */
@@ -177,6 +180,9 @@ export const tagName = (raw: string): string =>
 
 /** Tags with the same key are the same tag: "News" and "news". */
 export const tagKey = (name: string): string => tagName(name).toLowerCase();
+
+/** Stands for "without a tag" where trades are grouped and filtered by tag: no tag can be named so, as none has a comma. */
+export const UNTAGGED = ",";
 
 /** The tags of a text or list, cleaned, each once in its first spelling. */
 export function uniqueTags(raw: readonly string[]): string[] {

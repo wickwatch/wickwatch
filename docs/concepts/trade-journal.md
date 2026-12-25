@@ -1,6 +1,6 @@
 # Trade journal, months and AI evaluation
 
-Status: steps 1 to 3 built (months, statistics over MCP, notes and tags on a trade, the journal page and `list_trades`); tags in the statistics and the calendar are not.
+Status: built, in the four steps below.
 
 ## Goal
 

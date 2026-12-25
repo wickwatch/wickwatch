@@ -16,6 +16,7 @@ import type { Db } from "../db";
 import type { DealStore } from "./deal-store";
 import type { GlobalPauseService } from "./global-pause";
 import { loadAlgoTimes } from "./instance-algos";
+import { positionKey, readEntries } from "./journal";
 import { loadOverrides, loadRemembered } from "./overrides";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -39,7 +40,7 @@ export interface StatisticsQuery {
 }
 
 /**
- * The stored deals of the range with the instance and algo they belong to; undefined for an unknown account. Of the
+ * The stored deals of the range with the instance and algo they belong to and what is noted on them; undefined for an unknown account. Of the
  * filters only the accounts apply here.
  */
 export async function loadDeals(
@@ -52,7 +53,11 @@ export async function loadDeals(
   if (wanted?.some((number) => !known.some((e) => e.number === number))) return undefined;
   const entries = known.filter((e) => !wanted || wanted.includes(e.number));
   const from = days === undefined ? undefined : new Date(now.getTime() - days * DAY_MS);
-  const [instances, overrides, remembered, algoOf, loaded] = await Promise.all([
+  const [entriesOf, instances, overrides, remembered, algoOf, loaded] = await Promise.all([
+    readEntries(
+      db,
+      entries.map((e) => e.id),
+    ),
     runtime.list(),
     loadOverrides(db, brokerId),
     loadRemembered(db, brokerId),
@@ -69,11 +74,14 @@ export async function loadDeals(
   const items = loaded.flatMap(({ entry, deals }) =>
     deals.map((deal): StatisticsDeal => {
       const instance = attributor.owner(entry.number, deal);
+      const noted = entriesOf.get(positionKey(entry.id, deal.positionId));
       return {
         deal,
         account: { number: entry.number, displayName: entry.displayName, currency: entry.currency },
         instance,
         algo: instance === undefined ? undefined : algoOf(entry.id, instance, deal.openedAt ?? deal.time),
+        tags: noted?.tags,
+        note: noted?.note || undefined,
       };
     }),
   );

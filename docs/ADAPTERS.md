@@ -23,7 +23,7 @@ The core only knows these interfaces. Adapters translate to and from a concrete 
 | `holidays.ts` | Holiday calendars: `nextHolidays()`, `orderedDays()`, `mergeDays()` (new days from a file, the user's changes stay), `parseIcs()` |
 | `risk.ts` | `dealRisk()`, `dealR()`, `withRisk()`: risk in money and % and the result in R from `entryPrice` and `initialStopLoss`; `positionRisk()`, `withPositionR()`: the same for open positions at their current price |
 | `stats.ts` | `dealStats()`: key figures of a list of deals (win rate, profit factor, average and total R …) |
-| `statistics.ts` | `buildStatistics()`: key figures of closed deals per bot, instance, symbol, account, side, month of the closing, and weekday and hour of the opening (also crossed, as a heatmap), filtered by any of them, money per currency (pure); `filterDeals()`: the deals that match such filters; `botKey()`, `maxDrawdown()`, `longestStreaks()` |
+| `statistics.ts` | `buildStatistics()`: key figures of closed deals per bot, instance, symbol, account, side, month of the closing, weekday and hour of the opening (also crossed, as a heatmap) and journal tag, filtered by any of them, money per currency (pure); `filterDeals()`: the deals that match such filters; `botKey()`, `maxDrawdown()`, `longestStreaks()` |
 | `deals-csv.ts` | `dealsCsv()`: closed deals as a CSV file, times in a time zone, with a decimal point or comma (pure) |
 | `money.ts` | `dealResult()` (P&L plus commission and swap), `tradeCosts()`, `positionGross()` and `positionCosts()` (an open position's P&L before costs and the costs, from `grossPnl` or commission and swap), `round2()` |
 | `instance-detail.ts` | `buildInstanceDetail()`: one instance with its positions, orders, deals and figures (pure) |

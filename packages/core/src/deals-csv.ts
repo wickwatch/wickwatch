@@ -33,6 +33,8 @@ const COLUMNS = [
   "label",
   "position_id",
   "deal_id",
+  "tags",
+  "note",
 ] as const;
 
 /** Closed trades as a CSV file, one line per deal that changed the balance, so `net` adds up to the statistics' net. */
@@ -53,7 +55,7 @@ export function dealsCsv(items: readonly StatisticsDeal[], { timeZone, decimalCo
     const safe = value.replace(/(^|[,;\t\r\n])([\s"]*)(?=[=+\-@])/g, "$1$2'");
     return /[",;\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
   };
-  const line = ({ deal, account, instance, algo }: StatisticsDeal) => {
+  const line = ({ deal, account, instance, algo, tags, note }: StatisticsDeal) => {
     const fields: Record<(typeof COLUMNS)[number], string> = {
       closed_at: time(deal.time),
       opened_at: time(deal.openedAt),
@@ -77,6 +79,9 @@ export function dealsCsv(items: readonly StatisticsDeal[], { timeZone, decimalCo
       label: text(deal.label),
       position_id: text(deal.positionId),
       deal_id: text(deal.id),
+      // No tag has a comma.
+      tags: text(tags?.join(", ")),
+      note: text(note),
     };
     return COLUMNS.map((column) => fields[column]).join(separator);
   };

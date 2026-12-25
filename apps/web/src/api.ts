@@ -35,6 +35,7 @@ import type {
   InstanceStatus,
   LogFilter,
   LogPeriod,
+  JournalCalendar,
   JournalEntry,
   JournalInput,
   LogSearchResult,
@@ -158,7 +159,7 @@ export interface TotpSetup {
 /** Without `days` all trades; `filters` has the keys to keep per dimension, all of one without any. */
 export interface StatisticsQuery {
   days?: number;
-  filters: Partial<Record<StatisticsDimension | "tag" | "withNote", readonly string[]>>;
+  filters: Partial<Record<StatisticsDimension | "withNote", readonly string[]>>;
   timeZone: string;
 }
 const statisticsParams = ({ days, filters, timeZone }: StatisticsQuery) =>
@@ -167,6 +168,13 @@ const statisticsParams = ({ days, filters, timeZone }: StatisticsQuery) =>
     ...Object.entries(filters).flatMap(([dimension, keys]) => keys.map((key) => [dimension, key])),
     ["timeZone", timeZone],
   ]).toString();
+
+function journalParams({ filters: { withNote = [], ...filters }, ...query }: StatisticsQuery) {
+  const params = new URLSearchParams(statisticsParams({ ...query, filters }));
+  // Both is all.
+  if (withNote.length === 1) params.set("withNote", withNote[0] ?? "");
+  return params;
+}
 
 export const api = {
   session: () => request<SessionInfo>("auth/session"),
@@ -197,13 +205,16 @@ export const api = {
   accountDeals: (number: string, days: number) =>
     request<AccountDeals>(`accounts/${encodeURIComponent(number)}/deals?days=${String(days)}`),
   statistics: (query: StatisticsQuery) => request<Statistics>(`statistics?${statisticsParams(query)}`),
-  /** One page, newest first; `before` is `next` of the one before. */
-  trades: ({ filters: { withNote = [], ...filters }, ...query }: StatisticsQuery, before?: string) => {
-    const params = new URLSearchParams(statisticsParams({ ...query, filters }));
-    // Both is all.
-    if (withNote.length === 1) params.set("withNote", withNote[0] ?? "");
+  /** One page, newest first; `before` is `next` of the one before, `day` the only day wanted. */
+  trades: (query: StatisticsQuery, { day, before }: { day?: string | undefined; before?: string | undefined } = {}) => {
+    const params = journalParams(query);
+    if (day !== undefined) params.set("day", day);
     if (before !== undefined) params.set("before", before);
     return request<Trades>(`trades?${params.toString()}`);
+  },
+  journalCalendar: (month: string, query: StatisticsQuery) => {
+    const params = journalParams({ ...query, filters: { ...query.filters, month: [month] } });
+    return request<JournalCalendar>(`journal/calendar?${params.toString()}`);
   },
   tradesCsv: async (query: StatisticsQuery, decimal: "point" | "comma") => {
     const res = await respond(`statistics/trades.csv?${statisticsParams(query)}&decimal=${decimal}`);
