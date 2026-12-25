@@ -284,6 +284,12 @@ async function refocus(index: number) {
   if (next) next.focus();
   else focusFilters();
 }
+async function choose(d: StatisticsDimension, keys: string[]) {
+  setFilter(d, keys);
+  await nextTick();
+  // With a single account its filter goes with the last value, and the focus with it.
+  if (!filterFields.value.some((f) => f.dimension === d)) focusFilters();
+}
 function removeChip({ dimension: d, key }: { dimension: StatisticsDimension; key: string }, index: number) {
   setFilter(
     d,
@@ -373,7 +379,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
         :options="f.options"
         :loaded="!!offers"
         :model-value="f.chosen"
-        @update:model-value="setFilter(f.dimension, $event)"
+        @update:model-value="choose(f.dimension, $event)"
       />
     </div>
     <div v-if="chips.length" ref="chipList" class="buttons" role="group" :aria-label="$t('statistics.filters')">
