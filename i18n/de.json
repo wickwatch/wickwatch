@@ -324,7 +324,8 @@
       "holiday_calendar_not_found": "Einen Feiertagskalender im Zeitplan gibt es nicht mehr.",
       "holiday_calendar_in_use": "Ein Zeitplan nutzt diesen Kalender; entferne ihn dort zuerst.",
       "holiday_calendar_built_in": "Mitgelieferte Kalender lassen sich nicht löschen.",
-      "holiday_days_invalid": "Jeder Tag muss ein gültiges Datum sein und darf nur einmal vorkommen."
+      "holiday_days_invalid": "Jeder Tag muss ein gültiges Datum sein und darf nur einmal vorkommen.",
+      "journal_changed": "Der Eintrag wurde inzwischen geändert. Dein Text ist nicht gespeichert: Kopiere, was du brauchst, und lade dann die gespeicherte Fassung."
     }
   },
   "parameterIssue": {
@@ -712,7 +713,7 @@
     "remove": "Entfernen",
     "saved": "Gespeichert.",
     "removed": "Entfernt.",
-    "removeAccountConfirm": "Konto {name} ({number}) aus wickwatch entfernen? Beim Broker ändert sich nichts; Challenge-Profil und erfasste Handelstage werden gelöscht.",
+    "removeAccountConfirm": "Konto {name} ({number}) aus wickwatch entfernen? Beim Broker ändert sich nichts; Challenge-Profil, erfasste Handelstage, gespeicherte Trades und deine Notizen und Tags dazu werden gelöscht.",
     "removeLoginConfirm": "Login {label} entfernen? Das verschlüsselte Passwort wird gelöscht.",
     "addAccount": "Konto hinzufügen",
     "needLogin": "Lege zuerst unten einen Broker-Login an.",
@@ -1180,7 +1181,8 @@
       "account_resume": "Konto fortgesetzt",
       "holiday_calendar_create": "Feiertagskalender angelegt",
       "holiday_calendar_update": "Feiertagskalender geändert",
-      "holiday_calendar_delete": "Feiertagskalender gelöscht"
+      "holiday_calendar_delete": "Feiertagskalender gelöscht",
+      "journal_update": "Notiz oder Tags eines Trades geändert"
     },
     "groups": {
       "account": "Konten",
@@ -1196,7 +1198,8 @@
       "parameter_template": "Parametervorlagen",
       "schedule": "Zeitpläne",
       "platform": "Plattform",
-      "holiday_calendar": "Feiertagskalender"
+      "holiday_calendar": "Feiertagskalender",
+      "journal": "Trade-Journal"
     },
     "period": "Zeitraum",
     "periods": {
@@ -1415,5 +1418,19 @@
     "nothingApplied": "Keine Instanz geändert.",
     "resultLost": "wickwatch wurde neu gestartet, bevor das Ergebnis hier angezeigt wurde; es ist daher unbekannt. Prüfe die hier noch gelisteten Instanzen.",
     "resultReplaced": "Jemand hat die Einstellungen erneut angewendet, bevor das Ergebnis hier angezeigt wurde; es ist daher unbekannt."
+  },
+  "journal": {
+    "title": "Journal",
+    "note": "Notiz",
+    "notePlaceholder": "Was war an diesem Trade besonders?",
+    "tags": "Tags",
+    "tagsHint": "Enter oder ein Komma fügt ein Tag hinzu. Teilschließungen einer Position teilen sich Notiz und Tags.",
+    "tooMany": "Höchstens {max} Tags.",
+    "removeTag": "Tag entfernen: {tag}",
+    "saved": "Gespeichert.",
+    "loadSaved": "Gespeicherte Fassung laden",
+    "updatedBy": "Zuletzt geändert {time} von {user}",
+    "updated": "Zuletzt geändert {time}",
+    "loaded": "Gespeicherte Fassung geladen."
   }
 }

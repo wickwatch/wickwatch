@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { InstanceDetail } from "@wickwatch/core";
 import { isUp } from "@wickwatch/core/rules";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, errorKey } from "../api";
 import type { Notice } from "../composables/notice";
@@ -30,6 +30,17 @@ const ranges = computed<Range[]>(() => {
   return older || props.days === "all" ? [...RANGES, "all"] : [...RANGES];
 });
 
+/** Their section stays while details are open: a note may be typed there when the last of them goes. */
+const excludedOpen = ref({ positions: false, deals: false });
+const historyTitle = ref<HTMLElement>();
+/** When the section goes with its details, the focus moves to the section above instead of being lost. */
+async function onExcludedDrawer(kind: "positions" | "deals", open: boolean) {
+  const focused = document.activeElement !== document.body;
+  excludedOpen.value[kind] = open;
+  await nextTick();
+  const gone = !props.data.excludedPositions.length && !props.data.excludedDeals.length;
+  if (!open && gone && focused && document.activeElement === document.body) historyTitle.value?.focus();
+}
 const notice = ref<Notice>();
 const { busy, closing, cancelling, closeMessage, cancelMessage, closePosition, cancelOrder } = useTradeActions(
   () => props.data.account?.number,
@@ -97,9 +108,8 @@ async function toggleAttribution(positionId: string, restore: boolean) {
 
     <section class="panel card" aria-labelledby="positions-title">
       <h2 id="positions-title">{{ $t("instance.positions") }}</h2>
-      <p v-if="!data.positions.length" class="muted">{{ $t("instance.noPositions") }}</p>
       <TradeTables
-        v-else
+        :empty="$t('instance.noPositions')"
         kind="positions"
         :account="data.account?.number"
         :period="data.instance.period"
@@ -114,9 +124,8 @@ async function toggleAttribution(positionId: string, restore: boolean) {
 
     <section class="panel card" aria-labelledby="orders-title">
       <h2 id="orders-title">{{ $t("instance.pendingOrders") }}</h2>
-      <p v-if="!data.pendingOrders.length" class="muted">{{ $t("instance.noOrders") }}</p>
       <TradeTables
-        v-else
+        :empty="$t('instance.noOrders')"
         kind="orders"
         :orders="data.pendingOrders"
         :can-cancel="isAdmin"
@@ -126,10 +135,9 @@ async function toggleAttribution(positionId: string, restore: boolean) {
     </section>
 
     <section class="panel card" aria-labelledby="history-title">
-      <h2 id="history-title">{{ $t("instance.history") }}</h2>
-      <p v-if="!data.deals.length" class="muted">{{ $t("chart.noTrades") }}</p>
+      <h2 id="history-title" ref="historyTitle" tabindex="-1">{{ $t("instance.history") }}</h2>
       <TradeTables
-        v-else
+        :empty="$t('chart.noTrades')"
         kind="deals"
         :account="data.account?.number"
         :period="data.instance.period"
@@ -141,7 +149,7 @@ async function toggleAttribution(positionId: string, restore: boolean) {
     </section>
 
     <section
-      v-if="data.excludedPositions.length || data.excludedDeals.length"
+      v-if="data.excludedPositions.length || data.excludedDeals.length || excludedOpen.positions || excludedOpen.deals"
       class="panel card"
       aria-labelledby="excluded-title"
     >
@@ -153,20 +161,20 @@ async function toggleAttribution(positionId: string, restore: boolean) {
         </summary>
         <p class="muted card__hint">{{ $t("attribution.excludedHint") }}</p>
         <TradeTables
-          v-if="data.excludedPositions.length"
           kind="positions"
           :account="data.account?.number"
           :positions="data.excludedPositions"
+          @drawer="onExcludedDrawer('positions', $event)"
           :can-attribute="isAdmin"
           excluded
           :busy="busy"
           @attribution="toggleAttribution($event, true)"
         />
         <TradeTables
-          v-if="data.excludedDeals.length"
           kind="deals"
           :account="data.account?.number"
           :deals="data.excludedDeals"
+          @drawer="onExcludedDrawer('deals', $event)"
           :can-attribute="isAdmin"
           excluded
           :busy="busy"

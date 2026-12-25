@@ -1,6 +1,6 @@
 # Trade journal, months and AI evaluation
 
-Status: step 1 built (months, statistics over MCP); the journal is not.
+Status: steps 1 and 2 built (months, statistics over MCP, notes and tags on a trade); the journal page and tags in the statistics are not.
 
 ## Goal
 
@@ -20,7 +20,7 @@ Three parts that build on each other:
 | One place that shows everything about a trade | `TradeDetail.vue` |
 | Read-only access for AI clients | MCP endpoint with API tokens |
 
-Still missing: a list of all trades across accounts, and a place for notes and tags.
+Still missing: a list of all trades across accounts.
 
 ## Months
 
@@ -63,9 +63,9 @@ Through MCP, not inside wickwatch: no API key to keep, no provider to choose, an
 
 ## Where it goes
 
-- Database: one migration, `journal_entries` (account, position, note, time of the change), `tags` and the link between them. Removed with the account, part of the backups.
+- Database: one migration, `journal_entries` (account, position, note, revision, who changed it when), `journal_tags` and the link between them, `journal_entry_tags`. Removed with the account, part of the backups.
 - Core: `month` and `tag` in `statistics.ts`; a trade can have several keys in a dimension, so far it has exactly one.
-- Server: `GET /trades`, `GET /journal/calendar`, `GET` and `PUT /accounts/:number/positions/:id/journal`, `GET /tags`. A `PUT` on an entry changed meanwhile answers 409 instead of overwriting it.
+- Server: `GET /trades`, `GET /journal/calendar`, `GET` and `PUT /accounts/:number/positions/:id/journal`, `GET /journal/tags`. A `PUT` on an entry changed meanwhile answers 409 instead of overwriting it.
 - Web: `JournalView.vue`, a calendar component, the entry in `TradeDetail.vue`; the filter bar moves out of `StatisticsView.vue` to be shared.
 
 ## Steps, one pull request each

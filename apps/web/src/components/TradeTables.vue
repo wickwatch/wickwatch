@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AccountDeal, AccountOrder, AccountPosition, InstanceSummary } from "@wickwatch/core";
 import { positionCosts, positionGross, tradeCosts } from "@wickwatch/core/money";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { TradeAction } from "../composables/useTradeActions";
 import { formatDateTime, formatNumber, formatPercentValue, formatPrice } from "../format";
@@ -31,10 +31,14 @@ const props = defineProps<{
   instances?: InstanceSummary[] | undefined;
   /** The account the trades are on; with it the details show what changed on a position and its chart. */
   account?: string | undefined;
+  /** Said when there are no trades; without it nothing is shown then. */
+  empty?: string | undefined;
   /** The period of the instance the trades are from (instance page), for the chart; else from `instances`. */
   period?: string | undefined;
 }>();
-defineEmits<{
+const emit = defineEmits<{
+  /** Whether the details are open. */
+  drawer: [open: boolean];
   close: [position: AccountPosition];
   cancel: [order: AccountOrder];
   attribution: [positionId: string];
@@ -93,8 +97,28 @@ const step = (by: number) => {
 function showRow(event: MouseEvent, item: TradeItem) {
   if (event.target instanceof Element && event.target.closest("button, a")) return;
   if (window.getSelection()?.isCollapsed === false) return;
-  show(item);
+  open(item);
 }
+/** Another trade in the drawer, after asking when something typed there would be lost; the one shown stays as it is. */
+function open(item: TradeItem) {
+  if (!selected.value || selectedId.value === item.value.id) show(item);
+  else modal.value?.guard(() => show(item));
+}
+/** The focus goes back to the button that opened the drawer; when its row has gone meanwhile, to where the table is. */
+async function close() {
+  const inside = modal.value?.$el.contains(document.activeElement);
+  selected.value = undefined;
+  await nextTick();
+  if (inside && document.activeElement === document.body) wrap.value?.focus();
+}
+const wrap = ref<HTMLElement>();
+/** For a page that would take this component away with its last trade. */
+watch(selected, (now, before) => {
+  if (!now !== !before) emit("drawer", now !== undefined);
+});
+const modal = ref<InstanceType<typeof AppModal>>();
+/** The note or tags in the drawer were changed and not saved. */
+const dirty = ref(false);
 /** The rows of the table shown: a click on another one keeps the drawer open, a click anywhere else closes it. */
 const body = ref<HTMLElement>();
 const detailTitle = computed(() => {
@@ -104,8 +128,12 @@ const detailTitle = computed(() => {
 </script>
 
 <template>
-  <div class="table-wrap">
-    <table v-if="kind === 'positions'" class="table">
+  <div ref="wrap" class="table-wrap" tabindex="-1">
+    <!-- Here, not instead of this component: the drawer stays when the last row goes, e.g. a position that closed. -->
+    <template v-if="!rows.length">
+      <p v-if="empty" class="muted">{{ empty }}</p>
+    </template>
+    <table v-else-if="kind === 'positions'" class="table">
       <thead>
         <tr>
           <th v-if="instances" scope="col">{{ $t("table.instance") }}</th>
@@ -150,7 +178,7 @@ const detailTitle = computed(() => {
                 :label="$t('trade.details')"
                 variant="ghost"
                 small
-                @click="show({ kind: 'position', value: p })"
+                @click="open({ kind: 'position', value: p })"
               />
               <IconButton
                 v-if="canAttribute"
@@ -226,7 +254,7 @@ const detailTitle = computed(() => {
                 :label="$t('trade.details')"
                 variant="ghost"
                 small
-                @click="show({ kind: 'order', value: o })"
+                @click="open({ kind: 'order', value: o })"
               />
               <IconButton
                 v-if="canCancel"
@@ -291,7 +319,7 @@ const detailTitle = computed(() => {
                 :label="$t('trade.details')"
                 variant="ghost"
                 small
-                @click="show({ kind: 'deal', value: d })"
+                @click="open({ kind: 'deal', value: d })"
               />
               <IconButton
                 v-if="canAttribute"
@@ -325,12 +353,14 @@ const detailTitle = computed(() => {
       {{ showAll ? $t("trade.showLess") : $t("trade.showAll", { count: allDeals.length }) }}
     </button>
     <AppModal
+      ref="modal"
       :open="selected !== undefined"
+      :dirty="dirty"
       :title="detailTitle"
       drawer
       :nav="nav"
       :keep-open="body"
-      @close="selected = undefined"
+      @close="close"
       @prev="step(-1)"
       @next="step(1)"
     >
@@ -340,12 +370,17 @@ const detailTitle = computed(() => {
         :now="selected.now"
         :account="account"
         :period="periodOf(selected.item)"
+        @dirty="dirty = $event"
       />
     </AppModal>
   </div>
 </template>
 
 <style scoped>
+.table-wrap:focus {
+  outline: none;
+}
+
 .table-wrap {
   /* Positioned, so visually hidden headers stay inside the scroll box. */
   position: relative;

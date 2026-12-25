@@ -6,6 +6,7 @@ import { formatDateTime } from "../src/format";
 import { i18n, setLocale } from "../src/i18n";
 import { router } from "../src/router";
 import { session } from "../src/session";
+import InstanceOverviewTab from "../src/components/InstanceOverviewTab.vue";
 import InstanceView from "../src/views/InstanceView.vue";
 
 const detail: InstanceDetail = {
@@ -80,6 +81,8 @@ class FakeEventSource {
 }
 
 beforeEach(async () => {
+  vi.spyOn(api, "journalEntry").mockResolvedValue({ note: "", tags: [], revision: 0 });
+  vi.spyOn(api, "journalTags").mockResolvedValue([]);
   setLocale("en", false);
   session.value = {
     setupRequired: false,
@@ -137,6 +140,41 @@ async function render() {
 }
 
 describe("InstanceView", () => {
+  it("keeps the details of the last excluded trade open, and the focus on the page when they close", async () => {
+    const data = (deals: InstanceDetail["deals"]): InstanceDetail => ({ ...detail, excludedDeals: deals });
+    const wrapper = mount(InstanceOverviewTab, {
+      props: { data: data([detail.deals[0]!]), days: 30 },
+      global: { plugins: [i18n, router] },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const section = () => wrapper.find('[aria-labelledby="excluded-title"]');
+    await section().get('[aria-label="Details"]').trigger("click");
+    await flushPromises();
+    await wrapper.setProps({ data: data([]) });
+    const close = section().get<HTMLElement>('dialog[open] [aria-label="Close"]');
+    close.element.focus();
+    await close.trigger("click");
+    await flushPromises();
+    expect(section().exists()).toBe(false);
+    expect(document.activeElement?.id).toBe("history-title");
+    wrapper.unmount();
+  });
+
+  it("leaves Escape on the chart to the page while no point is shown", async () => {
+    const wrapper = await render();
+    const chart = wrapper.get<SVGElement>("svg[tabindex='0']").element;
+    const press = (key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      chart.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press("Escape")).toBe(false);
+    expect(press("ArrowRight")).toBe(true);
+    expect(press("Escape")).toBe(true);
+    expect(press("Escape")).toBe(false);
+  });
+
   it("shows key figures, positions, the chart and live log lines", async () => {
     const wrapper = await render();
     const text = wrapper.text();

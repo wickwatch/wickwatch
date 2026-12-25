@@ -8,6 +8,7 @@ import { durationParts, formatDateTime, formatNumber, formatPercentValue, format
 import { system } from "../system";
 import AppIcon from "./AppIcon.vue";
 import SignedValue from "./SignedValue.vue";
+import TradeJournal from "./TradeJournal.vue";
 
 // The chart library loads with the first chart shown, not with the page.
 const TradeChart = defineAsyncComponent(() => import("./TradeChart.vue"));
@@ -26,6 +27,8 @@ const props = defineProps<{
   /** The period of the trade's instance, for its chart. */
   period?: string | undefined;
 }>();
+/** `dirty`: the note or tags were changed and not saved. */
+const emit = defineEmits<{ dirty: [dirty: boolean] }>();
 const { t, locale } = useI18n();
 
 const price = (value: number | undefined) =>
@@ -265,6 +268,15 @@ const showChanges = computed(
     <dt>{{ $t("trade.id") }}</dt>
     <dd class="mono">{{ item.value.id }}</dd>
   </dl>
+
+  <!-- By trade, not position: stepping between partial closes starts from what is saved, too. -->
+  <TradeJournal
+    v-if="account && positionId"
+    :key="`${account} ${item.value.id}`"
+    :account="account"
+    :position-id="positionId"
+    @dirty="emit('dirty', $event)"
+  />
 
   <section v-if="showChanges" class="changes" aria-labelledby="trade-changes-title">
     <h3 id="trade-changes-title">{{ $t("trade.changes") }}</h3>

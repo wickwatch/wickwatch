@@ -123,7 +123,8 @@ function onKey(event: KeyboardEvent) {
   const last = points.value.length - 1;
   if (event.key === "ArrowRight") active.value = Math.min(last, (active.value ?? -1) + 1);
   else if (event.key === "ArrowLeft") active.value = Math.max(0, (active.value ?? last + 1) - 1);
-  else if (event.key === "Escape") active.value = undefined;
+  // Without a point shown the key is for the page, e.g. to close a drawer.
+  else if (event.key === "Escape" && active.value !== undefined) active.value = undefined;
   else return;
   event.preventDefault();
 }

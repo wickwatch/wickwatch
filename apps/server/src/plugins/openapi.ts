@@ -39,6 +39,7 @@ export const openapi = fp<{ basePath: string; version: string }>(async (app, { b
         { name: "auth", description: "Setup, login and session" },
         { name: "system", description: "Health, version and capabilities" },
         { name: "overview", description: "Aggregated views" },
+        { name: "journal", description: "Notes and tags of trades" },
         { name: "instances", description: "Bot instances" },
         { name: "accounts", description: "Broker accounts and stored credentials" },
         { name: "algos", description: "Uploaded bot versions" },

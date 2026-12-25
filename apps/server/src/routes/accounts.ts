@@ -22,6 +22,7 @@ import { accountReferences } from "../services/parameter-checks";
 import { audit, auditOutcome } from "../services/audit";
 import { stopAccount } from "../services/instance-keeper";
 import { RECENT_DAYS } from "../services/deal-history";
+import { forgetUnusedTags } from "../services/journal";
 import { loadOverrides, loadRemembered } from "../services/overrides";
 import { findPeriod } from "../services/periods";
 import type { PositionHistory } from "../services/position-history";
@@ -237,7 +238,10 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
         .where("account_id", "=", request.params.id)
         .executeTakeFirst();
       if (used) return reply.code(409).send({ error: "account_in_use" });
-      await db.deleteFrom("accounts").where("id", "=", request.params.id).execute();
+      await db.transaction().execute(async (trx) => {
+        await trx.deleteFrom("accounts").where("id", "=", request.params.id).execute();
+        await forgetUnusedTags(trx);
+      });
       await audit(db, { action: "account.delete", target: account.number, ...actor(request) });
       return reply.code(204).send(null);
     },

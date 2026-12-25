@@ -261,9 +261,8 @@ const meta = computed(() => {
 
       <section class="panel card" aria-labelledby="positions-title">
         <h2 id="positions-title">{{ $t("instance.positions") }}</h2>
-        <p v-if="!data.positions.length" class="muted">{{ $t("instance.noPositions") }}</p>
         <TradeTables
-          v-else
+          :empty="$t('instance.noPositions')"
           kind="positions"
           :account="data.account.number"
           :positions="data.positions"
@@ -278,9 +277,8 @@ const meta = computed(() => {
 
       <section class="panel card" aria-labelledby="orders-title">
         <h2 id="orders-title">{{ $t("instance.pendingOrders") }}</h2>
-        <p v-if="!data.pendingOrders.length" class="muted">{{ $t("instance.noOrders") }}</p>
         <TradeTables
-          v-else
+          :empty="$t('instance.noOrders')"
           kind="orders"
           :orders="data.pendingOrders"
           :instances="data.instances"
@@ -295,9 +293,9 @@ const meta = computed(() => {
         <p class="muted card__hint">{{ $t("account.closedTradesHint", { days: HISTORY_DAYS }) }}</p>
         <p v-if="dealsError && !deals" class="tone-negative" role="alert">{{ $t(errorKey(dealsError)) }}</p>
         <AppSpinner v-else-if="!deals" />
-        <p v-else-if="!deals.deals.length" class="muted">{{ $t("chart.noTrades") }}</p>
         <TradeTables
           v-else
+          :empty="$t('chart.noTrades')"
           kind="deals"
           :account="data.account.number"
           :deals="deals.deals"

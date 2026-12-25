@@ -51,6 +51,7 @@ How to use it: [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md). Running real bots and
 - **Log rules:** restart or stop a bot when its log shows a line you name (text or regular expression), optionally only if it does not report itself fine again in time; with cooldown, daily limit and an alert.
 - **Sign of life:** an alert, and if you want a restart, when a bot that logs signs of life stays silent although its market is open.
 - **Prop challenges:** a profile per account with profit target, daily loss (reset time and zone, balance or equity), max drawdown (static, trailing, or trailing on the end-of-day balance), minimum trading days, duration and the days without a trade after which the firm closes an inactive account. Templates for FTMO and The Trading Pit. An optional **loss guard** runs the emergency stop when a limit is nearly used up.
+- **Trade journal:** a note and tags on every trade, open or closed.
 - **API and MCP:** REST API with OpenAPI docs, API tokens for scripts, and a read-only MCP endpoint so AI clients can read accounts, instances, statistics, logs and alerts.
 - **Operations:** built-in login with optional two-factor authentication and read-only users, audit log, bots started again after a host or Docker restart, webhook and heartbeat notifications, backups and data retention, host status.
 - Dark and light mode, English and German, usable on a phone.

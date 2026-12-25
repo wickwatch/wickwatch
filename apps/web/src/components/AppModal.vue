@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref, useId, watch } from "vue";
+import { inject, nextTick, onMounted, ref, shallowRef, useId, watch } from "vue";
+import { isNavigationFailure, NavigationFailureType, routerKey } from "vue-router";
+import { holdUnsaved } from "../composables/unsaved";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import IconButton from "./IconButton.vue";
 
@@ -29,8 +31,17 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; prev: []; next: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const titleId = useId();
-const asking = ref(false);
+/** What waits for the answer to the discard question; undefined while it is not asked. */
+const asking = shallowRef<{ discard: () => void; keep?: () => void; replace?: () => void }>();
 let returnTo: HTMLElement | null = null;
+/** Whether the focus was inside before the content went with closing: a field that had it is gone after the render. */
+let hadFocus = false;
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) hadFocus = dialog.value?.contains(document.activeElement) ?? false;
+  },
+);
 
 // After the render. The dialog itself takes the focus: nothing looks selected, and no field shows a problem before
 // anything was typed. Tab moves into the content.
@@ -45,9 +56,8 @@ function sync(open: boolean) {
   }
   if (!open && el.open) {
     // Not after a click elsewhere on the page: the focus belongs there then.
-    const focused = el.contains(document.activeElement);
     el.close();
-    if (focused) returnTo?.focus();
+    if (hadFocus) returnTo?.focus();
   }
 }
 watch(() => props.open, sync, { flush: "post" });
@@ -70,6 +80,8 @@ watch(
   { flush: "post" },
 );
 function onDocumentKey(event: KeyboardEvent) {
+  // Already used where the focus is, e.g. by an open menu.
+  if (event.defaultPrevented) return;
   // In another dialog (a confirmation over the page) the key is that dialog's.
   const inDialog = event.target instanceof Element ? event.target.closest("dialog") : null;
   if (inDialog && inDialog !== dialog.value) return;
@@ -81,15 +93,77 @@ function onDocumentKey(event: KeyboardEvent) {
   }
 }
 function onDocumentClick(event: MouseEvent) {
-  const target = event.target;
-  if (!(target instanceof Element) || target.closest("dialog") || props.keepOpen?.contains(target)) return;
+  // The path as it was at the click: a button may have taken itself away since (a removed tag).
+  const path = event.composedPath();
+  if (path.some((el) => el instanceof HTMLDialogElement || (el === props.keepOpen && el !== undefined))) return;
   requestClose();
 }
 
-function requestClose() {
-  if (props.dirty) asking.value = true;
-  else emit("close");
+/** Runs what would lose typed input, with `dirty` only after asking; also for a page that swaps the content. */
+function guard(action: () => void) {
+  if (!props.dirty) action();
+  // Not over a question already there: a click on a link next to a drawer is a click outside it, too.
+  else asking.value ??= { discard: action };
 }
+/**
+ * Asks before the page is left. A newer navigation takes the place of the question before it, which is then answered
+ * with `replaced`: a navigation may go on, as the router itself drops one that a newer one replaced; anything else
+ * must not, as nobody agreed to it.
+ */
+const askToLeave = (replaced: boolean) =>
+  new Promise<boolean>((resolve) => {
+    asking.value?.replace?.();
+    asking.value = { discard: () => resolve(true), keep: () => resolve(false), replace: () => resolve(replaced) };
+  });
+// Leaving would lose it as well: by a link next to a drawer, Back, a reload or logging out.
+const router = inject(routerKey, undefined);
+watch(
+  () => props.open && props.dirty,
+  (on, _, onCleanup) => {
+    if (!on) return;
+    const home = historyPosition();
+    const stops = [
+      holdUnsaved(() => askToLeave(false)),
+      router?.beforeEach(async (to) => {
+        // The session ended, or the user logged out and was asked before: the login comes first.
+        if (to.meta["public"]) return true;
+        return askToLeave(true);
+      }),
+      // On a page that stays (another account, say) it closes; not earlier, as closing may change the address itself.
+      router?.afterEach((_to, _from, failure) => {
+        if (!failure) void nextTick(() => emit("close"));
+        else if (isNavigationFailure(failure, NavigationFailureType.aborted)) restoreAddress(home);
+      }),
+    ];
+    window.addEventListener("beforeunload", onUnload);
+    onCleanup(() => {
+      for (const stop of stops) stop?.();
+      window.removeEventListener("beforeunload", onUnload);
+    });
+  },
+);
+const historyPosition = () => (history.state as { position?: number } | null)?.position;
+/**
+ * After staying: the router takes back only the last step, so after pressing Back twice the address would be of another
+ * page. Its own step comes first, which it reports by the event.
+ */
+function restoreAddress(home: number | undefined) {
+  if (home === undefined || historyPosition() === home) return;
+  window.addEventListener(
+    "popstate",
+    () => {
+      const now = historyPosition();
+      if (now !== undefined && now !== home) router?.options.history.go(home - now, false);
+    },
+    { once: true },
+  );
+}
+/** The browser then asks with its own text. */
+const onUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+defineExpose({ guard });
+const requestClose = () => guard(() => emit("close"));
+const prev = () => guard(() => emit("prev"));
+const next = () => guard(() => emit("next"));
 /** Up and down step through a drawer's entries, unless the focus is in a field or the discard question is open. */
 function onKey(event: KeyboardEvent) {
   if (!props.nav || asking.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -98,15 +172,20 @@ function onKey(event: KeyboardEvent) {
     return;
   if (event.key === "ArrowUp" && props.nav.prev) {
     event.preventDefault();
-    emit("prev");
+    prev();
   } else if (event.key === "ArrowDown" && props.nav.next) {
     event.preventDefault();
-    emit("next");
+    next();
   }
 }
 function discard() {
-  asking.value = false;
-  emit("close");
+  const question = asking.value;
+  asking.value = undefined;
+  question?.discard();
+}
+function keep() {
+  asking.value?.keep?.();
+  asking.value = undefined;
 }
 </script>
 
@@ -130,7 +209,7 @@ function discard() {
             :tooltip="false"
             variant="ghost"
             :disabled="!nav.prev"
-            @click="emit('prev')"
+            @click="prev"
           />
           <IconButton
             icon="chevronDown"
@@ -138,7 +217,7 @@ function discard() {
             :tooltip="false"
             variant="ghost"
             :disabled="!nav.next"
-            @click="emit('next')"
+            @click="next"
           />
         </template>
         <IconButton icon="close" :label="$t('modal.close')" :tooltip="false" variant="ghost" @click="requestClose" />
@@ -149,12 +228,12 @@ function discard() {
       <slot v-if="open" :close="requestClose" />
     </div>
     <ConfirmDialog
-      :open="asking"
+      :open="asking !== undefined"
       :title="$t('modal.discardTitle')"
       :message="$t('modal.discardMessage')"
       :confirm-label="$t('modal.discard')"
       @confirm="discard"
-      @cancel="asking = false"
+      @cancel="keep"
     />
   </dialog>
 </template>
