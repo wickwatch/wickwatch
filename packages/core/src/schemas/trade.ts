@@ -52,5 +52,6 @@ export const JournalCalendar = Type.Object({
       money: Type.Array(Type.Pick(CurrencyStats, ["currency", "net"])),
     }),
   ),
+  ...Type.Pick(Statistics, ["incomplete"]).properties,
 });
 export type JournalCalendar = Type.Static<typeof JournalCalendar>;

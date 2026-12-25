@@ -309,6 +309,7 @@ describe("JournalView", () => {
         { day: "2026-12-01", trades: 2, notes: 1, money: [{ currency: "EUR", net: 120.4 }] },
         { day: "2026-12-31", trades: 1, notes: 0, money: [{ currency: "EUR", net: -3.5 }] },
       ],
+      incomplete: [],
     };
     let months: string[];
     beforeEach(() => {
@@ -369,11 +370,56 @@ describe("JournalView", () => {
       expect(asked.at(-1)).toBe("days=90&month=2026-10");
     });
 
+    it("waits with the days and the time zone for the answer, also of another month", async () => {
+      let late: (data: JournalCalendar) => void = () => undefined;
+      vi.spyOn(api, "journalCalendar").mockImplementation(() => new Promise((resolve) => (late = resolve)));
+      await router.push("/journal?calendar=2026-12");
+      const { wrapper } = await render();
+      const section = wrapper.get("[aria-labelledby=calendar-title]");
+      expect([section.find("table").exists(), section.find("[role=status]").exists()]).toEqual([false, true]);
+      expect(section.text()).not.toContain("UTC");
+      late(CALENDAR);
+      await flushPromises();
+      expect([section.find("table").exists(), section.find("[role=status]").exists()]).toEqual([true, false]);
+      expect(section.text()).toContain("Europe/Berlin");
+      await wrapper.get('[aria-label="Previous month"]').trigger("click");
+      await flushPromises();
+      expect([section.find("table").exists(), section.find("[role=status]").exists()]).toEqual([false, true]);
+    });
+
+    it("says why there is no later month, and what a day without closed trades shows", async () => {
+      vi.useFakeTimers({ now: new Date("2026-12-25T12:00:00Z"), toFake: ["Date"] });
+      try {
+        vi.spyOn(api, "journalCalendar").mockResolvedValue({
+          ...CALENDAR,
+          days: [{ day: "2026-12-23", trades: 0, notes: 0, money: [{ currency: "EUR", net: -2 }] }],
+        });
+        await router.push("/journal?calendar=2026-12");
+        const { wrapper } = await render();
+        const later = wrapper.get('[aria-label="Next month"]');
+        expect(later.attributes()).toMatchObject({
+          "aria-disabled": "true",
+          "data-tooltip": "There are no trades after the current month.",
+        });
+        await later.trigger("click");
+        expect(router.currentRoute.value.query).toEqual({ calendar: "2026-12" });
+        answer = () => Promise.resolve(page([]));
+        await wrapper.get("button.day").trigger("click");
+        await flushPromises();
+        expect(wrapper.text()).toContain("No trade closed on this day");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("says that it did not load, and ignores a month or day that cannot exist", async () => {
       await router.push("/journal?calendar=2026-13&day=2026-12-01");
       const { wrapper } = await render();
       expect(months).toEqual([]);
       expect(asked).toEqual(["days=90"]);
+      await router.push("/journal?calendar=2026-02&day=2026-02-31");
+      await flushPromises();
+      expect(asked.at(-1)).toBe("month=2026-02");
       vi.spyOn(api, "journalCalendar").mockRejectedValue(new ApiError(503, "unavailable"));
       await router.push("/journal?calendar=2026-12&day=2026-11-01");
       await flushPromises();

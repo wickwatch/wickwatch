@@ -88,7 +88,7 @@ Ask for the number of trades behind each statement: with fewer than about 30, a 
 
 - **Tokens only.** The endpoint takes an API token as `Authorization: Bearer`, never the session cookie of the web app. Requests from another site's page (an `Origin` header of another host) are rejected, as the MCP specification asks against DNS rebinding.
 - **Read-only.** There are no tools that change anything, on purpose: log lines, order labels and comments are written by bots and brokers and reach the model as untrusted text. A text in a log that reads like an instruction must not be able to stop a bot or close a position. The server also tells the client to treat such text as data.
-- **Your notes leave wickwatch.** `list_trades` gives the notes and tags of the journal to the AI client, and so to its provider, as every tool does with what it returns. Do not note what the provider must not see.
+- **Your notes leave wickwatch.** `list_trades` gives the notes and tags of the journal to the AI client, `get_statistics` the tags when it groups by them, and so to its provider, as every tool does with what it returns. Do not note what the provider must not see.
 - **Least privilege.** Use a viewer token. A request acts as the token's creator with at most the token's role; deleting the token cuts the client off at once. When it was last used shows in the token list.
 - **Lifetime.** A token needs no 2FA code and outlives a password change; it ends when it expires or is deleted. Pick a lifetime when you create it. If the password may have leaked, tick **Also delete my API tokens** when you change it. With `ALERT_WEBHOOK_URL` set, every new token is reported there, so a token nobody meant to create shows up at once.
 

@@ -11,7 +11,7 @@ import {
   type StatisticsDeal,
   type Trade,
   type Trades,
-  tradingDayKey,
+  zonedDay,
   groupBy,
 } from "@wickwatch/core";
 import { instanceFinder, loadDeals, missingTrades, type StatisticsDeps, type StatisticsQuery } from "./statistics";
@@ -40,7 +40,11 @@ function readCursor(cursor: string): Place {
   return [time, account, id.join("~")];
 }
 
-const dayOf = ({ deal }: StatisticsDeal, timeZone?: string) => tradingDayKey(new Date(deal.time), "00:00", timeZone);
+/** Not by the start of the day: where the clocks go forward at midnight, there is no 00:00. */
+function dayOf({ deal }: StatisticsDeal, timeZone = "UTC"): string {
+  const { year, month, day } = zonedDay(new Date(deal.time), timeZone);
+  return [year, month, day].map((part) => String(part).padStart(2, "0")).join("-");
+}
 
 /**
  * The closed trades the statistics count, newest first and in pages, with their notes and tags; undefined for an unknown
@@ -115,7 +119,8 @@ export async function loadCalendar(
     timeZone = "UTC",
   }: Pick<TradesQuery, "filters" | "timeZone" | "withNote"> & { month: string },
 ): Promise<JournalCalendar | undefined> {
-  const read = await loadDeals(deps, { filters }, new Date());
+  const now = new Date();
+  const read = await loadDeals(deps, { filters }, now);
   if (!read) return undefined;
   const matching = filterDeals(read.items, { timeZone, filters: { ...filters, month: [month] } })
     .filter((item) => withNote === undefined || withNote === !!item.note)
@@ -129,5 +134,10 @@ export async function loadCalendar(
       money: money.map(({ currency, net }) => ({ currency, net })),
     };
   });
-  return { month, timeZone, days: days.filter(({ trades, money }) => trades || money.some(({ net }) => net)) };
+  return {
+    month,
+    timeZone,
+    days: days.filter(({ trades, money }) => trades || money.some(({ net }) => net)),
+    incomplete: missingTrades(read, deps.pause, now),
+  };
 }

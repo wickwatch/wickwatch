@@ -1452,6 +1452,8 @@
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
     "notes": "{count} with a note | {count} with a note",
-    "calendarHint": "Net result by the day the trades closed on, in the time zone {timeZone}. Click a day to see only its trades, again for the whole month. The pencil marks days with notes."
+    "calendarHint": "Net result by the day the trades closed on, in the time zone {timeZone}. Click a day to see only its trades, again for the whole month. The pencil marks days with notes.",
+    "noLaterMonth": "There are no trades after the current month.",
+    "onlyCosts": "No trade closed on this day; the amount is costs, e.g. the commission of an opening."
   }
 }

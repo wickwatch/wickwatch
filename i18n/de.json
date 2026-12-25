@@ -1452,6 +1452,8 @@
     "previousMonth": "Voriger Monat",
     "nextMonth": "Nächster Monat",
     "notes": "{count} mit Notiz | {count} mit Notiz",
-    "calendarHint": "Nettoergebnis nach dem Tag, an dem die Trades geschlossen wurden, in der Zeitzone {timeZone}. Ein Klick auf einen Tag zeigt nur dessen Trades, ein zweiter wieder den ganzen Monat. Der Stift markiert Tage mit Notizen."
+    "calendarHint": "Nettoergebnis nach dem Tag, an dem die Trades geschlossen wurden, in der Zeitzone {timeZone}. Ein Klick auf einen Tag zeigt nur dessen Trades, ein zweiter wieder den ganzen Monat. Der Stift markiert Tage mit Notizen.",
+    "noLaterMonth": "Nach dem aktuellen Monat gibt es keine Trades.",
+    "onlyCosts": "An diesem Tag wurde kein Trade geschlossen; der Betrag sind Kosten, z. B. die Kommission einer Eröffnung."
   }
 }

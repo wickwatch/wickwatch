@@ -165,10 +165,16 @@ export const isUpToDate = (instance: Parameters<typeof onlySettingsDiffer>[0]): 
 /** A calendar month as the statistics name it, e.g. "2026-12". */
 export const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/** Limits of a journal entry (the note and tags of a trade). */
 /** A calendar day, e.g. "2026-12-03". */
 export const DAY_KEY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
+/** Whether it is a day that exists: not 31 February. */
+export function isDay(key: string): boolean {
+  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
+  return DAY_KEY.test(key) && new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day;
+}
+
+/** Limits of a journal entry (the note and tags of a trade). */
 export const JOURNAL = { note: 5000, tags: 20, tag: 40 } as const;
 
 /** A journal tag as it is stored: no commas, as they separate tags where they are typed; empty if nothing is left. */

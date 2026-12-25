@@ -4,6 +4,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { dayName, formatSigned, monthName, weekdayName } from "../format";
 import AppIcon from "./AppIcon.vue";
+import AppSpinner from "./AppSpinner.vue";
 import IconButton from "./IconButton.vue";
 
 /**
@@ -13,7 +14,7 @@ import IconButton from "./IconButton.vue";
 const props = defineProps<{
   /** "2026-12" */
   month: string;
-  /** Undefined until loaded; of the month before while another one loads. */
+  /** Undefined until loaded; one of another month is not shown. */
   data: JournalCalendar | undefined;
   /** The day whose trades are listed. */
   day?: string | undefined;
@@ -33,9 +34,10 @@ function move(by: number) {
   emit("month", `${String(to.getUTCFullYear()).padStart(4, "0")}-${pad(to.getUTCMonth() + 1)}`);
 }
 
-const byDay = computed(() => new Map(props.data?.days.map((d) => [d.day, d])));
+const loaded = computed(() => (props.data?.month === props.month ? props.data : undefined));
+const byDay = computed(() => new Map(loaded.value?.days.map((d) => [d.day, d])));
 /** The currency is named above the days when there is only one, else at each amount. */
-const currencies = computed(() => [...new Set(props.data?.days.flatMap((d) => d.money.map((m) => m.currency)))]);
+const currencies = computed(() => [...new Set(loaded.value?.days.flatMap((d) => d.money.map((m) => m.currency)))]);
 const weeks = computed(() => {
   const [year = 0, month = 1] = props.month.split("-").map(Number);
   const lead = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
@@ -83,6 +85,7 @@ const weeks = computed(() => {
         icon="chevronRight"
         :label="$t('journal.nextMonth')"
         variant="ghost"
+        :tooltip="month >= current ? $t('journal.noLaterMonth') : undefined"
         :aria-disabled="month >= current"
         @click="month < current && move(1)"
       />
@@ -90,7 +93,8 @@ const weeks = computed(() => {
         $t("statistics.netIn", { currency: currencies[0] })
       }}</span>
     </div>
-    <div class="scroll">
+    <AppSpinner v-if="loading && !loaded" class="waiting" />
+    <div v-if="loaded" class="scroll">
       <table>
         <thead>
           <tr>
@@ -129,7 +133,7 @@ const weeks = computed(() => {
         </tbody>
       </table>
     </div>
-    <p class="muted hint">{{ $t("journal.calendarHint", { timeZone: data?.timeZone ?? "UTC" }) }}</p>
+    <p v-if="loaded" class="muted hint">{{ $t("journal.calendarHint", { timeZone: loaded.timeZone }) }}</p>
   </section>
 </template>
 
@@ -144,6 +148,12 @@ const weeks = computed(() => {
 
 .card[aria-busy="true"] {
   opacity: 0.6;
+}
+
+/* About as high as a month, so the page does not jump. */
+.waiting {
+  align-items: center;
+  min-height: 460px;
 }
 
 .head {

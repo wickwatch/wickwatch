@@ -151,7 +151,7 @@ const rows = computed(() => {
 });
 /** A last row over all of them; with a single row it would only repeat it. */
 const lines = computed((): { key: string; group?: TradeGroup; stats: TradeGroupStats }[] => [
-  ...rows.value.map((group) => ({ key: group.key, group, stats: group.stats })),
+  ...rows.value.map((group) => ({ key: `group ${group.key}`, group, stats: group.stats })),
   ...(data.value && rows.value.length > 1 ? [{ key: "total", stats: data.value.total }] : []),
 ]);
 

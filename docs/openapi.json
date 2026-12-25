@@ -8685,7 +8685,7 @@
         "tags": [
           "journal"
         ],
-        "description": "By the day the trades closed on, in `timeZone`; with the filters of `/trades`. Days without trades are left out.",
+        "description": "By the day the trades closed on, in `timeZone`; with the filters of `/trades`. A day with only costs, e.g. the commission of an opening, has 0 `trades`; days with neither are left out. `incomplete` names accounts that miss trades.",
         "parameters": [
           {
             "schema": {
@@ -8853,7 +8853,8 @@
                   "required": [
                     "month",
                     "timeZone",
-                    "days"
+                    "days",
+                    "incomplete"
                   ],
                   "properties": {
                     "month": {
@@ -8901,6 +8902,37 @@
                                 }
                               }
                             }
+                          }
+                        }
+                      }
+                    },
+                    "incomplete": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "number",
+                          "displayName",
+                          "older",
+                          "paused"
+                        ],
+                        "properties": {
+                          "number": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "older": {
+                            "type": "boolean"
+                          },
+                          "paused": {
+                            "type": "boolean"
+                          },
+                          "until": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "Z$"
                           }
                         }
                       }

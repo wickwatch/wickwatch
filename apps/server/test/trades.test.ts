@@ -184,6 +184,24 @@ describe("GET /journal/calendar", () => {
     expect(await days("?month=2026-12&symbol=US30")).toEqual([["2026-12-24", 1, 0, -5]]);
   });
 
+  it("keeps the day on which the clocks go forward at midnight", async () => {
+    await record(deal("1", "2026-04-23T10:00:00.000Z"), deal("2", "2026-04-24T10:00:00.000Z"));
+    const { days } = (await calendar("?month=2026-04&timeZone=Africa/Cairo")).body;
+    expect(days.map((d) => [d.day, d.trades])).toEqual([
+      ["2026-04-23", 1],
+      ["2026-04-24", 1],
+    ]);
+    expect(await ids("?day=2026-04-24&timeZone=Africa/Cairo")).toEqual(["2"]);
+  });
+
+  it("has days with only costs, and names the accounts that miss trades as the list does", async () => {
+    await record(deal("1", "2026-12-23T10:00:00.000Z", { pnl: 0, commission: -2 }));
+    const { days, incomplete } = (await calendar("?month=2026-12")).body;
+    expect(days).toMatchObject([{ day: "2026-12-23", trades: 0, notes: 0, money: [{ net: -2 }] }]);
+    expect(incomplete).toEqual((await get("?month=2026-12")).body.incomplete);
+    expect(incomplete.length).toBeGreaterThan(0);
+  });
+
   it("needs a login, a month and known accounts", async () => {
     expect((await t.app.inject("/api/v1/journal/calendar?month=2026-12")).statusCode).toBe(401);
     expect((await calendar("")).status).toBe(400);

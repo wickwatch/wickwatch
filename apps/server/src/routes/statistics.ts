@@ -116,7 +116,8 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
         tags: ["journal"],
         summary: "Net result, trades and notes per day of a month",
         description:
-          "By the day the trades closed on, in `timeZone`; with the filters of `/trades`. Days without trades are left out.",
+          "By the day the trades closed on, in `timeZone`; with the filters of `/trades`. A day with only costs, e.g. " +
+          "the commission of an opening, has 0 `trades`; days with neither are left out. `incomplete` names accounts that miss trades.",
         querystring: Type.Object({
           ...Type.Omit(StatisticsQueryParams, ["days", "month"]).properties,
           withNote: TradesQueryParams.properties.withNote,

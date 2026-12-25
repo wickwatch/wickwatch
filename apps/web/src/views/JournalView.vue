@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { JournalCalendar as Calendar, JournalEntry, Trades } from "@wickwatch/core";
-import { DAY_KEY, MONTH_KEY } from "@wickwatch/core/rules";
+import { isDay, MONTH_KEY } from "@wickwatch/core/rules";
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, errorKey } from "../api";
@@ -32,7 +32,7 @@ const month = computed(() => {
 /** The day picked in it. */
 const day = computed(() => {
   const value = extra.value["day"];
-  return month.value !== undefined && value?.startsWith(month.value) && DAY_KEY.test(value) ? value : undefined;
+  return month.value !== undefined && value?.startsWith(month.value) && isDay(value) ? value : undefined;
 });
 /** The calendar has a month of its own. */
 const kinds = computed(() =>
@@ -133,6 +133,8 @@ async function loadMore() {
 }
 const moreButton = ref<HTMLButtonElement>();
 const calendar = shallowRef<Calendar>();
+/** A day in the calendar on which positions were opened, but none closed. */
+const onlyCosts = computed(() => calendar.value?.days.some((d) => d.day === day.value && !d.trades));
 const calendarLoading = ref(false);
 const calendarError = ref<string>();
 let latestCalendar = 0;
@@ -271,7 +273,7 @@ const shown = ref<string>();
       :aria-busy="loading"
     >
       <h2 v-if="month !== undefined">{{ day === undefined ? monthName(locale, month) : dayName(locale, day) }}</h2>
-      <p v-if="!trades.length" class="muted">{{ $t("statistics.none") }}</p>
+      <p v-if="!trades.length" class="muted">{{ $t(onlyCosts ? "journal.onlyCosts" : "statistics.none") }}</p>
       <template v-else>
         <dl class="summary">
           <div>
