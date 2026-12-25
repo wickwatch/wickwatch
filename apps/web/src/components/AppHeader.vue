@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { api } from "../api";
+import { mayLeave } from "../composables/unsaved";
 import { clearUser, currentUser, initials, isAdmin } from "../session";
 import AppIcon from "./AppIcon.vue";
 import AppLogo from "./AppLogo.vue";
@@ -31,6 +32,7 @@ function onUserMenu(id: string) {
 }
 
 async function logout() {
+  if (!(await mayLeave())) return;
   try {
     await api.logout();
   } finally {

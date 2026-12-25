@@ -30,6 +30,8 @@ const ranges = computed<Range[]>(() => {
   return older || props.days === "all" ? [...RANGES, "all"] : [...RANGES];
 });
 
+/** Their section stays while details are open: a note may be typed there when the last of them goes. */
+const excludedOpen = ref({ positions: false, deals: false });
 const notice = ref<Notice>();
 const { busy, closing, cancelling, closeMessage, cancelMessage, closePosition, cancelOrder } = useTradeActions(
   () => props.data.account?.number,
@@ -138,7 +140,7 @@ async function toggleAttribution(positionId: string, restore: boolean) {
     </section>
 
     <section
-      v-if="data.excludedPositions.length || data.excludedDeals.length"
+      v-if="data.excludedPositions.length || data.excludedDeals.length || excludedOpen.positions || excludedOpen.deals"
       class="panel card"
       aria-labelledby="excluded-title"
     >
@@ -153,6 +155,7 @@ async function toggleAttribution(positionId: string, restore: boolean) {
           kind="positions"
           :account="data.account?.number"
           :positions="data.excludedPositions"
+          @drawer="excludedOpen.positions = $event"
           :can-attribute="isAdmin"
           excluded
           :busy="busy"
@@ -162,6 +165,7 @@ async function toggleAttribution(positionId: string, restore: boolean) {
           kind="deals"
           :account="data.account?.number"
           :deals="data.excludedDeals"
+          @drawer="excludedOpen.deals = $event"
           :can-attribute="isAdmin"
           excluded
           :busy="busy"

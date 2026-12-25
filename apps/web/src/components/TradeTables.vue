@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AccountDeal, AccountOrder, AccountPosition, InstanceSummary } from "@wickwatch/core";
 import { positionCosts, positionGross, tradeCosts } from "@wickwatch/core/money";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { TradeAction } from "../composables/useTradeActions";
 import { formatDateTime, formatNumber, formatPercentValue, formatPrice } from "../format";
@@ -36,7 +36,9 @@ const props = defineProps<{
   /** The period of the instance the trades are from (instance page), for the chart; else from `instances`. */
   period?: string | undefined;
 }>();
-defineEmits<{
+const emit = defineEmits<{
+  /** Whether the details are open. */
+  drawer: [open: boolean];
   close: [position: AccountPosition];
   cancel: [order: AccountOrder];
   attribution: [positionId: string];
@@ -102,6 +104,18 @@ function open(item: TradeItem) {
   if (!selected.value || selectedId.value === item.value.id) show(item);
   else modal.value?.guard(() => show(item));
 }
+/** The focus goes back to the button that opened the drawer; when its row has gone meanwhile, to where the table is. */
+async function close() {
+  const inside = modal.value?.$el.contains(document.activeElement);
+  selected.value = undefined;
+  await nextTick();
+  if (inside && document.activeElement === document.body) wrap.value?.focus();
+}
+const wrap = ref<HTMLElement>();
+/** For a page that would take this component away with its last trade. */
+watch(selected, (now, before) => {
+  if (!now !== !before) emit("drawer", now !== undefined);
+});
 const modal = ref<InstanceType<typeof AppModal>>();
 /** The note or tags in the drawer were changed and not saved. */
 const dirty = ref(false);
@@ -114,7 +128,7 @@ const detailTitle = computed(() => {
 </script>
 
 <template>
-  <div class="table-wrap">
+  <div ref="wrap" class="table-wrap" tabindex="-1">
     <!-- Here, not instead of this component: the drawer stays when the last row goes, e.g. a position that closed. -->
     <template v-if="!rows.length">
       <p v-if="empty" class="muted">{{ empty }}</p>
@@ -346,7 +360,7 @@ const detailTitle = computed(() => {
       drawer
       :nav="nav"
       :keep-open="body"
-      @close="selected = undefined"
+      @close="close"
       @prev="step(-1)"
       @next="step(1)"
     >
@@ -363,6 +377,10 @@ const detailTitle = computed(() => {
 </template>
 
 <style scoped>
+.table-wrap:focus {
+  outline: none;
+}
+
 .table-wrap {
   /* Positioned, so visually hidden headers stay inside the scroll box. */
   position: relative;

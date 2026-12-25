@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { inject, onMounted, ref, shallowRef, useId, watch } from "vue";
+import { inject, nextTick, onMounted, ref, shallowRef, useId, watch } from "vue";
 import { routerKey } from "vue-router";
+import { holdUnsaved } from "../composables/unsaved";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import IconButton from "./IconButton.vue";
 
@@ -31,7 +32,7 @@ const emit = defineEmits<{ close: []; prev: []; next: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const titleId = useId();
 /** What waits for the answer to the discard question; undefined while it is not asked. */
-const asking = shallowRef<{ discard: () => void; keep?: () => void }>();
+const asking = shallowRef<{ discard: () => void; leave?: (go: boolean) => void }>();
 let returnTo: HTMLElement | null = null;
 /** Whether the focus was inside before the content went with closing: a field that had it is gone after the render. */
 let hadFocus = false;
@@ -79,6 +80,8 @@ watch(
   { flush: "post" },
 );
 function onDocumentKey(event: KeyboardEvent) {
+  // Already used where the focus is, e.g. by an open menu.
+  if (event.defaultPrevented) return;
   // In another dialog (a confirmation over the page) the key is that dialog's.
   const inDialog = event.target instanceof Element ? event.target.closest("dialog") : null;
   if (inDialog && inDialog !== dialog.value) return;
@@ -102,29 +105,34 @@ function guard(action: () => void) {
   // Not over a question already there: a click on a link next to a drawer is a click outside it, too.
   else asking.value ??= { discard: action };
 }
-// Leaving the page would lose it as well: by a link next to a drawer, Back or a reload.
+/** Asks before the page is left; a newer navigation takes the place of the one asked about before. */
+const askToLeave = () =>
+  new Promise<boolean>((resolve) => {
+    // Let go, not refused: the router itself drops a navigation that a newer one replaced.
+    asking.value?.leave?.(true);
+    asking.value = { discard: () => resolve(true), leave: resolve };
+  });
+// Leaving would lose it as well: by a link next to a drawer, Back, a reload or logging out.
 const router = inject(routerKey, undefined);
 watch(
   () => props.open && props.dirty,
   (on, _, onCleanup) => {
     if (!on) return;
-    const stop = router?.beforeEach((to) => {
-      // The session ended: the login comes first.
-      if (to.meta["public"]) return true;
-      return new Promise<boolean>((resolve) => {
-        asking.value?.keep?.();
-        asking.value = {
-          discard: () => {
-            emit("close");
-            resolve(true);
-          },
-          keep: () => resolve(false),
-        };
-      });
-    });
+    const stops = [
+      holdUnsaved(askToLeave),
+      router?.beforeEach(async (to) => {
+        // The session ended, or the user logged out and was asked before: the login comes first.
+        if (to.meta["public"]) return true;
+        return askToLeave();
+      }),
+      // On a page that stays (another account, say) it closes; not earlier, as closing may change the address itself.
+      router?.afterEach((_to, _from, failure) => {
+        if (!failure) void nextTick(() => emit("close"));
+      }),
+    ];
     window.addEventListener("beforeunload", onUnload);
     onCleanup(() => {
-      stop?.();
+      for (const stop of stops) stop?.();
       window.removeEventListener("beforeunload", onUnload);
     });
   },
@@ -155,7 +163,7 @@ function discard() {
   question?.discard();
 }
 function keep() {
-  asking.value?.keep?.();
+  asking.value?.leave?.(false);
   asking.value = undefined;
 }
 </script>

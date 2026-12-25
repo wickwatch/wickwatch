@@ -1,8 +1,10 @@
 import type { JournalEntry, TradeDeal } from "@wickwatch/core";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isNavigationFailure, NavigationFailureType } from "vue-router";
 import { api, ApiError } from "../src/api";
 import TradeTables from "../src/components/TradeTables.vue";
+import { mayLeave } from "../src/composables/unsaved";
 import { i18n, setLocale } from "../src/i18n";
 import { router } from "../src/router";
 import { session } from "../src/session";
@@ -150,21 +152,62 @@ describe("TradeJournal", () => {
     expect(router.currentRoute.value.path).toBe("/profile");
     expect(note().element.value).toBe("Unsaved");
 
+    // Logging out asks itself, before it does anything.
+    const out = mayLeave();
+    await flushPromises();
+    discard()!.vm.$emit("cancel");
+    expect(await out).toBe(false);
+
     const going = router.push("/statistics");
     await flushPromises();
     discard()!.vm.$emit("confirm");
     await going;
+    await flushPromises();
     expect(router.currentRoute.value.path).toBe("/statistics");
     expect(wrapper.find(".journal").exists()).toBe(false);
     expect(unload()).toBe(false);
+    expect(await mayLeave()).toBe(true);
   });
 
-  it("stays with its text when the last trade leaves the table", async () => {
-    const { wrapper, note } = await render();
+  it("lets a newer navigation take the place of the one asked about", async () => {
+    await router.push("/profile");
+    const { note, discard } = await render();
+    await note().setValue("Unsaved");
+    const first = router.push("/statistics");
+    await flushPromises();
+    const second = router.push("/algos");
+    await flushPromises();
+    expect(isNavigationFailure(await first, NavigationFailureType.cancelled)).toBe(true);
+    discard()!.vm.$emit("confirm");
+    await second;
+    expect(router.currentRoute.value.path).toBe("/algos");
+  });
+
+  it("stays with its text when the last trade leaves the table, and keeps the focus there", async () => {
+    const { wrapper, note, discard } = await render();
     await note().setValue("Unsaved");
     await wrapper.setProps({ deals: [], empty: "No trades" });
     expect(wrapper.text()).toContain("No trades");
     expect(note().element.value).toBe("Unsaved");
+    expect(wrapper.emitted("drawer")).toEqual([[true]]);
+    note().element.focus();
+    await note().trigger("keydown", { key: "Escape" });
+    discard()!.vm.$emit("confirm");
+    await flushPromises();
+    expect(document.activeElement).toBe(wrapper.get(".table-wrap").element);
+    expect(wrapper.emitted("drawer")).toEqual([[true], [false]]);
+  });
+
+  it("leaves keys alone that something else on the page has used", async () => {
+    const { wrapper } = await render();
+    const menu = document.body.appendChild(document.createElement("button"));
+    menu.addEventListener("keydown", (event) => event.preventDefault());
+    for (const key of ["ArrowDown", "Escape"])
+      menu.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    await flushPromises();
+    menu.remove();
+    expect(api.journalEntry).toHaveBeenCalledTimes(1);
+    expect(wrapper.find(".journal").exists()).toBe(true);
   });
 
   it("does not take a removed tag for a click outside the drawer", async () => {
