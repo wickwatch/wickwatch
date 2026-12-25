@@ -606,7 +606,8 @@
     "zoneHint": "Month, weekday and time of day are filtered in the time zone {timeZone}.",
     "notLoaded": "Not loaded.",
     "withoutOpening": "{count} trade without a known opening time is not shown. | {count} trades without a known opening time are not shown.",
-    "coverage": "from {count} of {total} trades"
+    "coverage": "from {count} of {total} trades",
+    "monthCutOff": "The time range leaves out trades of a chosen month. Choose “All” to count whole months."
   },
   "trade": {
     "opened": "Opened",

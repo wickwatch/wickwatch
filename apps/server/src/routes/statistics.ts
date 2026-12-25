@@ -1,12 +1,13 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { canonicalTimeZone, Statistics } from "@wickwatch/core";
+import { MONTH_KEY } from "@wickwatch/core/rules";
 import Type from "typebox";
 import { ErrorBody } from "../plugins/errors";
 import { exportDeals, loadStatistics, type StatisticsDeps, type StatisticsQuery } from "../services/statistics";
 
-/** A filter: one key, or several by repeating the parameter. */
+/** A filter: one key, or several (in the query by repeating the parameter). */
 const keys = (item: Type.TString, description: string) =>
-  Type.Optional(Type.Array(item, { maxItems: 100, description: `${description}; repeat it for several` }));
+  Type.Optional(Type.Array(item, { maxItems: 100, description: `${description}; any of several` }));
 
 export const StatisticsQueryParams = Type.Object({
   days: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
@@ -15,10 +16,7 @@ export const StatisticsQueryParams = Type.Object({
   instance: keys(Type.String({ minLength: 1, maxLength: 500 }), "Only these instances: a `key` of `instances`"),
   symbol: keys(Type.String({ minLength: 1, maxLength: 100 }), "Only these symbols"),
   side: keys(Type.String({ pattern: "^(buy|sell)$" }), "Only this direction: `buy` or `sell`"),
-  month: keys(
-    Type.String({ pattern: "^\\d{4}-(0[1-9]|1[0-2])$" }),
-    "Only trades closed in these months, e.g. `2026-12`",
-  ),
+  month: keys(Type.String({ pattern: MONTH_KEY.source }), "Only trades closed in these months, e.g. `2026-12`"),
   weekday: keys(
     Type.String({ pattern: "^([0-6]|unknown)$" }),
     "Only trades opened on these weekdays: `0` for Sunday to `6`, or `unknown`",

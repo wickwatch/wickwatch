@@ -6066,7 +6066,7 @@
             "in": "query",
             "name": "account",
             "required": false,
-            "description": "Only these accounts, by number; repeat it for several"
+            "description": "Only these accounts, by number; any of several"
           },
           {
             "schema": {
@@ -6081,7 +6081,7 @@
             "in": "query",
             "name": "bot",
             "required": false,
-            "description": "Only these bots: a `key` of `bots`; repeat it for several"
+            "description": "Only these bots: a `key` of `bots`; any of several"
           },
           {
             "schema": {
@@ -6096,7 +6096,7 @@
             "in": "query",
             "name": "instance",
             "required": false,
-            "description": "Only these instances: a `key` of `instances`; repeat it for several"
+            "description": "Only these instances: a `key` of `instances`; any of several"
           },
           {
             "schema": {
@@ -6111,7 +6111,7 @@
             "in": "query",
             "name": "symbol",
             "required": false,
-            "description": "Only these symbols; repeat it for several"
+            "description": "Only these symbols; any of several"
           },
           {
             "schema": {
@@ -6125,7 +6125,7 @@
             "in": "query",
             "name": "side",
             "required": false,
-            "description": "Only this direction: `buy` or `sell`; repeat it for several"
+            "description": "Only this direction: `buy` or `sell`; any of several"
           },
           {
             "schema": {
@@ -6139,7 +6139,7 @@
             "in": "query",
             "name": "month",
             "required": false,
-            "description": "Only trades closed in these months, e.g. `2026-12`; repeat it for several"
+            "description": "Only trades closed in these months, e.g. `2026-12`; any of several"
           },
           {
             "schema": {
@@ -6153,7 +6153,7 @@
             "in": "query",
             "name": "weekday",
             "required": false,
-            "description": "Only trades opened on these weekdays: `0` for Sunday to `6`, or `unknown`; repeat it for several"
+            "description": "Only trades opened on these weekdays: `0` for Sunday to `6`, or `unknown`; any of several"
           },
           {
             "schema": {
@@ -6167,7 +6167,7 @@
             "in": "query",
             "name": "hour",
             "required": false,
-            "description": "Only trades opened in these hours: `0` to `23`, or `unknown`; repeat it for several"
+            "description": "Only trades opened in these hours: `0` to `23`, or `unknown`; any of several"
           },
           {
             "schema": {
@@ -7475,7 +7475,7 @@
             "in": "query",
             "name": "account",
             "required": false,
-            "description": "Only these accounts, by number; repeat it for several"
+            "description": "Only these accounts, by number; any of several"
           },
           {
             "schema": {
@@ -7490,7 +7490,7 @@
             "in": "query",
             "name": "bot",
             "required": false,
-            "description": "Only these bots: a `key` of `bots`; repeat it for several"
+            "description": "Only these bots: a `key` of `bots`; any of several"
           },
           {
             "schema": {
@@ -7505,7 +7505,7 @@
             "in": "query",
             "name": "instance",
             "required": false,
-            "description": "Only these instances: a `key` of `instances`; repeat it for several"
+            "description": "Only these instances: a `key` of `instances`; any of several"
           },
           {
             "schema": {
@@ -7520,7 +7520,7 @@
             "in": "query",
             "name": "symbol",
             "required": false,
-            "description": "Only these symbols; repeat it for several"
+            "description": "Only these symbols; any of several"
           },
           {
             "schema": {
@@ -7534,7 +7534,7 @@
             "in": "query",
             "name": "side",
             "required": false,
-            "description": "Only this direction: `buy` or `sell`; repeat it for several"
+            "description": "Only this direction: `buy` or `sell`; any of several"
           },
           {
             "schema": {
@@ -7548,7 +7548,7 @@
             "in": "query",
             "name": "month",
             "required": false,
-            "description": "Only trades closed in these months, e.g. `2026-12`; repeat it for several"
+            "description": "Only trades closed in these months, e.g. `2026-12`; any of several"
           },
           {
             "schema": {
@@ -7562,7 +7562,7 @@
             "in": "query",
             "name": "weekday",
             "required": false,
-            "description": "Only trades opened on these weekdays: `0` for Sunday to `6`, or `unknown`; repeat it for several"
+            "description": "Only trades opened on these weekdays: `0` for Sunday to `6`, or `unknown`; any of several"
           },
           {
             "schema": {
@@ -7576,7 +7576,7 @@
             "in": "query",
             "name": "hour",
             "required": false,
-            "description": "Only trades opened in these hours: `0` to `23`, or `unknown`; repeat it for several"
+            "description": "Only trades opened in these hours: `0` to `23`, or `unknown`; any of several"
           },
           {
             "schema": {

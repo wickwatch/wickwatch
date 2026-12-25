@@ -161,3 +161,6 @@ export const isUpToDate = (instance: Parameters<typeof onlySettingsDiffer>[0]): 
   instance.deployment?.managed === true &&
   instance.deployment.configVersion === instance.config.version &&
   !instance.deployment.settingDifferences?.length;
+
+/** A calendar month as the statistics name it, e.g. "2026-12". */
+export const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;

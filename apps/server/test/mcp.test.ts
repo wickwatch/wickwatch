@@ -289,6 +289,8 @@ describe("MCP endpoint", () => {
     expect(await error({ account: ["999"] })).toBe("Error: not_found");
     expect(await error({ timeZone: "Mars/Base" })).toBe("Error: invalid_input");
     expect(await error({ month: ["2026-13"] })).toMatch(/^Invalid arguments/);
+    // Not the figures of all trades for a misnamed filter.
+    expect(await error({ months: ["2026-10"] })).toMatch(/^Invalid arguments/);
   });
 
   it("lists parameter templates with their parameter names, never their values, also for admins", async () => {

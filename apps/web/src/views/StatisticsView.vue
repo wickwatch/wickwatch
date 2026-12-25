@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { Statistics, StatisticsDimension, StatisticsOption, TradeGroup, TradeGroupStats } from "@wickwatch/core";
+import { MONTH_KEY } from "@wickwatch/core/rules";
+import { tradingDayKey } from "@wickwatch/core/trading-day";
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter, type LocationQuery, type RouteLocationRaw } from "vue-router";
@@ -45,7 +47,7 @@ const HOURS = [...Array.from({ length: 24 }, (_, hour) => String(hour)), "unknow
 const FIXED: Partial<Record<StatisticsDimension, string[]>> = { side: ["buy", "sell"], weekday: WEEKDAYS, hour: HOURS };
 /** Whether an address may name this key; the server refuses a month or fixed key that does not exist. */
 const isKey = (d: StatisticsDimension, key: string) =>
-  d === "month" ? /^\d{4}-(0[1-9]|1[0-2])$/.test(key) : key !== "" && (FIXED[d]?.includes(key) ?? true);
+  d === "month" ? MONTH_KEY.test(key) : key !== "" && (FIXED[d]?.includes(key) ?? true);
 /** Below that, a good or bad result says little about the bot. */
 const FEW_TRADES = 30;
 
@@ -354,6 +356,13 @@ const chosenCell = computed(() => {
 });
 /** Trades the heatmap has no place for. */
 const withoutOpening = computed(() => data.value?.groups.hour.find((g) => g.key === "unknown")?.stats.trades ?? 0);
+/** Whether the time range begins within or after a chosen month, so that some of its trades are not counted. */
+const monthCutOff = computed(() => {
+  const { range, timeZone: zone } = data.value ?? {};
+  if (!range?.from || !zone) return false;
+  const first = tradingDayKey(new Date(range.from), "00:00", zone).slice(0, 7);
+  return filters.value.month.some((key) => key <= first);
+});
 /** A click anywhere on a row, except on its link and button or to mark text; the button is for the keyboard. */
 function onRow(event: MouseEvent, group: TradeGroup | undefined) {
   if (!group || (event.target as Element).closest("a, button") || window.getSelection()?.toString()) return;
@@ -478,6 +487,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
       >
         {{ $t("statistics.zoneHint", { timeZone: data.timeZone }) }}
       </p>
+      <p v-if="monthCutOff" class="muted hint">{{ $t("statistics.monthCutOff") }}</p>
       <p v-if="view === 'heatmap' && withoutOpening" class="muted hint">
         {{ $t("statistics.withoutOpening", { count: withoutOpening }, withoutOpening) }}
       </p>

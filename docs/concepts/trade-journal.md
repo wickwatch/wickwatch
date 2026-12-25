@@ -20,7 +20,7 @@ Three parts that build on each other:
 | One place that shows everything about a trade | `TradeDetail.vue` |
 | Read-only access for AI clients | MCP endpoint with API tokens |
 
-Missing: a list of all trades across accounts, a place for notes and tags, and the statistics over MCP.
+Still missing: a list of all trades across accounts, and a place for notes and tags.
 
 ## Months
 

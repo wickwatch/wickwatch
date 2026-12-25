@@ -219,6 +219,22 @@ describe("StatisticsView", () => {
     expect(searches.at(-1)).toBe("?days=90&month=2026-12");
   });
 
+  it("says when the time range leaves out trades of a chosen month, in every comparison", async () => {
+    const from = "2026-09-26T12:00:00.000Z";
+    answer = () => Promise.resolve(new Response(JSON.stringify({ ...STATS, range: { ...STATS.range, from } })));
+    const hint = "leaves out trades of a chosen month";
+    await router.push("/statistics?month=2026-10");
+    const { wrapper } = await render();
+    expect(wrapper.text()).not.toContain(hint);
+    await router.push("/statistics?month=2026-10&month=2026-09&by=heatmap");
+    await flushPromises();
+    expect(wrapper.text()).toContain(hint);
+    answer = () => Promise.resolve(new Response(JSON.stringify(STATS)));
+    await router.push("/statistics?month=2026-09&days=all");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain(hint);
+  });
+
   it("asks for one bot, which stays chosen without trades, and exports what is shown", async () => {
     const { wrapper, click, field, tick } = await render();
     await tick("Bot", "Euro");

@@ -606,7 +606,8 @@
     "zoneHint": "Monat, Wochentag und Uhrzeit sind in der Zeitzone {timeZone} gefiltert.",
     "notLoaded": "Nicht geladen.",
     "withoutOpening": "{count} Trade ohne bekannte Eröffnungszeit ist nicht dabei. | {count} Trades ohne bekannte Eröffnungszeit sind nicht dabei.",
-    "coverage": "aus {count} von {total} Trades"
+    "coverage": "aus {count} von {total} Trades",
+    "monthCutOff": "Der Zeitraum lässt Trades eines gewählten Monats weg. Wähle „Alle“, um ganze Monate zu zählen."
   },
   "trade": {
     "opened": "Eröffnet",

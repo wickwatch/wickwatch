@@ -61,6 +61,15 @@ const Since = Type.String({ format: "date-time", description: "ISO 8601 time in 
 const Digits = (description: string) =>
   Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Integer({ minimum: 0 })], { description });
 
+/** A filter whose keys are not the names people use. */
+const GroupKeys = (dimension: "bot" | "instance") =>
+  Type.Optional(
+    Type.Array(Type.String({ minLength: 1, maxLength: 500 }), {
+      maxItems: 100,
+      description: `Only these: the \`key\` of groups from a call with \`groupBy\` ${dimension}, not their name.`,
+    }),
+  );
+
 /** The read-only tools of the MCP endpoint; they give the same data as the REST API, for the token's role. */
 export function wickwatchTools(deps: ToolDeps): McpTool[] {
   const { adapters, accounts, db, overview, labelPrefix, logTracker, history, marketHours, positionHistory, cipher } =
@@ -157,16 +166,26 @@ export function wickwatchTools(deps: ToolDeps): McpTool[] {
         "currencies; compare by R across accounts, which only covers `rTrades` of the trades. A difference between groups " +
         "with fewer than about 30 trades may be chance: name the number of trades. `incomplete` names accounts that miss " +
         "trades of the range, and with `days` the first month may be cut off.",
-      input: Type.Object({
-        groupBy: Type.Optional(StatisticsDimension),
-        ...StatisticsQueryParams.properties,
-        days: Type.Optional(
-          Type.Integer({ minimum: 1, maximum: 3650, description: "Only trades closed in the last days; default all." }),
-        ),
-        account: Type.Optional(
-          Type.Array(Digits("Account number."), { maxItems: 100, description: "Only these accounts, by number" }),
-        ),
-      }),
+      // Strict: a misnamed filter would otherwise be passed over, and the figures of all trades taken for its own.
+      input: Type.Object(
+        {
+          groupBy: Type.Optional(StatisticsDimension),
+          ...StatisticsQueryParams.properties,
+          bot: GroupKeys("bot"),
+          instance: GroupKeys("instance"),
+          days: Type.Optional(
+            Type.Integer({
+              minimum: 1,
+              maximum: 3650,
+              description: "Only trades closed in the last days; default all.",
+            }),
+          ),
+          account: Type.Optional(
+            Type.Array(Digits("Account number."), { maxItems: 100, description: "Only these accounts, by number" }),
+          ),
+        },
+        { additionalProperties: false },
+      ),
       run: async ({ groupBy = "bot", account, ...rest }) => {
         const query = readStatisticsQuery({ ...rest, ...(account ? { account: account.map(String) } : {}) });
         if (!query) throw new AdapterError("invalid_input", "Unknown time zone");
