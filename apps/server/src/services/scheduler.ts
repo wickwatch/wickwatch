@@ -7,7 +7,7 @@ import { setShouldRun } from "./instance-keeper";
 import type { InstancesTable } from "../db/schema";
 import { auditOutcome } from "./audit";
 import type { NewsCalendar } from "./news-calendar";
-import { DAY_MS, rulesOf } from "./schedules";
+import { DAY_MS, holidayDays, rulesOf } from "./schedules";
 
 const INTERVAL_MS = 30_000;
 
@@ -126,12 +126,13 @@ export class Scheduler {
     const events = all.some((r) => r.news)
       ? await news.events(new Date(now.getTime() - DAY_MS), new Date(now.getTime() + DAY_MS))
       : [];
+    const calendars = await holidayDays(db, all);
     const until = new Date(now.getTime() + 1);
     // Paused while any of its schedules pauses: one pause over all of them.
     const plan = [...instances].map(([name, i]) => ({
       name,
       ...i,
-      pause: pauseWindows(i.rules, events, now, until)[0],
+      pause: pauseWindows(i.rules, events, now, until, calendars)[0],
     }));
     // The runtime is asked only when a pause begins for one of them.
     const beginning = plan.some((p) => p.pause && p.window !== p.pause.start);
@@ -195,7 +196,11 @@ export class Scheduler {
       this.options.db,
       { action: "instance.schedule_pause", target: name },
       () => this.options.runtime.stop(name),
-      () => ({ until: pause.end, reasons: pause.reasons, labels: pause.labels }),
+      () => ({
+        until: pause.end,
+        reasons: pause.reasons,
+        labels: [...(pause.holidays ?? []).map((h) => h.en), ...pause.labels],
+      }),
     );
   }
 

@@ -319,7 +319,12 @@
       "not_found": "Not found.",
       "already_paused": "wickwatch is already paused.",
       "bot_running": "A bot runs on this account; stop it first.",
-      "positions_open": "The account has open positions or pending orders; close them first."
+      "positions_open": "The account has open positions or pending orders; close them first.",
+      "holiday_calendar_exists": "A calendar with this name already exists.",
+      "holiday_calendar_not_found": "A holiday calendar in the schedule no longer exists.",
+      "holiday_calendar_in_use": "A schedule uses this calendar; remove it there first.",
+      "holiday_calendar_built_in": "Calendars that come with wickwatch cannot be deleted.",
+      "holiday_days_invalid": "Every day must be a real date and be there only once."
     }
   },
   "parameterIssue": {
@@ -406,7 +411,8 @@
       "account_error": "Account {subject} is reachable again",
       "challenge_limit": "Account {subject}: {rule} is below the warning level again",
       "challenge_inactive": "Account {subject} has traded again",
-      "host_clock": "Server clock is in sync again"
+      "host_clock": "Server clock is in sync again",
+      "holiday_calendar_ending": "The holiday calendar {subject} has days for {year} or is no longer used by a schedule"
     },
     "removed": {
       "instance": "Closed: {subject} was removed",
@@ -437,7 +443,8 @@
     "challenge_guard": "Account {subject} was stopped automatically at {since}: {rule} reached the protection limit",
     "host_clock": "Server clock is off by {offset} s. Bots, trading days and daily loss resets depend on the time; check the time sync (NTP) of the host.",
     "platform_update": "New platform version available: {latest} (so far {current}). Switch on the Algos page.",
-    "wickwatch_update": "New wickwatch version available: {latest} (running: {current})."
+    "wickwatch_update": "New wickwatch version available: {latest} (running: {current}).",
+    "holiday_calendar_ending": "The holiday calendar {subject} has no days for {year}: schedules that use it do not pause for holidays then. Update wickwatch or add the days."
   },
   "emergencyStop": {
     "title": "Emergency stop",
@@ -1133,7 +1140,10 @@
       "system_pause": "wickwatch paused",
       "system_resume": "wickwatch resumed",
       "account_pause": "Account paused",
-      "account_resume": "Account resumed"
+      "account_resume": "Account resumed",
+      "holiday_calendar_create": "Holiday calendar created",
+      "holiday_calendar_update": "Holiday calendar changed",
+      "holiday_calendar_delete": "Holiday calendar deleted"
     },
     "groups": {
       "account": "Accounts",
@@ -1148,7 +1158,8 @@
       "api_token": "API tokens",
       "parameter_template": "Parameter templates",
       "schedule": "Schedules",
-      "platform": "Platform"
+      "platform": "Platform",
+      "holiday_calendar": "Holiday calendars"
     },
     "period": "Time range",
     "periods": {
@@ -1226,7 +1237,7 @@
     "toDay": "Pause ends on",
     "toTime": "Pause ends at",
     "holidays": "Holidays",
-    "holidaysHint": "Whole days in the schedule's time zone; leave the end empty for one day.",
+    "holidaysHint": "Your own days: whole days in the schedule's time zone; leave the end empty for one day.",
     "holidayFrom": "First day",
     "holidayTo": "Last day",
     "holidayName": "Name (optional)",
@@ -1280,7 +1291,52 @@
     "periodName": "Name (optional), e.g. maintenance",
     "periodAdd": "Add one-off pause",
     "periodRemove": "Remove one-off pause",
-    "periodsSummary": "no one-off pauses | 1 one-off pause | {count} one-off pauses"
+    "periodsSummary": "no one-off pauses | 1 one-off pause | {count} one-off pauses",
+    "calendars": "Holiday calendars",
+    "calendarsHint": "Whole days in the schedule's time zone. CFD brokers may trade on some of them for part of the day.",
+    "earlyCloses": "Also pause all day when the exchange closes early",
+    "upcoming": "Next: {days}",
+    "noUpcoming": "No days ahead in this calendar.",
+    "calendarSummary": "{name}",
+    "calendarSummaryEarly": "{name} with early closes",
+    "calendarsManage": "Holiday calendars",
+    "calendarsKept": "The calendar chosen before stays chosen. | The {count} calendars chosen before stay chosen."
+  },
+  "holidayCalendars": {
+    "title": "Holiday calendars",
+    "back": "← Back to the schedules",
+    "intro": "Days on which exchanges stay closed or close early. A schedule that uses a calendar pauses its bots on them. Those marked as included get new years with wickwatch updates; what you change in them stays.",
+    "add": "New calendar",
+    "edit": "Edit",
+    "editTitle": "Edit {name}",
+    "none": "No calendars yet.",
+    "included": "Included",
+    "usedBy": "Used by: {names}",
+    "unused": "Not used by any schedule.",
+    "count": "no days | 1 day until {last} | {count} days until {last}",
+    "allDays": "All days",
+    "closed": "{day} {name}",
+    "early": "{day} {name} (closes early)",
+    "name": "Name",
+    "days": "Days",
+    "day": "Day",
+    "dayName": "Name of the day",
+    "earlyBox": "Closes early",
+    "dayAdd": "Add day",
+    "dayRemove": "Remove day",
+    "file": "Calendar file (.ics)",
+    "fileHint": "Adds the file's days to the list below; days already in it stay. Check them before saving.",
+    "imported": "No new days in the file. | 1 day added. | {count} days added.",
+    "importFailed": "No events found: this is not a calendar file (.ics) or an empty one.",
+    "incomplete": "Enter a date and a name.",
+    "create": "Create",
+    "save": "Save",
+    "created": "Calendar {name} created.",
+    "saved": "Calendar {name} saved.",
+    "deleted": "Calendar {name} deleted.",
+    "deleteConfirm": "Delete the calendar {name}?",
+    "row": "Day {n}",
+    "dayRemoved": "{day} removed."
   },
   "platform": {
     "title": "Platform version",

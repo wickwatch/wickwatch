@@ -1,13 +1,16 @@
 import {
+  HolidayDay,
   isTimeZone,
   pauseWindows,
   PauseReason,
   ScheduleRules,
+  type HolidayDays,
   type InstancePause,
   type PauseWindow,
   type Schedule,
 } from "@wickwatch/core";
 import { groupBy } from "@wickwatch/core/group-by";
+import Type from "typebox";
 import Value from "typebox/value";
 import type { Db } from "../db";
 import type { NewsCalendar } from "./news-calendar";
@@ -26,6 +29,22 @@ export function rulesOf(json: string): ScheduleRules | undefined {
   }
 }
 
+const Days = Type.Array(HolidayDay);
+
+/** A holiday calendar's days from their JSON. */
+export function daysOf(json: string): HolidayDay[] {
+  const parsed: unknown = JSON.parse(json);
+  return Value.Check(Days, parsed) ? parsed : [];
+}
+
+/** The days of the calendars, by id, only when one of the rules pauses for one. */
+export async function holidayDays(db: Db, rules: ScheduleRules[]): Promise<HolidayDays> {
+  const ids = [...new Set(rules.flatMap((r) => (r.calendars ?? []).map((c) => c.id)))];
+  if (!ids.length) return new Map();
+  const rows = await db.selectFrom("holiday_calendars").select(["id", "days"]).where("id", "in", ids).execute();
+  return new Map(rows.map((r) => [r.id, daysOf(r.days)]));
+}
+
 /** The pause of an instance its schedules hold stopped, from its row. */
 export function pauseOf(row: { paused_until: string | null; pause_reasons: string | null }): InstancePause | undefined {
   if (!row.paused_until) return undefined;
@@ -42,12 +61,13 @@ async function eventsFor(news: NewsCalendar, rules: ScheduleRules[], from: Date,
 
 /** The pauses of the next 14 days that rules make, with the calendar's events (news pauses). */
 export async function upcomingPauses(
+  db: Db,
   news: NewsCalendar,
   rules: ScheduleRules,
   now = new Date(),
 ): Promise<PauseWindow[]> {
   const to = new Date(now.getTime() + AHEAD_MS);
-  return pauseWindows([rules], await eventsFor(news, [rules], now, to), now, to);
+  return pauseWindows([rules], await eventsFor(news, [rules], now, to), now, to, await holidayDays(db, [rules]));
 }
 
 /** What the schema cannot check: a known time zone, holidays that end after they start. */
@@ -56,6 +76,12 @@ export function invalidRules(rules: ScheduleRules): string | undefined {
   if (rules.holidays.some((h) => h.to !== undefined && h.to < h.from)) return "invalid_holiday";
   if ((rules.periods ?? []).some((p) => p.to <= p.from)) return "invalid_pause_period";
   return undefined;
+}
+
+/** A calendar the rules pause for does not exist (any more). */
+export async function calendarMissing(db: Db, rules: ScheduleRules): Promise<boolean> {
+  const calendars = await holidayDays(db, [rules]);
+  return (rules.calendars ?? []).some((c) => !calendars.has(c.id));
 }
 
 /** The schedules (or one) with the instances that use them and their current or next pause. */
@@ -91,8 +117,12 @@ export async function listSchedules(db: Db, news: NewsCalendar, id?: number): Pr
     now,
     to,
   );
+  const calendars = await holidayDays(
+    db,
+    parsed.map((p) => p.rules),
+  );
   return parsed.map(({ row, rules }) => {
-    const [nextPause] = pauseWindows([rules], events, now, to);
+    const [nextPause] = pauseWindows([rules], events, now, to, calendars);
     return {
       id: row.id,
       name: row.name,

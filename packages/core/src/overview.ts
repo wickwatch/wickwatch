@@ -59,6 +59,8 @@ export interface OverviewInput {
   clockOffsetMs?: number;
   /** Newer stable versions than those in use, when the server checks for them. */
   updates?: Updates;
+  /** Holiday calendars in use without days in `year`, the current or coming one. */
+  endingCalendars?: { name: string; year: number }[];
   /** Runtime refs of instances stopped on purpose through wickwatch. */
   stoppedByUser?: ReadonlySet<string>;
   /** Since when instances are to be stopped that were not seen down yet, by runtime ref. */
@@ -288,7 +290,7 @@ export const CLOCK_TOLERANCE_MS = 2000;
 
 function alerts(
   instances: InstanceSummary[],
-  { accounts, time, clockOffsetMs, logRuleEvents, updates }: OverviewInput,
+  { accounts, time, clockOffsetMs, logRuleEvents, updates, endingCalendars }: OverviewInput,
   attributor: Attributor,
 ): Alert[] {
   const result: Alert[] = [];
@@ -296,6 +298,10 @@ function alerts(
     result.push({ level: "info", code: "platform_update", subject: "platform", params: { ...updates.platform } });
   if (updates?.wickwatch) {
     result.push({ level: "info", code: "wickwatch_update", subject: "wickwatch", params: { ...updates.wickwatch } });
+  }
+  for (const { name, year } of endingCalendars ?? []) {
+    // As text: numbers are formatted with a thousands separator.
+    result.push({ level: "warning", code: "holiday_calendar_ending", subject: name, params: { year: String(year) } });
   }
   if (clockOffsetMs !== undefined && Math.abs(clockOffsetMs) > CLOCK_TOLERANCE_MS) {
     const offset = Math.round(clockOffsetMs / 100) / 10;

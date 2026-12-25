@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId, watch } from "vue";
+import { onMounted, ref, useId, watch } from "vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import IconButton from "./IconButton.vue";
 
@@ -34,26 +34,25 @@ let returnTo: HTMLElement | null = null;
 
 // After the render. The dialog itself takes the focus: nothing looks selected, and no field shows a problem before
 // anything was typed. Tab moves into the content.
-watch(
-  () => props.open,
-  (open) => {
-    const el = dialog.value;
-    if (!el) return;
-    if (open && !el.open) {
-      returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      if (props.drawer) el.show();
-      else el.showModal();
-      el.focus();
-    }
-    if (!open && el.open) {
-      // Not after a click elsewhere on the page: the focus belongs there then.
-      const focused = el.contains(document.activeElement);
-      el.close();
-      if (focused) returnTo?.focus();
-    }
-  },
-  { flush: "post" },
-);
+function sync(open: boolean) {
+  const el = dialog.value;
+  if (!el) return;
+  if (open && !el.open) {
+    returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (props.drawer) el.show();
+    else el.showModal();
+    el.focus();
+  }
+  if (!open && el.open) {
+    // Not after a click elsewhere on the page: the focus belongs there then.
+    const focused = el.contains(document.activeElement);
+    el.close();
+    if (focused) returnTo?.focus();
+  }
+}
+watch(() => props.open, sync, { flush: "post" });
+// A page may mount the modal already open (`v-if`); the watch does not fire then.
+onMounted(() => sync(props.open));
 
 // A drawer's keys and outside clicks are on the document: the focus may be anywhere on the page. Removed on close and
 // on unmount.

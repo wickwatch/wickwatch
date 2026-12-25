@@ -20,6 +20,7 @@ The core only knows these interfaces. Adapters translate to and from a concrete 
 | `trading-day.ts` | Trading days with a reset time and IANA time zone: `tradingDayStart()`, `tradingDayKey()`, `tradingDayStartOf()` |
 | `market-hours.ts` | `marketState()`: open or closed by the weekly sessions, and when that changes next; `openTimeBetween()`: how long it was open in a time range; `sessionsToUtc()` for adapters |
 | `schedule.ts` | `pauseWindows()`: the pauses that schedules (weekend, holidays, one-off, news) make in a time range (pure) |
+| `holidays.ts` | Holiday calendars: `nextHolidays()`, `orderedDays()`, `mergeDays()` (new days from a file, the user's changes stay), `parseIcs()` |
 | `risk.ts` | `dealRisk()`, `dealR()`, `withRisk()`: risk in money and % and the result in R from `entryPrice` and `initialStopLoss`; `positionRisk()`, `withPositionR()`: the same for open positions at their current price |
 | `stats.ts` | `dealStats()`: key figures of a list of deals (win rate, profit factor, average and total R …) |
 | `statistics.ts` | `buildStatistics()`: key figures of closed deals per bot, instance, symbol and account, money per currency (pure); `maxDrawdown()` |
@@ -31,7 +32,7 @@ The core only knows these interfaces. Adapters translate to and from a concrete 
 | `schemas/` | TypeBox schemas of the adapter contracts and of the API responses; the web imports them as types |
 | `testing/` | Contract test suites, exported as `@wickwatch/core/testing` |
 
-The web app imports types from `@wickwatch/core` and runtime code only through the dependency-free subpaths `parameters`, `rules`, `market-hours`, `money`, `trading-day` and `group-by`.
+The web app imports types from `@wickwatch/core` and runtime code only through the dependency-free subpaths `parameters`, `rules`, `market-hours`, `holidays`, `money`, `trading-day` and `group-by`.
 
 ## Changes from the first draft
 - Every adapter has a readonly `id`.

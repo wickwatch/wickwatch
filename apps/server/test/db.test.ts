@@ -44,7 +44,7 @@ describe("database", () => {
 
   it("takes over which algo the instances ran from their configurations", async () => {
     db = createDatabase({ client: "sqlite", filename: ":memory:" });
-    await createMigrator(db).migrateTo("0032-deals");
+    await createMigrator(db).migrateTo("0033-deals");
     const at = (day: number) => `2026-10-0${String(day)}T00:00:00.000Z`;
     await sql`INSERT INTO accounts (id, adapter, number, broker, currency, display_name, created_at, updated_at)
       VALUES (1, 'demo', '1', 'Demo', 'USD', 'Demo', ${at(1)}, ${at(1)})`.execute(db);
@@ -65,7 +65,7 @@ describe("database", () => {
 
   it("migrates up, is idempotent and migrates down", async () => {
     db = createDatabase({ client: "sqlite", filename: ":memory:" });
-    expect((await migrateToLatest(db)).map((r) => r.status)).toEqual(Array(33).fill("Success"));
+    expect((await migrateToLatest(db)).map((r) => r.status)).toEqual(Array(34).fill("Success"));
     expect(await migrateToLatest(db)).toEqual([]);
 
     const tables = (await db.introspection.getTables()).map((t) => t.name).sort();
@@ -84,6 +84,7 @@ describe("database", () => {
       "deal_coverage",
       "deals",
       "guard_trips",
+      "holiday_calendars",
       "instance_algos",
       "instance_configs",
       "instance_schedules",

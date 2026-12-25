@@ -28,7 +28,7 @@ export async function noteAlgo(
 
 /**
  * Notes the algos of the configurations the instances really run with, by their labels: for a deploy that failed after
- * it had replaced the instance, and a configuration migration 0033 took for applied. They count from the instance's
+ * it had replaced the instance, and a configuration migration 0034 took for applied. They count from the instance's
  * start on.
  */
 export async function syncAlgos(
