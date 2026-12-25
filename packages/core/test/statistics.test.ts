@@ -3,11 +3,13 @@ import {
   botKey,
   buildStatistics,
   dealsCsv,
+  filterDeals,
   longestStreaks,
   maxDrawdown,
   tradeGroupStats,
   type Deal,
   type StatisticsDeal,
+  type StatisticsFilters,
 } from "../src";
 import { algoBaseName } from "../src/rules";
 
@@ -154,14 +156,51 @@ describe("buildStatistics", () => {
     ]);
   });
 
-  it("covers one bot only when asked, and still names all of them", () => {
+  it("covers one bot only when asked, and still names all there is to filter by", () => {
     const one = item(1, { algo: "Sample-v1" });
     const items = [one, item(2, { algo: "Sample-v2" }), item(3, { instance: "own" })];
-    const { total, groups, bots } = buildStatistics(items, { bot: botKey(one) });
+    const { total, groups, bots, instances, symbols } = buildStatistics(items, { filters: { bot: [botKey(one)] } });
     expect(total.trades).toBe(2);
     expect(groups.bot.map((g) => g.name)).toEqual(["Sample"]);
     expect(groups.instance.map((g) => g.name)).toEqual(["alpha"]);
     expect(bots.map((b) => b.name)).toEqual(["Sample", "own"]);
+    expect(instances.map((i) => i.name)).toEqual(["alpha", "own"]);
+    expect(symbols).toEqual([{ key: "GER40", name: "GER40" }]);
+  });
+
+  it("combines filters: any value within a dimension, all dimensions together", () => {
+    // Monday 23:30 UTC is Tuesday 01:30 in Berlin.
+    const tuesday = { openedAt: "2026-10-05T23:30:00.000Z" };
+    const items = [
+      item(1, {}, { ...tuesday, symbol: "NAS100" }),
+      item(2, { account: EUR }, { ...tuesday, symbol: "USTEC", side: "sell" }),
+      item(3, {}, { ...tuesday, symbol: "US30" }),
+      item(4, {}, { symbol: "NAS100" }),
+      item(5, {}, { openedAt: "2026-10-05T10:00:00.000Z", symbol: "NAS100" }),
+    ];
+    const results = (filters: StatisticsFilters) =>
+      filterDeals(items, { timeZone: "Europe/Berlin", filters }).map((i) => i.deal.pnl);
+    expect(results({})).toEqual([1, 2, 3, 4, 5]);
+    expect(results({ symbol: [], side: undefined })).toEqual([1, 2, 3, 4, 5]);
+    expect(results({ symbol: ["NAS100", "USTEC"], weekday: ["2"] })).toEqual([1, 2]);
+    expect(results({ weekday: ["2"], hour: ["1"], side: ["buy"] })).toEqual([1, 3]);
+    expect(results({ weekday: ["unknown"] })).toEqual([4]);
+    expect(results({ account: ["2"], symbol: ["US30"] })).toEqual([]);
+    expect(buildStatistics(items).groups.side.map((g) => [g.name, g.stats.trades])).toEqual([
+      ["buy", 4],
+      ["sell", 1],
+    ]);
+  });
+
+  it("finds each group again by its key as a filter", () => {
+    const items = [
+      item(1, { algo: "Sample-v1" }, { openedAt: "2026-10-05T10:00:00.000Z" }),
+      item(-2, { instance: undefined }, { symbol: "US30", side: "sell" }),
+      item(3, { account: EUR }),
+    ];
+    for (const [dimension, list] of Object.entries(buildStatistics(items).groups))
+      for (const { key, stats } of list)
+        expect(buildStatistics(items, { filters: { [dimension]: [key] } }).total).toEqual(stats);
   });
 
   it("orders by closing time for the drawdown, and leaves out groups with openings only", () => {

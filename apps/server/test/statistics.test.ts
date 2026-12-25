@@ -162,6 +162,29 @@ describe("GET /statistics", () => {
     expect((await get("?timeZone=Mars/Base")).status).toBe(400);
   });
 
+  it("filters by several values, for the figures and the export alike", async () => {
+    const deals = [
+      deal(4, { symbol: "NAS100" }),
+      deal(3, { symbol: "USTEC", side: "sell" }),
+      deal(2),
+      deal(1, { symbol: "NAS100", openedAt: "2026-10-05T10:00:00.000Z" }),
+    ];
+    await store.record(accountId, daysAgo(30), new Date(), deals, new Date());
+    const count = async (query: string) => {
+      const { body } = await get(`?${query}`);
+      const csv = await t.app.inject({ url: `/api/v1/statistics/trades.csv?${query}`, headers: { cookie } });
+      expect(csv.body.trimEnd().split("\r\n")).toHaveLength(body.total.trades + 1);
+      return body.total.trades;
+    };
+    expect(await count("symbol=NAS100")).toBe(2);
+    expect(await count("symbol=NAS100&symbol=USTEC")).toBe(3);
+    expect(await count("symbol=NAS100&symbol=USTEC&side=sell")).toBe(1);
+    expect(await count("weekday=1&hour=10")).toBe(1);
+    expect(await count("weekday=unknown&account=1111111&account=2222222")).toBe(3);
+    expect((await get("?account=1111111&account=999")).status).toBe(404);
+    for (const wrong of ["weekday=7", "hour=24", "side=long"]) expect((await get(`?${wrong}`)).status).toBe(400);
+  });
+
   it("exports the trades as CSV, to users only", async () => {
     const url = "/api/v1/statistics/trades.csv";
     expect((await t.app.inject(url)).statusCode).toBe(401);

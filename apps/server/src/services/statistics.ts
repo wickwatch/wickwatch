@@ -1,13 +1,14 @@
 import {
-  botKey,
   buildStatistics,
   createAttributor,
   dealsCsv,
+  filterDeals,
   readLabels,
   toIsoTime,
   type RuntimeAdapter,
   type Statistics,
   type StatisticsDeal,
+  type StatisticsFilters,
 } from "@wickwatch/core";
 import type { AccountDirectory } from "../accounts";
 import type { Db } from "../db";
@@ -32,20 +33,23 @@ export interface StatisticsDeps {
 
 export interface StatisticsQuery {
   days?: number | undefined;
-  account?: string | undefined;
-  /** Only this bot, by its botKey. */
-  bot?: string | undefined;
+  filters?: StatisticsFilters | undefined;
   timeZone?: string | undefined;
 }
 
-/** The stored deals of the range with the instance and algo they belong to; undefined for an unknown account. */
+/**
+ * The stored deals of the range with the instance and algo they belong to; undefined for an unknown account. Of the
+ * filters only the accounts apply here.
+ */
 async function loadDeals(
   { db, accounts, deals: store, runtime, brokerId, labelPrefix }: StatisticsDeps,
-  { days, account }: StatisticsQuery,
+  { days, filters }: StatisticsQuery,
   now: Date,
 ) {
-  const entries = (await accounts.list()).filter((e) => account === undefined || e.number === account);
-  if (account !== undefined && !entries.length) return undefined;
+  const wanted = filters?.account?.length ? filters.account : undefined;
+  const known = await accounts.list();
+  if (wanted?.some((number) => !known.some((e) => e.number === number))) return undefined;
+  const entries = known.filter((e) => !wanted || wanted.includes(e.number));
   const from = days === undefined ? undefined : new Date(now.getTime() - days * DAY_MS);
   const [instances, overrides, remembered, algoOf, loaded] = await Promise.all([
     runtime.list(),
@@ -93,24 +97,23 @@ function missingTrades(
   });
 }
 
-/** The trades of the statistics as a CSV file, and whether some are missing; undefined if wickwatch does not know the account. */
+/** The trades of the statistics as a CSV file, and whether some are missing; undefined if wickwatch does not know an account asked for. */
 export async function exportDeals(
   deps: StatisticsDeps,
   query: StatisticsQuery & { decimalComma: boolean },
   now = new Date(),
 ): Promise<{ csv: string; incomplete: boolean } | undefined> {
-  const { bot, timeZone = "UTC", decimalComma } = query;
+  const { timeZone = "UTC", decimalComma } = query;
   const read = await loadDeals(deps, query, now);
   if (!read) return undefined;
-  const items = bot === undefined ? read.items : read.items.filter((i) => botKey(i) === bot);
   return {
-    csv: dealsCsv(items, { timeZone, decimalComma }),
+    csv: dealsCsv(filterDeals(read.items, query), { timeZone, decimalComma }),
     incomplete: missingTrades(read, deps.pause, now).length > 0,
   };
 }
 
 /**
- * Key figures of the stored deals, of all accounts or one; undefined if wickwatch does not know that account. The
+ * Key figures of the stored deals, filtered; undefined if wickwatch does not know an account asked for. The
  * broker is not asked, so it works for paused accounts, too; the runtime is, as its instances decide whose trades they are.
  */
 export async function loadStatistics(
@@ -122,7 +125,7 @@ export async function loadStatistics(
   const read = await loadDeals(deps, query, now);
   if (!read) return undefined;
   const { from, instances, items } = read;
-  const { total, groups, bots, timeZone } = buildStatistics(items, query);
+  const { groups, ...rest } = buildStatistics(items, query);
   const refs = new Map(
     instances.map((i) => {
       const labels = readLabels(labelPrefix, i.labels);
@@ -131,7 +134,7 @@ export async function loadStatistics(
   );
   return {
     range: { ...(from ? { from: toIsoTime(from) } : {}), to: toIsoTime(now) },
-    total,
+    ...rest,
     groups: {
       ...groups,
       instance: groups.instance.map((group) => {
@@ -139,8 +142,6 @@ export async function loadStatistics(
         return ref === undefined ? group : { ...group, ref };
       }),
     },
-    bots,
-    timeZone,
     incomplete: missingTrades(read, pause, now),
   };
 }

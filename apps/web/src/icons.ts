@@ -78,6 +78,7 @@ export const ICONS = {
   ],
   plus: [path("M12 5v14M5 12h14")],
   info: [{ tag: "circle", cx: 12, cy: 12, r: 8.5 }, path("M12 11v5.5"), path("M12 7.75v.5")],
+  filter: [path("M4 5.5h16l-6.2 7.3v5.7l-3.6-2v-3.7z")],
   search: [{ tag: "circle", cx: 10.5, cy: 10.5, r: 6 }, path("M15 15l4.5 4.5")],
   trash: [
     path("M4.5 7h15"),
