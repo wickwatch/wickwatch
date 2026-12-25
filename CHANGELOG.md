@@ -13,6 +13,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 - **Statistics by month:** compare closed trades by the month they closed in, or filter by one or more months. In the API as `month` and `months`.
 - **MCP:** `get_statistics` gives AI clients the key figures of the closed trades, compared by one dimension and with all filters of the statistics page; `list_trades` gives the trades behind them with their tags and notes, so your notes reach the provider of the AI client you connect.
 
+### Fixed
+- Where the clocks go forward at midnight (e.g. Cairo and Beirut), that day began at 23:00 of the day before: its results counted for the wrong trading day of a challenge, and pauses from or to midnight were an hour early. A time in a skipped hour now counts as an hour later, also elsewhere, e.g. 02:30 as 03:30.
+
 ## 0.15.1 – 2026-12-25
 
 ### Added

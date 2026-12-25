@@ -29,6 +29,21 @@ describe("trading day", () => {
     expect(tradingDayKey(new Date("2026-07-10T22:01:00Z"), "00:00", "Europe/Prague")).toBe("2026-07-11");
   });
 
+  it("starts at 01:00 where the clocks go forward at midnight, and stays on its date", () => {
+    // Cairo skips 00:00 to 01:00 on 24 April 2026, Beirut on 29 March: UTC+2 before, UTC+3 after.
+    for (const [zone, day, start] of [
+      ["Africa/Cairo", "2026-04-24", "2026-04-23T22:00:00.000Z"],
+      ["Asia/Beirut", "2026-03-29", "2026-03-28T22:00:00.000Z"],
+    ] as const) {
+      expect(tradingDayStartOf(day, "00:00", zone).toISOString()).toBe(start);
+      expect(tradingDayStart(new Date(`${day}T10:00:00Z`), "00:00", zone).toISOString()).toBe(start);
+      expect(tradingDayKey(new Date(start), "00:00", zone)).toBe(day);
+      expect(tradingDayKey(new Date(Date.parse(start) - 1), "00:00", zone)).not.toBe(day);
+    }
+    // A reset in the skipped hour, 02:30 in Prague on 29 March 2026, is an hour later: 03:30.
+    expect(tradingDayStartOf("2026-03-29", "02:30", "Europe/Prague").toISOString()).toBe("2026-03-29T01:30:00.000Z");
+  });
+
   it("finds the start of a trading day from its key, also for afternoon resets", () => {
     expect(tradingDayStartOf("2026-07-11", "00:00", "Europe/Prague").toISOString()).toBe("2026-07-10T22:00:00.000Z");
     // 16:15 Chicago (CDT, UTC-5) is 21:15 UTC on the same date.
