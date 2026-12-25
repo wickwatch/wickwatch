@@ -5,7 +5,10 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ## Unreleased
 
 ### Added
-- **Holiday calendars:** schedules can pause for the holidays of an exchange instead of days typed in one by one, on request also on days it closes early. Calendars for NYSE/Nasdaq, Xetra/Frankfurt, London, Euronext, Tokyo and Hong Kong come with wickwatch (`templates/holidays/`) and get new years with updates; your changes to them stay. Calendars of your own can be typed in or imported from an `.ics` file. An alert says when a calendar in use has no days for the coming year. Existing schedules stay as they are.
+- **Holiday calendars:** schedules can pause for the holidays of an exchange instead of days typed in one by one, on request also on days it closes early. Calendars for NYSE/Nasdaq, Xetra/Frankfurt, London, Euronext, Tokyo and Hong Kong, and one for CFDs on gold and US indices, come with wickwatch (`templates/holidays/`) and get new years with updates; your changes to them stay. Calendars of your own can be typed in or imported from an `.ics` file. An alert says when a calendar in use has no days for the coming year. Existing schedules stay as they are.
+
+### Fixed
+- **Alert webhook:** alerts about new versions no longer carry an `account`, and when they are gone the message no longer says an account was removed.
 
 ## 0.14.1 – 2026-12-25
 

@@ -49,6 +49,7 @@ describe("calendars that come with wickwatch", () => {
       "London Stock Exchange",
       "NYSE / Nasdaq",
       "Tokyo (JPX)",
+      "US CFDs (gold, indices)",
       "Xetra / Frankfurt",
     ]);
     for (const { name, days, builtIn } of calendars) {
