@@ -219,7 +219,8 @@ describe("AlgosView", () => {
     // The page has more modals (upload, templates); this one is open.
     const find = () => wrapper.findAll("dialog").find((d) => d.text().includes("Move instances to SampleBot 1.1.0"));
     const dialog = find();
-    if (!dialog) throw new Error("dialog not open");
+    if (!dialog) throw new Error("dialog not found");
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
     expect(dialog.text()).toContain("New, with their default: ATR period");
     expect(dialog.text()).toContain("Follow the new default: Mode Fast → Slow");
     expect(dialog.text()).toContain("Not possible, needs a manual edit first: ATR period (Below minimum)");
@@ -273,7 +274,8 @@ describe("AlgosView", () => {
       .filter((b) => b.text() === "File under…")[1]
       ?.trigger("click");
     const dialog = wrapper.findAll("dialog").find((d) => d.text().includes("File SampleBot 1.0.0 under"));
-    if (!dialog) throw new Error("dialog not open");
+    if (!dialog) throw new Error("dialog not found");
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
     const [name, version] = dialog.findAll("input.mono");
     await name?.setValue("Sample");
     await version?.setValue("v1");

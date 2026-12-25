@@ -1,0 +1,272 @@
+{
+  "id": "us-cfd",
+  "name": "US CFDs (gold, indices)",
+  "source": "https://www.nyse.com/markets/hours-calendars",
+  "asOf": "2026-12-25",
+  "days": [
+    {
+      "day": "2026-01-01",
+      "name": {
+        "en": "New Year's Day",
+        "de": "Neujahr"
+      }
+    },
+    {
+      "day": "2026-01-19",
+      "name": {
+        "en": "Martin Luther King Jr. Day",
+        "de": "Martin-Luther-King-Tag"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-02-16",
+      "name": {
+        "en": "Presidents' Day",
+        "de": "Presidents’ Day"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-04-03",
+      "name": {
+        "en": "Good Friday",
+        "de": "Karfreitag"
+      }
+    },
+    {
+      "day": "2026-05-25",
+      "name": {
+        "en": "Memorial Day",
+        "de": "Memorial Day"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-06-19",
+      "name": {
+        "en": "Juneteenth",
+        "de": "Juneteenth"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-07-03",
+      "name": {
+        "en": "Independence Day",
+        "de": "Unabhängigkeitstag (USA)"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-09-07",
+      "name": {
+        "en": "US Labor Day",
+        "de": "Labor Day (USA)"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-11-26",
+      "name": {
+        "en": "Thanksgiving",
+        "de": "Thanksgiving"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-11-27",
+      "name": {
+        "en": "Day after Thanksgiving",
+        "de": "Tag nach Thanksgiving"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-12-24",
+      "name": {
+        "en": "Christmas Eve",
+        "de": "Heiligabend"
+      },
+      "early": true
+    },
+    {
+      "day": "2026-12-25",
+      "name": {
+        "en": "Christmas Day",
+        "de": "1. Weihnachtstag"
+      }
+    },
+    {
+      "day": "2027-01-01",
+      "name": {
+        "en": "New Year's Day",
+        "de": "Neujahr"
+      }
+    },
+    {
+      "day": "2027-01-18",
+      "name": {
+        "en": "Martin Luther King Jr. Day",
+        "de": "Martin-Luther-King-Tag"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-02-15",
+      "name": {
+        "en": "Presidents' Day",
+        "de": "Presidents’ Day"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-03-26",
+      "name": {
+        "en": "Good Friday",
+        "de": "Karfreitag"
+      }
+    },
+    {
+      "day": "2027-05-31",
+      "name": {
+        "en": "Memorial Day",
+        "de": "Memorial Day"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-06-18",
+      "name": {
+        "en": "Juneteenth",
+        "de": "Juneteenth"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-07-05",
+      "name": {
+        "en": "Independence Day",
+        "de": "Unabhängigkeitstag (USA)"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-09-06",
+      "name": {
+        "en": "US Labor Day",
+        "de": "Labor Day (USA)"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-11-25",
+      "name": {
+        "en": "Thanksgiving",
+        "de": "Thanksgiving"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-11-26",
+      "name": {
+        "en": "Day after Thanksgiving",
+        "de": "Tag nach Thanksgiving"
+      },
+      "early": true
+    },
+    {
+      "day": "2027-12-24",
+      "name": {
+        "en": "Christmas Day",
+        "de": "1. Weihnachtstag"
+      }
+    },
+    {
+      "day": "2028-01-17",
+      "name": {
+        "en": "Martin Luther King Jr. Day",
+        "de": "Martin-Luther-King-Tag"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-02-21",
+      "name": {
+        "en": "Presidents' Day",
+        "de": "Presidents’ Day"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-04-14",
+      "name": {
+        "en": "Good Friday",
+        "de": "Karfreitag"
+      }
+    },
+    {
+      "day": "2028-05-29",
+      "name": {
+        "en": "Memorial Day",
+        "de": "Memorial Day"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-06-19",
+      "name": {
+        "en": "Juneteenth",
+        "de": "Juneteenth"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-07-03",
+      "name": {
+        "en": "Day before Independence Day",
+        "de": "Tag vor dem Unabhängigkeitstag"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-07-04",
+      "name": {
+        "en": "Independence Day",
+        "de": "Unabhängigkeitstag (USA)"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-09-04",
+      "name": {
+        "en": "US Labor Day",
+        "de": "Labor Day (USA)"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-11-23",
+      "name": {
+        "en": "Thanksgiving",
+        "de": "Thanksgiving"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-11-24",
+      "name": {
+        "en": "Day after Thanksgiving",
+        "de": "Tag nach Thanksgiving"
+      },
+      "early": true
+    },
+    {
+      "day": "2028-12-25",
+      "name": {
+        "en": "Christmas Day",
+        "de": "1. Weihnachtstag"
+      }
+    }
+  ]
+}

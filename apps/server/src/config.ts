@@ -36,6 +36,8 @@ export interface Config {
   instanceMemoryLimit?: number;
   /** Directory with challenge templates (*.json). */
   challengeTemplatesDir: string;
+  /** Directory with the holiday calendars that come with wickwatch (*.json). */
+  holidayCalendarsDir: string;
   /** Where uploaded algo files are stored, one folder per algo name and version. */
   algosDir: string;
   /** How often balance and equity of every account are sampled. */
@@ -193,6 +195,7 @@ export function loadConfig(env: Record<string, string | undefined>, cwd = proces
     labelPrefix,
     defaultLocale,
     challengeTemplatesDir: resolve(cwd, get("CHALLENGE_TEMPLATES_DIR") ?? "templates/challenges"),
+    holidayCalendarsDir: resolve(cwd, get("HOLIDAY_CALENDARS_DIR") ?? "templates/holidays"),
     algosDir: resolve(cwd, get("ALGOS_DIR") ?? "data/algos"),
     adapterSettings,
     instanceRestartPolicy,

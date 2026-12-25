@@ -27,6 +27,7 @@ describe("loadConfig", () => {
       defaultLocale: "en",
       adapters: { runtime: "demo", broker: "demo", config: "demo" },
       challengeTemplatesDir: "/srv/wickwatch/templates/challenges",
+      holidayCalendarsDir: "/srv/wickwatch/templates/holidays",
       algosDir: "/srv/wickwatch/data/algos",
       accountPollSeconds: 60,
       idleAccountPollSeconds: 1800,

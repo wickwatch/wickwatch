@@ -26,6 +26,8 @@ import type {
   CreatedApiToken,
   EmergencyStopReport,
   GlobalPause,
+  HolidayCalendar,
+  HolidayCalendarInput,
   HostStatus,
   ImageRollout,
   SettingsRollout,
@@ -274,6 +276,11 @@ export const api = {
   updateParameterTemplate: (id: number, body: ParameterTemplateUpdate) =>
     send<ParameterTemplate>("PATCH", `parameter-templates/${String(id)}`, body),
   deleteParameterTemplate: (id: number) => send<undefined>("DELETE", `parameter-templates/${String(id)}`),
+  holidayCalendars: () => request<HolidayCalendar[]>("holiday-calendars"),
+  createHolidayCalendar: (body: HolidayCalendarInput) => post<HolidayCalendar>("holiday-calendars", body),
+  updateHolidayCalendar: (id: number, body: HolidayCalendarInput) =>
+    send<HolidayCalendar>("PUT", `holiday-calendars/${String(id)}`, body),
+  deleteHolidayCalendar: (id: number) => send<undefined>("DELETE", `holiday-calendars/${String(id)}`),
   schedules: () => request<Schedule[]>("schedules"),
   /** The names of the instances a schedule can pause. */
   scheduleInstances: () => request<string[]>("schedules/instances"),

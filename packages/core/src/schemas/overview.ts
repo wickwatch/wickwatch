@@ -140,6 +140,8 @@ export const AlertCode = Type.Union([
   /** A newer stable version of the platform image (subject "platform") or of wickwatch (subject "wickwatch"). */
   Type.Literal("platform_update"),
   Type.Literal("wickwatch_update"),
+  /** A holiday calendar that schedules use has no days for the coming year. */
+  Type.Literal("holiday_calendar_ending"),
   Type.Literal("attribution_ambiguous"),
   Type.Literal("attribution_invalid"),
 ]);

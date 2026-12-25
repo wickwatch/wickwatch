@@ -32,6 +32,7 @@ The demo adapter (`packages/adapter-demo`) provides fake data, so no broker or D
 | `i18n/` | UI translations (`en.json` is the source, `de.json` the first translation) |
 | `design/`, `assets/` | Design tokens and logo files, see `BRAND.md` |
 | `templates/challenges/` | Prop-challenge templates as JSON |
+| `templates/holidays/` | Holiday calendars of exchanges as JSON |
 | `deploy/` | Example compose files |
 | `scripts/` | `load-env.mjs`: loads `.env` for `pnpm start` and `pnpm dev:server`, winning over exported shell variables |
 | `docs/` | User guide, roadmap, adapter contracts, bot contract, configuration, OpenAPI document |
