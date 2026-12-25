@@ -88,6 +88,7 @@ try {
     adapters: app.adapters,
     accounts,
     log: app.log,
+    history: app.dealHistory,
     statsIntervalMs: config.accountPollSeconds * 1000,
   });
   tradingDays.sync = (accountId) => poller.syncTradingDays(accountId);

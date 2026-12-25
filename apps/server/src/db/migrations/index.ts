@@ -31,6 +31,7 @@ import { accountPause } from "./0029-account-pause";
 import { instanceSilence } from "./0030-instance-silence";
 import { stopPending } from "./0031-stop-pending";
 import { holidayCalendars } from "./0032-holiday-calendars";
+import { deals } from "./0033-deals";
 
 // Migrations are imported statically so they end up in the server bundle.
 // Keys sort lexicographically and define the order; never rename or remove one.
@@ -67,4 +68,5 @@ export const migrations: Record<string, Migration> = {
   "0030-instance-silence": instanceSilence,
   "0031-stop-pending": stopPending,
   "0032-holiday-calendars": holidayCalendars,
+  "0033-deals": deals,
 };

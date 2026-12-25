@@ -7,6 +7,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ### Added
 - **Holiday calendars:** schedules can pause for the holidays of an exchange instead of days typed in one by one, on request also on days it closes early. Calendars for NYSE/Nasdaq, Xetra/Frankfurt, London, Euronext, Tokyo and Hong Kong, and one for CFDs on gold and US indices, come with wickwatch (`templates/holidays/`) and get new years with updates; your changes to them stay. Calendars of your own can be typed in or imported from an `.ics` file. An alert says when a calendar in use has no days for the coming year. Existing schedules stay as they are.
 
+### Changed
+- Closed trades are now kept in the database, from the answers wickwatch gets from the broker anyway. The older history of each account is loaded in the background after the update and then checked once a month, instead of every day; an account that is paused then follows once it is resumed. This is the base for the coming statistics.
+
 ### Fixed
 - **Alert webhook:** alerts about new versions no longer carry an `account`, and when they are gone the message no longer says an account was removed.
 
