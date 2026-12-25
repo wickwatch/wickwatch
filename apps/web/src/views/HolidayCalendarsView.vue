@@ -18,9 +18,10 @@ const { t, locale } = useI18n();
 const calendars = ref<HolidayCalendar[]>([]);
 const loading = ref(true);
 
-/** Whether the list was ever there: after a failed load a saved calendar must not look like the only one. */
+/** Whether the last load worked: otherwise the list is missing or old, and a save loads it again. */
 let loaded = false;
 async function load() {
+  loaded = false;
   calendars.value = await api.holidayCalendars();
   loaded = true;
 }

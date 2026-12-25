@@ -118,6 +118,19 @@ describe("parseIcs", () => {
     expect(parseIcs(`${closed}\n${early}`)).toEqual(expected);
   });
 
+  it("takes an early close only on the day it starts, also when it lasts until the next session", () => {
+    const ics = event("DTSTART:20261127T130000", "DTEND:20261130T093000", "SUMMARY:Early close");
+    expect(parseIcs(ics)).toEqual([day("2026-11-27", "Early close", true)]);
+  });
+
+  it("keeps an early close when another event is on the same day", () => {
+    const early = event("DTSTART:20261224T130000", "DTEND:20261224T160000", "SUMMARY:Early close");
+    const eve = event("DTSTART;VALUE=DATE:20261224", "SUMMARY:Christmas Eve");
+    const expected = [day("2026-12-24", "Early close", true)];
+    expect(parseIcs(`${early}\n${eve}`)).toEqual(expected);
+    expect(parseIcs(`${eve}\n${early}`)).toEqual(expected);
+  });
+
   it("puts times in UTC on the day it is in the file's time zone, else in the given one", () => {
     const ics = event("DTSTART:20270325T230000Z", "DTEND:20270326T230000Z", "SUMMARY:Good Friday");
     expect(parseIcs(ics, "Europe/Berlin")).toEqual([day("2027-03-26", "Good Friday")]);

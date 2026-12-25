@@ -98,15 +98,17 @@ export function parseIcs(text: string, timeZone = "UTC"): HolidayDay[] {
       if (Number.isNaN(first)) continue;
       // An end at the start of a day (always so for whole days) is after the last day.
       const until = end ? Date.parse(`${end.day}T00:00:00Z`) + (end.startOfDay ? 0 : DAY_MS) : NaN;
-      const length = Math.max(1, Math.round((until - first) / DAY_MS) || 1);
+      const early = EARLY.test(title);
+      // An early close at a time is about the day it starts on, also when the event lasts until the next session.
+      const length = early && !start?.startOfDay ? 1 : Math.max(1, Math.round((until - first) / DAY_MS) || 1);
       if (length > MAX_EVENT_DAYS) continue;
       for (let i = 0; i < length; i++) {
         const date = new Date(first + i * DAY_MS).toISOString().slice(0, 10);
         const label = title || date;
-        // A full closure goes before an early close that runs on into its day.
+        // Of several events on a day the first counts, but an early close goes before a mere name ("Christmas Eve").
         const known = days.get(date);
-        if (!known || (known.early && !EARLY.test(title)))
-          days.set(date, { day: date, name: { en: label, de: label }, ...(EARLY.test(title) ? { early: true } : {}) });
+        if (!known || (early && !known.early))
+          days.set(date, { day: date, name: { en: label, de: label }, ...(early ? { early: true } : {}) });
       }
     }
   }
