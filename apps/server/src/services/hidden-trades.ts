@@ -37,21 +37,22 @@ export async function readHidden(
     (a) => a.hidden_id,
   );
   const own = rows.flatMap((r) => {
-    if (r.key !== null) return r.account_id !== null && numbers.has(r.account_id) ? [{ ...r, key: r.key }] : [];
-    // By the name its algo has now.
-    const algo = ranBy.get(r.id)?.at(-1)?.algo_name;
-    return algo ? [{ ...r, key: algoKey(algo), name: algoBaseName(algo) }] : [];
+    if (r.key !== null) return r.account_id !== null && numbers.has(r.account_id) ? [{ ...r, keys: [r.key] }] : [];
+    // By the names its algo has now: several when only some versions got another one.
+    const algos = (ranBy.get(r.id) ?? []).flatMap((a) => a.algo_name ?? []);
+    const names = new Map(algos.map((algo) => [algoKey(algo), algoBaseName(algo)]));
+    return names.size ? [{ ...r, keys: [...names.keys()], name: [...names.values()].join(", ") }] : [];
   });
   const sinceOf = new Map(own.map((r) => [r.id, r.since]));
   const ran = new Map(algos.map((a) => [a.id, sinceOf.get(a.hidden_id)]));
   const until = (dimension: HiddenDimension) =>
-    new Map(own.filter((r) => r.dimension === dimension && r.account_id !== null).map((r) => [r.key, r.since]));
+    new Map(own.filter((r) => r.dimension === dimension && r.key !== null).map((r) => [r.key, r.since]));
   const [bots, instances] = [until("bot"), until("instance")];
   return {
     /** With the keys of the instances that exist and the bots they run. */
     list: (inUse: ReadonlySet<string>) =>
       own
-        .map(({ id, dimension, key, name, account_id, since }): HiddenTrades => {
+        .map(({ id, dimension, keys, name, account_id, since }): HiddenTrades => {
           const account = account_id === null ? undefined : numbers.get(account_id);
           return {
             id,
@@ -59,7 +60,7 @@ export async function readHidden(
             name,
             ...(account === undefined ? {} : { account }),
             since,
-            ...(inUse.has(key) ? { inUse: true } : {}),
+            ...(keys.some((key) => inUse.has(key)) ? { inUse: true } : {}),
           };
         })
         .sort((a, b) => a.name.localeCompare(b.name)),

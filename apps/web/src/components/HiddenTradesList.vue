@@ -7,19 +7,24 @@ import { isAdmin } from "../session";
 import IconButton from "./IconButton.vue";
 
 /** The deleted bots and instances left out of the statistics, folded; admins bring them back here. */
-defineProps<{
+const props = defineProps<{
   hidden: HiddenTrades[];
   busy: boolean;
-  /** The entry being brought back. */ showing: number | undefined;
+  /** The entry being brought back. */
+  showing: number | undefined;
 }>();
 const emit = defineEmits<{ show: [entry: HiddenTrades, name: string] }>();
 const { t, locale } = useI18n();
+const sinceOf = (h: HiddenTrades) => t("statistics.hiddenSince", { time: formatDateTime(locale.value, h.since) });
 /** Tells apart instances of the same name on different accounts, and a bot from its instance. */
 const nameOf = (h: HiddenTrades) =>
   t("statistics.hiddenName", {
     kind: t(`statistics.dimensions.${h.dimension}`),
     name: h.account ? `${h.name} · ${h.account}` : h.name,
   });
+/** Two hidden bots have one name when they were filed under it since: then with the time. */
+const fullName = (h: HiddenTrades) =>
+  props.hidden.some((o) => o.id !== h.id && nameOf(o) === nameOf(h)) ? `${nameOf(h)} (${sinceOf(h)})` : nameOf(h);
 const summary = ref<HTMLElement>();
 defineExpose({ focus: () => summary.value?.focus() });
 </script>
@@ -32,16 +37,16 @@ defineExpose({ focus: () => summary.value?.focus() });
       <li v-for="h in hidden" :key="h.id">
         <span class="hidden__name">
           {{ nameOf(h) }}
-          <span class="muted">{{ $t("statistics.hiddenSince", { time: formatDateTime(locale, h.since) }) }}</span>
+          <span class="muted">{{ sinceOf(h) }}</span>
         </span>
         <IconButton
           v-if="isAdmin"
           icon="restore"
-          :label="$t('table.actionOn', { action: $t('statistics.show'), name: nameOf(h) })"
+          :label="$t('table.actionOn', { action: $t('statistics.show'), name: fullName(h) })"
           small
           :disabled="busy"
           :aria-busy="showing === h.id"
-          @click="emit('show', h, nameOf(h))"
+          @click="emit('show', h, fullName(h))"
         />
       </li>
     </ul>

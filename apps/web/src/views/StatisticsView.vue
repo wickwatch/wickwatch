@@ -71,27 +71,30 @@ const exportCsv = () =>
     { error },
   );
 
-/** Set when something was hidden: what the filters offered before. */
-let offeredBefore: typeof offers.value;
+/** What the offers depend on besides the trades themselves. */
+const scope = () => JSON.stringify([days.value, filters.value.account ?? []]);
+let offersScope: string | undefined;
+/** Set when something was hidden, until the next figures: its key, and what the filters offered before. */
+let justHidden:
+  { kind: "bot" | "instance"; key: string; offered: typeof offers.value; scope: string | undefined } | undefined;
 /** A filter on what was hidden would leave nothing: also on an instance of the bot, or the bot of its only instance. */
 function dropHidden() {
-  const earlier = offeredBefore;
-  offeredBefore = undefined;
-  if (!earlier) return;
-  const next = { ...filters.value };
-  for (const [kind, list] of [
-    ["bot", "bots"],
-    ["instance", "instances"],
-  ] as const) {
-    const gone = (key: string) => {
-      const isIn = (from = offers.value) => from?.[list].some((o) => o.key === key);
-      return isIn(earlier) && !isIn();
-    };
-    if (next[kind]?.some(gone)) next[kind] = next[kind].filter((key) => !gone(key));
-    else continue;
-    before.clear();
-  }
-  if (JSON.stringify(next) !== JSON.stringify(filters.value)) select({ filters: next });
+  const hidden = justHidden;
+  justHidden = undefined;
+  if (!hidden) return;
+  // With another range or other accounts, more can be missing than what was hidden.
+  const comparable = hidden.scope === offersScope;
+  const remaining = (kind: "bot" | "instance", list: "bots" | "instances") =>
+    (filters.value[kind] ?? []).filter((key) => {
+      if (kind === hidden.kind && key === hidden.key) return false;
+      const isIn = (from: typeof offers.value) => from?.[list].some((o) => o.key === key);
+      return !comparable || !isIn(hidden.offered) || isIn(offers.value);
+    });
+  const [bot, instance] = [remaining("bot", "bots"), remaining("instance", "instances")];
+  const { bot: bots = [], instance: instances = [] } = filters.value;
+  if (bot.length === bots.length && instance.length === instances.length) return;
+  before.clear();
+  select({ filters: { ...filters.value, bot, instance } });
 }
 
 /** The page was left: an answer must not change the address of the next one. */
@@ -108,6 +111,7 @@ function load(): Promise<void> {
 }
 async function read() {
   const asked = ++latest;
+  const asOf = scope();
   loading.value = true;
   error.value = undefined;
   try {
@@ -116,6 +120,7 @@ async function read() {
     if (asked !== latest) return await newest;
     data.value = loaded;
     offers.value = loaded;
+    offersScope = asOf;
     dropHidden();
   } catch (e) {
     if (left) return;
@@ -257,8 +262,9 @@ function hide(group: TradeGroup) {
   if (kind !== "bot" && kind !== "instance") return;
   return change(
     async () => {
+      const hidden = { kind, key: group.key, offered: offers.value, scope: offersScope };
       await api.hideFromStatistics(kind, group.key);
-      offeredBefore = offers.value;
+      justHidden = hidden;
       await load();
       await focusHidden(from);
     },

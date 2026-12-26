@@ -210,6 +210,36 @@ describe("StatisticsView", () => {
     expect(sent).toEqual(['POST statistics/hidden {"dimension":"bot","key":"Loser"}', "DELETE statistics/hidden/7"]);
   });
 
+  it("keeps the filter on other bots when the range changes while it hides", async () => {
+    session.value = { user: { username: "sam", role: "admin" }, setupRequired: false } as typeof session.value;
+    const gone = { ...STATS, groups: { ...STATS.groups, bot: bots.map((b) => ({ ...b, gone: true })) } };
+    answer = () => Promise.resolve(new Response(JSON.stringify(gone)));
+    await router.push("/statistics?bot=Loser&bot=Mixed");
+    const { wrapper, click } = await render();
+    const pending: ((response: Response) => void)[] = [];
+    answer = () => new Promise((resolve) => pending.push(resolve));
+    await wrapper.get('[aria-label="Hide Loser from the statistics"]').trigger("click");
+    await flushPromises();
+    await click("30 days");
+    // Neither traded in that range.
+    const hidden = [1, 2].map((id) => ({
+      id,
+      dimension: "bot",
+      name: "Loser",
+      since: `2026-12-2${String(id)}T12:00:00.000Z`,
+    }));
+    const later = JSON.stringify({ ...STATS, bots: [], hidden });
+    answer = () => Promise.resolve(new Response(later));
+    expect(pending).toHaveLength(2);
+    for (const respond of pending) respond(new Response(later));
+    await flushPromises();
+    expect(router.currentRoute.value.query["bot"]).toEqual(["Mixed"]);
+    // Two of one name are told apart by the time.
+    const labels = wrapper.findAll('[aria-label^="Show again"]').map((b) => b.attributes("aria-label"));
+    expect(labels).toHaveLength(2);
+    expect(new Set(labels).size).toBe(2);
+  });
+
   it("does not touch the next page's address or a focus that moved on while it hides", async () => {
     session.value = { user: { username: "sam", role: "admin" }, setupRequired: false } as typeof session.value;
     const gone = { ...STATS, groups: { ...STATS.groups, bot: bots.map((b) => ({ ...b, gone: true })) } };

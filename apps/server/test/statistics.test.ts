@@ -237,7 +237,11 @@ describe("GET /statistics", () => {
     expect(await read()).toEqual([[["Shown", 1]], ["Probe"]]);
     // One version after the other, then a shown bot under the same name.
     await refile("one", "Archive");
-    expect((await read())[0]).toEqual([["Shown", 1]]);
+    expect(await read()).toEqual([[["Shown", 1]], ["Archive, Probe"]]);
+    // An instance runs the first of the two names again.
+    vi.spyOn(t.adapters.runtime, "list").mockResolvedValue([instance("four")]);
+    await noteAlgo(t.db, { accountId, instance: "four", algo: { id: null, name: "Archive" }, since: daysAgo(1) });
+    expect((await get()).body.hidden[0]?.inUse).toBe(true);
     await refile("two", "Archive");
     expect(await read()).toEqual([[["Shown", 1]], ["Archive"]]);
     await refile("three", "Archive");

@@ -73,7 +73,7 @@ export type HiddenDimension = Type.Static<typeof HiddenDimension>;
 export const HiddenTrades = Type.Object({
   id: Type.Integer(),
   dimension: HiddenDimension,
-  /** Of the instance or bot. */
+  /** Of the instance or bot; several, with commas, when its versions were filed under different names since. */
   name: Type.String(),
   /** The account number, for an instance and a bot that counts by its instance. */
   account: Type.Optional(Type.String()),
