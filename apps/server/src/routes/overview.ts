@@ -30,7 +30,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         summary: "What the open positions of all accounts stand to lose at their stops",
         description:
           "From the current prices to the current stop losses, per account next to what is left until its loss limits, and " +
-          "per symbol across accounts. Stops are taken to fill at their price; gaps and slippage cost more. A position " +
+          "per market across accounts (a symbol without a market stands for itself). Stops are taken to fill at their price; gaps and slippage cost more. A position " +
           "without a stop loss has an unknown risk and is counted in `unknown`.",
         response: { 200: Exposure },
       },

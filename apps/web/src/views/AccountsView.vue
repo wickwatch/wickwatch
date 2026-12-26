@@ -7,6 +7,7 @@ import AppModal from "../components/AppModal.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 import FieldError from "../components/FieldError.vue";
 import IconButton from "../components/IconButton.vue";
+import MarketsCard from "../components/MarketsCard.vue";
 import { useAsyncAction } from "../composables/useAsyncAction";
 import { isAdmin } from "../session";
 import { checks, normalizers, useValidation, vNormalize } from "../validation";
@@ -341,6 +342,8 @@ const saveSecret = () =>
           </div>
         </section>
       </template>
+
+      <MarketsCard />
     </template>
 
     <AppModal :open="modal !== undefined" :title="modalTitle" :dirty="modalDirty" @close="closeModal">

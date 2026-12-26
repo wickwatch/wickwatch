@@ -39,6 +39,8 @@ import type {
   JournalCalendar,
   JournalEntry,
   JournalInput,
+  Markets,
+  MarketsInput,
   LogSearchResult,
   Overview,
   PauseWindow,
@@ -223,6 +225,8 @@ export const api = {
     return { name: name ?? "wickwatch-trades.csv", blob: await res.blob() };
   },
   exposure: () => request<Exposure>("exposure"),
+  markets: () => request<Markets>("markets"),
+  saveMarkets: (markets: MarketsInput) => send<Markets>("PUT", "markets", markets),
   host: () => request<HostStatus>("host"),
   instanceAction: (ref: string, action: InstanceAction) =>
     post<undefined>(`instances/${encodeURIComponent(ref)}/${action}`),

@@ -174,6 +174,15 @@ export function isDay(key: string): boolean {
   return DAY_KEY.test(key) && new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day;
 }
 
+/** Limits of the markets: the length of a name, and how many symbols can have one, over all markets together. */
+export const MARKETS = { name: 60, symbols: 1000 } as const;
+
+/** A market's name as it is stored; empty if nothing is left. */
+export const marketName = (raw: string): string => raw.normalize("NFC").replace(/\s+/g, " ").trim();
+
+/** Names with the same key are the same market: "US indices" and "us indices". */
+export const marketKey = (name: string): string => marketName(name).toLowerCase();
+
 /** Limits of a journal entry (the note and tags of a trade). */
 export const JOURNAL = { note: 5000, tags: 20, tag: 40 } as const;
 

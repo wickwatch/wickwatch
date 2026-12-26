@@ -1,6 +1,7 @@
 import type { Exposure, Overview } from "@wickwatch/core";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import OpenRisk from "../src/components/OpenRisk.vue";
 import { i18n, setLocale } from "../src/i18n";
 import { router } from "../src/router";
 import { session } from "../src/session";
@@ -69,9 +70,11 @@ const EXPOSURE: Exposure = {
       ],
     },
   ],
-  symbols: [
+  markets: [
     {
-      symbol: "GER40",
+      name: "DAX",
+      joined: true,
+      symbols: ["GER40", "GER40.cash"],
       buy: { ...side, risk: [{ currency: "USD", amount: 1500.5 }] },
       sell: { ...side, unknown: 1, risk: [] },
     },
@@ -87,7 +90,7 @@ const EXPOSURE: Exposure = {
       ref: "alpha",
       risk: 1500.5,
     },
-    { id: "2", symbol: "GER40", side: "sell", volume: 1, account: "1111111", unknown: "stop" },
+    { id: "2", symbol: "GER40.cash", side: "sell", volume: 1, account: "1111111", unknown: "stop" },
   ],
   missing: [{ number: "2222222", displayName: "Prop B", reason: "auth_failed" }],
 };
@@ -164,21 +167,37 @@ describe("OverviewView", () => {
     wrapper.unmount();
   });
 
-  it("shows the open risk by account next to its limits, and by symbol with its positions", async () => {
+  it("shows the open risk by account next to its limits, and by market with its positions", async () => {
     const wrapper = await render();
     const section = wrapper.get("[aria-labelledby=exposure-title]");
-    const [accounts, symbols] = section.findAll("table");
+    const [accounts, markets] = section.findAll("table");
     expect(accounts!.text()).toMatch(/1,500\.50 USD.*1\.4%/s);
     expect(accounts!.text()).toMatch(/Daily: 1,200\.00 USD.*Less than the open risk.*Max: ≈ 9,000\.00 USD/s);
     expect(accounts!.text()).toMatch(/2 positions.*1 with unknown risk.*1 pending order, not included/s);
     expect(section.text()).toContain("Prop B · 2222222");
     expect(section.text()).toContain("≈ Estimated:");
-    expect(symbols!.findAll("tbody tr")).toHaveLength(1);
-    await symbols!.get("button").trigger("click");
-    expect(symbols!.get("button").attributes("aria-expanded")).toBe("true");
-    const rows = symbols!.findAll("tbody tr").map((r) => r.text());
-    expect(rows[1]).toMatch(/alpha.*Prop A.*1,500\.50 USD.*Lots: 1\.5/s);
-    expect(rows[2]).toMatch(/No instance.*No stop loss, risk unknown/s);
+    expect(markets!.findAll("tbody tr")).toHaveLength(1);
+    await markets!.get("button").trigger("click");
+    expect(markets!.get("button").attributes("aria-expanded")).toBe("true");
+    const rows = markets!.findAll("tbody tr").map((r) => r.text());
+    expect(rows[0]).toMatch(/DAX.*GER40, GER40\.cash/s);
+    expect(rows[1]).toMatch(/alpha.*GER40 · Prop A.*1,500\.50 USD.*Lots: 1\.5/s);
+    expect(rows[2]).toMatch(/No instance.*GER40\.cash · Prop A.*No stop loss, risk unknown/s);
+    wrapper.unmount();
+  });
+
+  it("keeps a market open when only the symbol with its name has positions left", async () => {
+    const [market] = EXPOSURE.markets;
+    const answer = (symbols: string[]) => () => json({ ...EXPOSURE, markets: [{ ...market, name: "GER40", symbols }] });
+    exposure = answer(["GER40", "GER40.cash"]);
+    const wrapper = mount(OpenRisk, { props: { time: "1" }, global: { plugins: [i18n, router] } });
+    await flushPromises();
+    await wrapper.get("button.toggle").trigger("click");
+    exposure = answer(["GER40"]);
+    await wrapper.setProps({ time: "2" });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("GER40, GER40.cash");
+    expect(wrapper.get("button.toggle").attributes("aria-expanded")).toBe("true");
     wrapper.unmount();
   });
 
@@ -208,7 +227,7 @@ describe("OverviewView", () => {
       const state =
         reason === "account_paused" ? { state: "paused", openPositions: 0 } : { state: "error", error: reason };
       exposure = () =>
-        json({ ...EXPOSURE, accounts: [], symbols: [], positions: [], missing: [{ ...account, reason }] });
+        json({ ...EXPOSURE, accounts: [], markets: [], positions: [], missing: [{ ...account, reason }] });
       fetchMock.mockImplementation((input: URL) =>
         input.pathname.endsWith("/overview")
           ? json({ ...overview, accounts: [{ ...account, ...state }] })

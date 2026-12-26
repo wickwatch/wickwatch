@@ -68,8 +68,11 @@ function accountExposure(
   };
 }
 
-/** The open positions of all accounts and what they stand to lose at their stops. Pure: no I/O. */
-export function buildExposure(input: OverviewInput): Exposure {
+/**
+ * The open positions of all accounts and what they stand to lose at their stops. `marketOf`: the market of a symbol; one
+ * without stands for itself. Pure: no I/O.
+ */
+export function buildExposure(input: OverviewInput, marketOf: ReadonlyMap<string, string> = new Map()): Exposure {
   const attributor = createAttributor(input.instances, input.labelPrefix, input.overrides, input.remembered);
   const refs = new Map(
     input.instances.map((i) => {
@@ -108,13 +111,24 @@ export function buildExposure(input: OverviewInput): Exposure {
       .filter(([, list]) => unknownIn(list) < list.length)
       .map(([currency, list]) => ({ currency, amount: total(list) })),
   });
-  const symbols = [...groupBy(positions, (p) => p.symbol)]
-    .sort(([a, one], [b, other]) => other.length - one.length || a.localeCompare(b))
-    .map(([symbol, own]) => {
+  // A symbol without a market can have the name of one, and is then still not in it.
+  const groups = groupBy(positions, ({ symbol }) =>
+    JSON.stringify([marketOf.get(symbol) ?? null, marketOf.has(symbol) || symbol]),
+  );
+  const markets = [...groups.values()]
+    .map((own) => {
+      const symbols = [...new Set(own.map((p) => p.symbol))].sort((a, b) => a.localeCompare(b));
+      const [first = ""] = symbols;
+      return { name: marketOf.get(first) ?? first, joined: marketOf.has(first), symbols, own };
+    })
+    .sort((a, b) => b.own.length - a.own.length || a.name.localeCompare(b.name))
+    .map(({ name, joined, symbols, own }) => {
       const buys = own.filter((p) => p.side === "buy");
       const sells = own.filter((p) => p.side === "sell");
       return {
-        symbol,
+        name,
+        joined,
+        symbols,
         ...(buys.length ? { buy: side(buys) } : {}),
         ...(sells.length ? { sell: side(sells) } : {}),
       };
@@ -123,7 +137,7 @@ export function buildExposure(input: OverviewInput): Exposure {
   return {
     time: toIsoTime(input.time),
     accounts: loaded.map((account) => account.summary),
-    symbols,
+    markets,
     positions,
     missing: input.accounts.flatMap(({ number, displayName, error, pausedSince }) => {
       const reason = error ?? (pausedSince ? ("account_paused" as const) : undefined);

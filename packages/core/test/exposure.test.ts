@@ -64,15 +64,17 @@ describe("buildExposure", () => {
     expect(summary).toMatchObject({ positions: 2, risk: 150, riskPct: 1.5, unknown: 1 });
   });
 
-  it("sums up per symbol and side across accounts, by currency and never offset", () => {
-    const { symbols } = exposure([
+  it("sums up per market and side across accounts, by currency and never offset", () => {
+    const { markets } = exposure([
       account("1", [position("a"), position("b", { side: "sell", price: 95, sl: 110 })]),
       account("2", [position("a"), position("c", { symbol: "GER40", sl: undefined } as object)]),
       account("3", [position("a", { sl: 95 })], { currency: "EUR" }),
     ]);
-    expect(symbols).toEqual([
+    expect(markets).toEqual([
       {
-        symbol: "US30",
+        name: "US30",
+        joined: false,
+        symbols: ["US30"],
         buy: {
           positions: 3,
           accounts: 3,
@@ -84,7 +86,28 @@ describe("buildExposure", () => {
         },
         sell: { positions: 1, accounts: 1, unknown: 0, risk: [{ currency: "USD", amount: 150 }] },
       },
-      { symbol: "GER40", buy: { positions: 1, accounts: 1, unknown: 1, risk: [] } },
+      { name: "GER40", joined: false, symbols: ["GER40"], buy: { positions: 1, accounts: 1, unknown: 1, risk: [] } },
+    ]);
+  });
+
+  it("adds up the symbols of a market, valued apart, and not one that only has its name", () => {
+    const accounts = [
+      account("1", [position("a", { symbol: "US30.cash" })]),
+      // Ten times the value per point.
+      account("2", [position("a", { symbol: "DJ30", pnl: 500 }), position("b")]),
+    ];
+    const marketOf = new Map([
+      ["US30.cash", "US30"],
+      ["DJ30", "US30"],
+      ["GER40", "DAX"],
+    ]);
+    const { markets } = buildExposure(
+      { time, labelPrefix: "ww", instances: [], lastLogs: new Map(), accounts },
+      marketOf,
+    );
+    expect(markets.map((m) => [m.name, m.joined, m.symbols, m.buy?.accounts, m.buy?.risk])).toEqual([
+      ["US30", true, ["DJ30", "US30.cash"], 2, [{ currency: "USD", amount: 1650 }]],
+      ["US30", false, ["US30"], 1, [{ currency: "USD", amount: 150 }]],
     ]);
   });
 

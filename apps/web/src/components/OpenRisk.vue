@@ -4,12 +4,13 @@ import { computed, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, errorKey } from "../api";
 import { accountLabel, formatDateTime, formatDecimal, formatNumber, formatPercentValue } from "../format";
+import { isAdmin } from "../session";
 import AppIcon from "./AppIcon.vue";
 import AppSpinner from "./AppSpinner.vue";
 
 /**
  * What the open positions stand to lose at their stops: per account next to what is left until its loss limits, and per
- * symbol across accounts.
+ * market across accounts.
  */
 const props = defineProps<{
   /** That of the overview: with a new one the risk is loaded again, from the same broker answers. */
@@ -62,15 +63,19 @@ const counts = (side: ExposureSide) =>
   ].join(", ");
 
 const open = ref(new Set<string>());
-function toggle(symbol: string) {
+function toggle(key: string) {
   const next = new Set(open.value);
-  if (!next.delete(symbol)) next.add(symbol);
+  if (!next.delete(key)) next.add(key);
   open.value = next;
 }
-const bySymbol = computed(() =>
-  (data.value?.symbols ?? []).map((s) => ({
-    ...s,
-    own: (data.value?.positions ?? []).filter((p) => p.symbol === s.symbol),
+const byMarket = computed(() =>
+  (data.value?.markets ?? []).map((m) => ({
+    ...m,
+    // A symbol can have the name of a market it is not in. Without the symbols, as they come and go with their positions.
+    key: JSON.stringify([m.name, m.joined]),
+    /** Whether the name does not say already which symbols they are. */
+    named: m.symbols.join() !== m.name,
+    own: (data.value?.positions ?? []).filter((p) => m.symbols.includes(p.symbol)),
   })),
 );
 const riskText = (p: ExposurePosition) =>
@@ -145,17 +150,18 @@ const riskText = (p: ExposurePosition) =>
         <table class="table">
           <thead>
             <tr>
-              <th scope="col">{{ $t("exposure.symbol") }}</th>
+              <th scope="col">{{ $t("exposure.market") }}</th>
               <th v-for="s in SIDES" :key="s" scope="col" class="num">{{ $t(`trade.${s}`) }}</th>
             </tr>
           </thead>
-          <tbody v-for="{ symbol, own, ...sides } in bySymbol" :key="symbol">
+          <tbody v-for="{ key, name, symbols, named, own, ...sides } in byMarket" :key="key">
             <tr>
               <th scope="row">
-                <button type="button" class="toggle" :aria-expanded="open.has(symbol)" @click="toggle(symbol)">
+                <button type="button" class="toggle" :aria-expanded="open.has(key)" @click="toggle(key)">
                   <AppIcon name="chevronDown" class="toggle__chevron" :size="16" />
-                  {{ symbol }}
+                  {{ name }}
                 </button>
+                <span v-if="named" class="line muted symbols">{{ symbols.join(", ") }}</span>
               </th>
               <td v-for="s in SIDES" :key="s" class="num">
                 <template v-if="sides[s]">
@@ -170,14 +176,14 @@ const riskText = (p: ExposurePosition) =>
                 <span v-else class="muted">{{ $t("format.none") }}</span>
               </td>
             </tr>
-            <template v-if="open.has(symbol)">
+            <template v-if="open.has(key)">
               <tr v-for="p in own" :key="`${p.account} ${p.id}`" class="position">
                 <td>
                   <RouterLink v-if="p.ref" :to="{ name: 'instance', params: { ref: p.ref } }">{{
                     p.instance
                   }}</RouterLink>
                   <template v-else>{{ p.instance ?? $t("statistics.noInstance") }}</template>
-                  <span class="line muted">{{ nameOf(p.account) }}</span>
+                  <span class="line muted">{{ [...(named ? [p.symbol] : []), nameOf(p.account)].join(" · ") }}</span>
                 </td>
                 <td v-for="s in SIDES" :key="s" class="num">
                   <template v-if="p.side === s">
@@ -190,6 +196,9 @@ const riskText = (p: ExposurePosition) =>
           </tbody>
         </table>
       </div>
+      <p v-if="isAdmin" class="hint">
+        <RouterLink :to="{ name: 'accounts' }">{{ $t("exposure.editMarkets") }}</RouterLink>
+      </p>
     </template>
     <p v-if="data?.missing.length" class="muted hint">
       {{ $t("exposure.missing", { accounts: data.missing.map(accountLabel).join(", ") }) }}
@@ -267,6 +276,12 @@ tbody th {
 
 .position td:first-child {
   padding-left: var(--ww-space-8);
+}
+
+.symbols {
+  max-width: 16rem;
+  padding-left: var(--ww-space-5);
+  white-space: normal;
 }
 
 .toggle {

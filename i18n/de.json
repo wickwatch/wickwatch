@@ -390,7 +390,7 @@
     "ofEquity": "Vom Eigenkapital",
     "left": "Rest bis zum Limit",
     "openPositions": "Offene Positionen",
-    "symbol": "Symbol",
+    "market": "Markt",
     "limits": {
       "dailyLoss": "Tag",
       "maxLoss": "Gesamt"
@@ -405,7 +405,8 @@
     "unknownCount": "{count} mit unbekanntem Risiko | {count} mit unbekanntem Risiko",
     "pending": "{count} Pending Order, nicht enthalten | {count} Pending Orders, nicht enthalten",
     "asOf": "Stand {time}",
-    "missing": "Positionen nicht bekannt, weil pausiert oder ohne Antwort: {accounts}"
+    "missing": "Positionen nicht bekannt, weil pausiert oder ohne Antwort: {accounts}",
+    "editMarkets": "Märkte bearbeiten"
   },
   "table": {
     "instance": "Instanz",
@@ -1214,7 +1215,8 @@
       "holiday_calendar_create": "Feiertagskalender angelegt",
       "holiday_calendar_update": "Feiertagskalender geändert",
       "holiday_calendar_delete": "Feiertagskalender gelöscht",
-      "journal_update": "Notiz oder Tags eines Trades geändert"
+      "journal_update": "Notiz oder Tags eines Trades geändert",
+      "market_update": "Märkte geändert"
     },
     "groups": {
       "account": "Konten",
@@ -1231,7 +1233,8 @@
       "schedule": "Zeitpläne",
       "platform": "Plattform",
       "holiday_calendar": "Feiertagskalender",
-      "journal": "Trade-Journal"
+      "journal": "Trade-Journal",
+      "market": "Märkte"
     },
     "period": "Zeitraum",
     "periods": {
@@ -1479,5 +1482,17 @@
     "calendarHint": "Nettoergebnis nach dem Tag, an dem die Trades geschlossen wurden, in der Zeitzone {timeZone}. Ein Klick auf einen Tag zeigt nur dessen Trades, ein zweiter wieder den ganzen Monat. Der Stift markiert Tage mit Notizen.",
     "noLaterMonth": "Nach dem aktuellen Monat gibt es keine Trades.",
     "onlyCosts": "An diesem Tag wurde kein Trade dieser Auswahl geschlossen; der Betrag sind Kosten, z. B. die Kommission einer Eröffnung."
+  },
+  "markets": {
+    "title": "Märkte",
+    "hint": "Derselbe Markt heißt je nach Broker anders, z. B. US30 und US30.cash. Symbole mit demselben Markt werden im offenen Risiko der Übersicht zusammengezählt. Ein Markt kann auch enthalten, was sich zusammen bewegt, z. B. mehrere US-Indizes.",
+    "none": "Noch keine Märkte: Jedes Symbol steht für sich.",
+    "edit": "Märkte bearbeiten",
+    "market": "Markt",
+    "symbol": "Symbol",
+    "marketOf": "Markt von {symbol}",
+    "formHint": "Gib Symbolen, die zusammengehören, denselben Markt. Ohne Markt steht ein Symbol für sich.",
+    "noSymbols": "Noch keine Symbole. Sie kommen aus geschlossenen Trades und aus den in wickwatch angelegten Instanzen.",
+    "saved": "Märkte gespeichert."
   }
 }

@@ -1,6 +1,6 @@
 # Exposure across accounts
 
-Status: step 1 built (open risk by account and symbol, `get_exposure`); markets and the alert are not.
+Status: steps 1 and 2 built (open risk by account and market, `get_exposure`); the alert is not.
 
 ## Goal
 
@@ -40,7 +40,7 @@ It is no history and no forecast. Past results per symbol are in the statistics.
 
 The same index has different names at different brokers, e.g. `US30` and `US30.cash`, or `US100` and `USTEC`. wickwatch does not guess: a wrong match would hide a risk or invent one, and names are broker-specific, which the core must not know.
 
-Admins define **markets**: a name and the symbols in it, picked from those the accounts have traded. A symbol belongs to at most one market; one without a market stands for itself. A market can also hold what moves together, e.g. "US indices" with `US30`, `US500` and `US100`.
+Admins define **markets**: a name and the symbols in it, picked from those the accounts have traded or the instances are set up for. They are set per symbol, on the Accounts page, so also without open positions. A symbol belongs to at most one market; one without a market stands for itself. A market can also hold what moves together, e.g. "US indices" with `US30`, `US500` and `US100`.
 
 Correlations are not calculated: that needs price histories of all symbols, and they change just when it matters.
 
@@ -68,9 +68,9 @@ A limit per market (e.g. "at most 2 % on US indices") would be a second step, on
 ## Where it goes
 
 - Core: `exposure.ts`, pure, from positions, equity and limits; the amount left until a limit comes out of `challenge.ts`.
-- Database: one migration, `markets` and their symbols.
+- Database: one migration, `market_symbols`: the market of each symbol that has one.
 - Server: `GET /exposure` from the data of `OverviewLoader`; `GET` and `PUT /markets`, audit-logged.
-- Web: the section on the overview, a dialog for the markets.
+- Web: the section on the overview, a card and dialog for the markets on the Accounts page.
 - MCP: `get_exposure`.
 
 ## Steps, one pull request each

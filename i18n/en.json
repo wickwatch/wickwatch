@@ -390,7 +390,7 @@
     "ofEquity": "Of the equity",
     "left": "Left until the limit",
     "openPositions": "Open positions",
-    "symbol": "Symbol",
+    "market": "Market",
     "limits": {
       "dailyLoss": "Daily",
       "maxLoss": "Max"
@@ -405,7 +405,8 @@
     "unknownCount": "{count} with unknown risk | {count} with unknown risk",
     "pending": "{count} pending order, not included | {count} pending orders, not included",
     "asOf": "As of {time}",
-    "missing": "Positions not known, as paused or not answered: {accounts}"
+    "missing": "Positions not known, as paused or not answered: {accounts}",
+    "editMarkets": "Edit markets"
   },
   "table": {
     "instance": "Instance",
@@ -1214,7 +1215,8 @@
       "holiday_calendar_create": "Holiday calendar created",
       "holiday_calendar_update": "Holiday calendar changed",
       "holiday_calendar_delete": "Holiday calendar deleted",
-      "journal_update": "Trade note or tags changed"
+      "journal_update": "Trade note or tags changed",
+      "market_update": "Markets changed"
     },
     "groups": {
       "account": "Accounts",
@@ -1231,7 +1233,8 @@
       "schedule": "Schedules",
       "platform": "Platform",
       "holiday_calendar": "Holiday calendars",
-      "journal": "Trade journal"
+      "journal": "Trade journal",
+      "market": "Markets"
     },
     "period": "Time range",
     "periods": {
@@ -1479,5 +1482,17 @@
     "calendarHint": "Net result by the day the trades closed on, in the time zone {timeZone}. Click a day to see only its trades, again for the whole month. The pencil marks days with notes.",
     "noLaterMonth": "There are no trades after the current month.",
     "onlyCosts": "No trade of this selection closed on this day; the amount is costs, e.g. the commission of an opening."
+  },
+  "markets": {
+    "title": "Markets",
+    "hint": "Brokers name the same market differently, e.g. US30 and US30.cash. Symbols with the same market are added up in the open risk of the overview. A market can also hold what moves together, e.g. several US indices.",
+    "none": "No markets yet: each symbol stands for itself.",
+    "edit": "Edit markets",
+    "market": "Market",
+    "symbol": "Symbol",
+    "marketOf": "Market of {symbol}",
+    "formHint": "Give symbols that belong together the same market. Without one a symbol stands for itself.",
+    "noSymbols": "No symbols yet. They come from closed trades and from the instances set up in wickwatch.",
+    "saved": "Markets saved."
   }
 }

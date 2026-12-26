@@ -117,10 +117,12 @@ export function wickwatchTools(deps: ToolDeps): McpTool[] {
       description:
         "What the open positions of all accounts stand to lose now if every stop loss is hit: `accounts` with the risk in " +
         "money and in % of the equity, next to what is `left` until each loss limit of the prop challenge (`exceeded`: the " +
-        "risk is higher; `approximate`: `left` is only an estimate, say so), `symbols` across accounts with buys and sells apart, and the single `positions`. `unknown` counts " +
-        "positions without a stop loss, or whose stop cannot be valued yet: their risk is not in the sums and not 0, so " +
-        "always mention them. Gaps and slippage cost more. The same market can have different symbol names at different " +
-        "brokers. Never add up amounts of different currencies or percentages of different accounts. `missing` names " +
+        "risk is higher; `approximate`: `left` is only an estimate, say so), `markets` across accounts with buys and sells " +
+        "apart, and the single `positions`. A market joins the `symbols` the user said belong together; a symbol without " +
+        "one stands for itself, so the same market can still show under several names. `unknown` counts positions without " +
+        "a stop loss, or whose stop cannot be valued yet: their risk is not in the sums and not 0, so always mention " +
+        "them. Gaps and slippage cost more. Never add up amounts of different currencies or percentages of different " +
+        "accounts. `missing` names " +
         `accounts whose positions are not known. ${UNTRUSTED}`,
       input: Type.Object({}),
       run: () => overview.exposure(),
