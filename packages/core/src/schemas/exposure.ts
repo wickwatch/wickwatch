@@ -73,6 +73,8 @@ export const Exposure = Type.Object({
     Type.Object({
       /** Of the market; that of the symbol for one without a market. */
       name: Type.String(),
+      /** Whether it is a market the user set; else a symbol that stands for itself, which can have the same name. */
+      joined: Type.Boolean(),
       /** Its symbols with open positions, as the brokers name them; each is in one entry only. */
       symbols: Type.Array(Type.String(), { minItems: 1 }),
       buy: Type.Optional(ExposureSide),

@@ -73,6 +73,7 @@ describe("buildExposure", () => {
     expect(markets).toEqual([
       {
         name: "US30",
+        joined: false,
         symbols: ["US30"],
         buy: {
           positions: 3,
@@ -85,7 +86,7 @@ describe("buildExposure", () => {
         },
         sell: { positions: 1, accounts: 1, unknown: 0, risk: [{ currency: "USD", amount: 150 }] },
       },
-      { name: "GER40", symbols: ["GER40"], buy: { positions: 1, accounts: 1, unknown: 1, risk: [] } },
+      { name: "GER40", joined: false, symbols: ["GER40"], buy: { positions: 1, accounts: 1, unknown: 1, risk: [] } },
     ]);
   });
 
@@ -104,9 +105,9 @@ describe("buildExposure", () => {
       { time, labelPrefix: "ww", instances: [], lastLogs: new Map(), accounts },
       marketOf,
     );
-    expect(markets.map((m) => [m.name, m.symbols, m.buy?.accounts, m.buy?.risk])).toEqual([
-      ["US30", ["DJ30", "US30.cash"], 2, [{ currency: "USD", amount: 1650 }]],
-      ["US30", ["US30"], 1, [{ currency: "USD", amount: 150 }]],
+    expect(markets.map((m) => [m.name, m.joined, m.symbols, m.buy?.accounts, m.buy?.risk])).toEqual([
+      ["US30", true, ["DJ30", "US30.cash"], 2, [{ currency: "USD", amount: 1650 }]],
+      ["US30", false, ["US30"], 1, [{ currency: "USD", amount: 150 }]],
     ]);
   });
 

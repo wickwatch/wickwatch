@@ -1489,7 +1489,6 @@
     "none": "No markets yet: each symbol stands for itself.",
     "edit": "Edit markets",
     "market": "Market",
-    "symbols": "Symbols",
     "symbol": "Symbol",
     "marketOf": "Market of {symbol}",
     "formHint": "Give symbols that belong together the same market. Without one a symbol stands for itself.",

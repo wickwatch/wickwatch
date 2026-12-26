@@ -1,6 +1,8 @@
 import type { Account, Credential, Markets } from "@wickwatch/core";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AppModal from "../src/components/AppModal.vue";
+import MarketsCard from "../src/components/MarketsCard.vue";
 import { i18n, setLocale } from "../src/i18n";
 import { router } from "../src/router";
 import { session } from "../src/session";
@@ -227,6 +229,44 @@ describe("AccountsView", () => {
     ]);
     expect(card.text()).toContain("Markets saved.");
     expect(card.find("form").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("shows a failed save of the markets on the card once the form is closed, not in the next form", async () => {
+    session.value = {
+      setupRequired: false,
+      masterKeyConfigured: true,
+      user: { username: "a", role: "admin", totpEnabled: false, apiTokens: 0 },
+    };
+    const wrapper = await render();
+    const card = wrapper.get("[aria-labelledby=markets-title]");
+    const edit = card.get(".card__head button");
+    const respond = fetchMock.getMockImplementation() as (input: URL) => Promise<Response>;
+    let fail: () => void = () => undefined;
+    fetchMock.mockImplementation((input: URL, init?: RequestInit) =>
+      init?.method === "PUT"
+        ? new Promise<Response>((resolve) => {
+            fail = () => {
+              resolve(new Response(JSON.stringify({ error: "internal" }), { status: 500 }));
+            };
+          })
+        : respond(input),
+    );
+    await edit.trigger("click");
+    // Disabled, it would lose the focus before the dialog can remember it.
+    expect([edit.attributes("disabled"), edit.attributes("aria-disabled")]).toEqual([undefined, "true"]);
+    await flushPromises();
+    await card.findAll("input")[0]!.setValue("DAX");
+    await card.get("form").trigger("submit");
+    wrapper.getComponent(MarketsCard).getComponent(AppModal).vm.$emit("close");
+    await flushPromises();
+    fail();
+    await flushPromises();
+    expect(card.findAll("[role=alert]")).toHaveLength(1);
+    await edit.trigger("click");
+    await flushPromises();
+    expect(card.find("form").exists()).toBe(true);
+    expect(card.find("[role=alert]").exists()).toBe(false);
     wrapper.unmount();
   });
 });

@@ -31,6 +31,7 @@ const markets = computed(() => {
   return [...symbols].map(([name, own]) => ({ name, symbols: own.join(", ") }));
 });
 
+/** Shown in the form, or on the card when a save fails after the form was closed. */
 const { busy, error, notice, run } = useAsyncAction();
 /** The market typed for each symbol, while the form is open; empty for none. */
 const drafts = ref<{ symbol: string; market: string }[]>();
@@ -40,16 +41,17 @@ const names = computed(() => [
   ...new Set((drafts.value ?? []).map((d) => marketName(d.market)).filter((name) => name !== "")),
 ]);
 
-const edit = () =>
-  run(async () => {
+function edit() {
+  if (busy.value) return;
+  void run(async () => {
     // Anew: with an older list, saving would undo what was changed elsewhere meanwhile.
     data.value = await api.markets();
     drafts.value = data.value.symbols.map((symbol) => ({ symbol, market: savedMarket(symbol) }));
   });
-const saveError = ref<string>();
+}
 function close() {
   drafts.value = undefined;
-  saveError.value = undefined;
+  error.value = undefined;
 }
 const save = () =>
   run(
@@ -57,7 +59,7 @@ const save = () =>
       data.value = await api.saveMarkets((drafts.value ?? []).filter((d) => marketName(d.market)));
       close();
     },
-    { done: () => t("markets.saved"), error: saveError },
+    { done: () => t("markets.saved") },
   );
 </script>
 
@@ -65,19 +67,21 @@ const save = () =>
   <section class="panel card" aria-labelledby="markets-title">
     <div class="card__head">
       <h2 id="markets-title">{{ $t("markets.title") }}</h2>
+      <!-- Not disabled while it loads: it would lose the focus, which the dialog gives back to it. -->
       <IconButton
         v-if="isAdmin && data"
         icon="edit"
         :label="$t('markets.edit')"
         show-label
-        :disabled="busy"
+        :aria-disabled="busy"
         :aria-busy="busy && !drafts"
         @click="edit"
       />
     </div>
     <p class="muted hint">{{ $t("markets.hint") }}</p>
-    <p v-if="loadError ?? error" class="tone-negative" role="alert">{{ $t(loadError ?? error ?? "") }}</p>
+    <p v-if="loadError" class="tone-negative" role="alert">{{ $t(loadError) }}</p>
     <AppSpinner v-else-if="!data" />
+    <p v-if="error && !drafts" class="tone-negative" role="alert">{{ $t(error) }}</p>
     <p v-if="data && !markets.length" class="muted">{{ $t("markets.none") }}</p>
     <dl v-else-if="markets.length" class="markets">
       <div v-for="m in markets" :key="m.name">
@@ -111,7 +115,7 @@ const save = () =>
           <datalist id="market-names">
             <option v-for="name in names" :key="name" :value="name"></option>
           </datalist>
-          <p v-if="saveError" class="tone-negative" role="alert">{{ $t(saveError) }}</p>
+          <p v-if="error" class="tone-negative" role="alert">{{ $t(error) }}</p>
           <div class="buttons">
             <button type="submit" class="btn btn--primary" :disabled="busy || !dirty" :aria-busy="busy">
               {{ $t("action.save") }}

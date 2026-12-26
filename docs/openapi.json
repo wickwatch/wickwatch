@@ -3332,11 +3332,15 @@
                         "type": "object",
                         "required": [
                           "name",
+                          "joined",
                           "symbols"
                         ],
                         "properties": {
                           "name": {
                             "type": "string"
+                          },
+                          "joined": {
+                            "type": "boolean"
                           },
                           "symbols": {
                             "type": "array",

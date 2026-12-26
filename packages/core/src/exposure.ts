@@ -119,14 +119,15 @@ export function buildExposure(input: OverviewInput, marketOf: ReadonlyMap<string
     .map((own) => {
       const symbols = [...new Set(own.map((p) => p.symbol))].sort((a, b) => a.localeCompare(b));
       const [first = ""] = symbols;
-      return { name: marketOf.get(first) ?? first, symbols, own };
+      return { name: marketOf.get(first) ?? first, joined: marketOf.has(first), symbols, own };
     })
     .sort((a, b) => b.own.length - a.own.length || a.name.localeCompare(b.name))
-    .map(({ name, symbols, own }) => {
+    .map(({ name, joined, symbols, own }) => {
       const buys = own.filter((p) => p.side === "buy");
       const sells = own.filter((p) => p.side === "sell");
       return {
         name,
+        joined,
         symbols,
         ...(buys.length ? { buy: side(buys) } : {}),
         ...(sells.length ? { sell: side(sells) } : {}),

@@ -174,7 +174,7 @@ export function isDay(key: string): boolean {
   return DAY_KEY.test(key) && new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day;
 }
 
-/** Limits of the markets: the length of a name, and how many symbols can be in one. */
+/** Limits of the markets: the length of a name, and how many symbols can have one, over all markets together. */
 export const MARKETS = { name: 60, symbols: 1000 } as const;
 
 /** A market's name as it is stored; empty if nothing is left. */

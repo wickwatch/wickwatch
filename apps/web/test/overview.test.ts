@@ -1,6 +1,7 @@
 import type { Exposure, Overview } from "@wickwatch/core";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import OpenRisk from "../src/components/OpenRisk.vue";
 import { i18n, setLocale } from "../src/i18n";
 import { router } from "../src/router";
 import { session } from "../src/session";
@@ -72,6 +73,7 @@ const EXPOSURE: Exposure = {
   markets: [
     {
       name: "DAX",
+      joined: true,
       symbols: ["GER40", "GER40.cash"],
       buy: { ...side, risk: [{ currency: "USD", amount: 1500.5 }] },
       sell: { ...side, unknown: 1, risk: [] },
@@ -181,6 +183,21 @@ describe("OverviewView", () => {
     expect(rows[0]).toMatch(/DAX.*GER40, GER40\.cash/s);
     expect(rows[1]).toMatch(/alpha.*GER40 · Prop A.*1,500\.50 USD.*Lots: 1\.5/s);
     expect(rows[2]).toMatch(/No instance.*GER40\.cash · Prop A.*No stop loss, risk unknown/s);
+    wrapper.unmount();
+  });
+
+  it("keeps a market open when only the symbol with its name has positions left", async () => {
+    const [market] = EXPOSURE.markets;
+    const answer = (symbols: string[]) => () => json({ ...EXPOSURE, markets: [{ ...market, name: "GER40", symbols }] });
+    exposure = answer(["GER40", "GER40.cash"]);
+    const wrapper = mount(OpenRisk, { props: { time: "1" }, global: { plugins: [i18n, router] } });
+    await flushPromises();
+    await wrapper.get("button.toggle").trigger("click");
+    exposure = answer(["GER40"]);
+    await wrapper.setProps({ time: "2" });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("GER40, GER40.cash");
+    expect(wrapper.get("button.toggle").attributes("aria-expanded")).toBe("true");
     wrapper.unmount();
   });
 

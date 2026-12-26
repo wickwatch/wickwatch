@@ -71,9 +71,10 @@ function toggle(key: string) {
 const byMarket = computed(() =>
   (data.value?.markets ?? []).map((m) => ({
     ...m,
-    // The name alone may also be that of a symbol that is not in it.
-    key: JSON.stringify([m.name, m.symbols.join() !== m.name]),
-    joined: m.symbols.join() !== m.name,
+    // A symbol can have the name of a market it is not in. Without the symbols, as they come and go with their positions.
+    key: JSON.stringify([m.name, m.joined]),
+    /** Whether the name does not say already which symbols they are. */
+    named: m.symbols.join() !== m.name,
     own: (data.value?.positions ?? []).filter((p) => m.symbols.includes(p.symbol)),
   })),
 );
@@ -153,14 +154,14 @@ const riskText = (p: ExposurePosition) =>
               <th v-for="s in SIDES" :key="s" scope="col" class="num">{{ $t(`trade.${s}`) }}</th>
             </tr>
           </thead>
-          <tbody v-for="{ key, name, symbols, joined, own, ...sides } in byMarket" :key="key">
+          <tbody v-for="{ key, name, symbols, named, own, ...sides } in byMarket" :key="key">
             <tr>
               <th scope="row">
                 <button type="button" class="toggle" :aria-expanded="open.has(key)" @click="toggle(key)">
                   <AppIcon name="chevronDown" class="toggle__chevron" :size="16" />
                   {{ name }}
                 </button>
-                <span v-if="joined" class="line muted symbols">{{ symbols.join(", ") }}</span>
+                <span v-if="named" class="line muted symbols">{{ symbols.join(", ") }}</span>
               </th>
               <td v-for="s in SIDES" :key="s" class="num">
                 <template v-if="sides[s]">
@@ -182,7 +183,7 @@ const riskText = (p: ExposurePosition) =>
                     p.instance
                   }}</RouterLink>
                   <template v-else>{{ p.instance ?? $t("statistics.noInstance") }}</template>
-                  <span class="line muted">{{ [...(joined ? [p.symbol] : []), nameOf(p.account)].join(" · ") }}</span>
+                  <span class="line muted">{{ [...(named ? [p.symbol] : []), nameOf(p.account)].join(" · ") }}</span>
                 </td>
                 <td v-for="s in SIDES" :key="s" class="num">
                   <template v-if="p.side === s">
