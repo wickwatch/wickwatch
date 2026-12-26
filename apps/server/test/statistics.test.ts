@@ -2,6 +2,7 @@ import { buildLabels, type Deal, type RuntimeInstance, type Statistics } from "@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbAccountDirectory } from "../src/accounts";
 import { DealStore } from "../src/services/deal-store";
+import { hideAlgo } from "../src/services/hidden-trades";
 import { noteAlgo } from "../src/services/instance-algos";
 import { loginAs, startApp, type TestApp } from "./helpers";
 
@@ -97,6 +98,157 @@ describe("GET /statistics", () => {
       [undefined, undefined],
       ["deleted-bot", undefined],
     ]);
+  });
+
+  it("hides deleted instances and bots from the figures, not later ones of that name, and shows them again", async () => {
+    const admin = await loginAs(t, "admin");
+    const send = (method: "POST" | "DELETE", path: string, payload?: object, as = admin) =>
+      t.app.inject({
+        method,
+        url: `/api/v1/statistics/hidden${path}`,
+        headers: { cookie: as },
+        ...(payload ? { payload } : {}),
+      });
+    const ran = (instance: string, algo: string) =>
+      noteAlgo(t.db, { accountId, instance, algo: { id: null, name: algo }, since: daysAgo(50) });
+    await ran("bot-a", "Kept");
+    await ran("probe", "Probe-v1.0");
+    await ran("probe-2", "Probe-v1.1");
+    const at = new Date().toISOString();
+    await t.db
+      .insertInto("attribution_remembered")
+      .values(
+        [
+          ["p3", "probe"],
+          ["p2", "probe-2"],
+        ].map(([position_id = "", instance = ""]) => ({
+          account_id: accountId,
+          position_id,
+          instance,
+          created_at: at,
+        })),
+      )
+      .execute();
+    await store.record(accountId, daysAgo(30), new Date(), [deal(4), deal(3), deal(2)], new Date());
+
+    const query = "?account=1111111";
+    const { groups } = (await get(query)).body;
+    const names = (list: Statistics["groups"]["bot"]) => list.map((g) => [g.name, g.gone]);
+    expect(names(groups.bot)).toEqual([
+      ["Kept", undefined],
+      ["Probe", true],
+    ]);
+    expect(names(groups.instance)).toEqual([
+      ["bot-a", undefined],
+      ["probe", true],
+      ["probe-2", true],
+    ]);
+    const [kept, probe] = groups.bot.map((g) => g.key);
+    expect((await send("POST", "", { dimension: "bot", key: probe }, cookie)).statusCode).toBe(403);
+    expect((await send("POST", "", { dimension: "bot", key: '["none"]' })).statusCode).toBe(404);
+    const refused = await send("POST", "", { dimension: "bot", key: kept });
+    expect([refused.statusCode, refused.json()]).toEqual([409, { error: "bot_in_use" }]);
+
+    // One of its instances only, then the bot with all of them.
+    expect((await send("POST", "", { dimension: "instance", key: groups.instance[1]?.key })).statusCode).toBe(204);
+    expect((await get(query)).body.total.trades).toBe(2);
+    expect((await send("POST", "", { dimension: "bot", key: probe })).statusCode).toBe(204);
+    const { body } = await get(query);
+    expect([body.total.trades, body.bots.length, body.instances.length]).toEqual([1, 1, 1]);
+    expect(body.hidden).toMatchObject([
+      { dimension: "instance", name: "probe", account: "1111111" },
+      { dimension: "bot", name: "Probe" },
+    ]);
+    const read = async (path: string) => await t.app.inject({ url: `/api/v1/${path}`, headers: { cookie } });
+    expect((await read(`statistics/trades.csv${query}`)).body).not.toContain("probe");
+    // The journal still has them.
+    expect((await read(`trades${query}`)).json<{ total: { trades: number } }>().total.trades).toBe(3);
+
+    // A new instance of that name counts.
+    await t.db
+      .updateTable("hidden_trades")
+      .set({ since: daysAgo(2.5).toISOString() })
+      .execute();
+    expect((await get(query)).body.total.trades).toBe(2);
+
+    for (const { id } of body.hidden) expect((await send("DELETE", `/${String(id)}`)).statusCode).toBe(204);
+    expect((await send("DELETE", "/999")).statusCode).toBe(404);
+    expect((await get(query)).body).toMatchObject({ total: { trades: 3 }, hidden: [] });
+    const actions = await t.db.selectFrom("audit_log").select(["action", "target"]).orderBy("id").execute();
+    expect(actions.filter((a) => a.action.startsWith("statistics."))).toEqual([
+      { action: "statistics.hide", target: "probe" },
+      { action: "statistics.hide", target: "Probe" },
+      { action: "statistics.show", target: "probe" },
+      { action: "statistics.show", target: "Probe" },
+    ]);
+  });
+
+  it("hides a bot of no known algo without the trades its instance made for another bot", async () => {
+    const admin = await loginAs(t, "admin");
+    const at = new Date().toISOString();
+    for (const position_id of ["p4", "p2"])
+      await t.db
+        .insertInto("attribution_remembered")
+        .values({ account_id: accountId, position_id, instance: "old", created_at: at })
+        .execute();
+    // Before day 3 nothing is known about what it ran; bot-a runs the same algo still.
+    for (const instance of ["old", "bot-a"])
+      await noteAlgo(t.db, { accountId, instance, algo: { id: null, name: "Sample" }, since: daysAgo(3) });
+    await store.record(accountId, daysAgo(30), new Date(), [deal(4), deal(2), deal(1)], new Date());
+    const bots = async () => (await get("?account=1111111")).body.groups.bot.map((g) => [g.name, g.stats.trades]);
+    expect(await bots()).toEqual([
+      ["old", 1],
+      ["Sample", 2],
+    ]);
+    const { key } = (await get("?account=1111111")).body.groups.bot[0]!;
+    const payload = { dimension: "bot", key };
+    const res = await t.app.inject({
+      method: "POST",
+      url: "/api/v1/statistics/hidden",
+      headers: { cookie: admin },
+      payload,
+    });
+    expect(res.statusCode).toBe(204);
+    expect(await bots()).toEqual([["Sample", 2]]);
+  });
+
+  it("hides the same trades when versions are filed under other algo names", async () => {
+    const at = new Date().toISOString();
+    const runs = [
+      ["one", "Probe-v1.0", 5],
+      ["two", "Probe-v1.1", 4],
+      ["three", "Shown", 3],
+    ] as const;
+    for (const [name, algo, day] of runs) {
+      await t.db
+        .insertInto("attribution_remembered")
+        .values({ account_id: accountId, position_id: `p${String(day)}`, instance: name, created_at: at })
+        .execute();
+      await noteAlgo(t.db, { accountId, instance: name, algo: { id: null, name: algo }, since: daysAgo(50) });
+    }
+    await store.record(accountId, daysAgo(30), new Date(), [deal(5), deal(4), deal(3)], new Date());
+    const refile = (instance: string, algo_name: string) =>
+      t.db.updateTable("instance_algos").set({ algo_name }).where("instance", "=", instance).execute();
+    const read = async () => {
+      const { groups, hidden } = (await get("?account=1111111")).body;
+      return [groups.bot.map((g) => [g.name, g.stats.trades]), hidden.map((h) => h.name)];
+    };
+    await hideAlgo(t.db, "Probe");
+    expect(await read()).toEqual([[["Shown", 1]], ["Probe"]]);
+    // One version after the other, then a shown bot under the same name.
+    await refile("one", "Archive");
+    expect(await read()).toEqual([[["Shown", 1]], ["Archive, Probe"]]);
+    // An instance runs the first of the two names again.
+    vi.spyOn(t.adapters.runtime, "list").mockResolvedValue([instance("four")]);
+    await noteAlgo(t.db, { accountId, instance: "four", algo: { id: null, name: "Archive" }, since: daysAgo(1) });
+    expect((await get()).body.hidden[0]?.inUse).toBe(true);
+    await refile("two", "Archive");
+    expect(await read()).toEqual([[["Shown", 1]], ["Archive"]]);
+    await refile("three", "Archive");
+    expect(await read()).toEqual([[["Archive", 1]], ["Archive"]]);
+    // Hidden again, it is one entry over all of them.
+    await hideAlgo(t.db, "Archive");
+    expect(await read()).toEqual([[], ["Archive"]]);
   });
 
   it("counts a trade for the algo its instance ran when it opened, also for a name used again", async () => {

@@ -75,6 +75,7 @@ const STATS: Statistics = {
   months: ["2026-11", "2026-12"].map((name) => ({ key: name, name })),
   tags: [{ key: "News", name: "News" }, { key: "," }],
   timeZone: "Europe/Berlin",
+  hidden: [],
   incomplete: [
     { number: "2222222", displayName: "Paused", older: true, paused: true, until: "2026-11-01T12:00:00.000Z" },
     { number: "1111111", displayName: "Main", older: false, paused: false, until: "2026-12-01T12:00:00.000Z" },
@@ -160,6 +161,126 @@ describe("StatisticsView", () => {
     expect(wrapper.find('[role="status"]').text()).toMatch(
       /95 trades.*about Paused · 2222222 on .* because of a pause.*Warning.*still missing/s,
     );
+  });
+
+  it("lets admins hide a deleted bot and bring it back", async () => {
+    const gone = { ...STATS, groups: { ...STATS.groups, bot: bots.map((b, i) => (i ? b : { ...b, gone: true })) } };
+    const hidden = {
+      ...STATS,
+      bots: STATS.bots.filter((b) => b.key !== "Loser"),
+      // Its only instance goes with it.
+      instances: STATS.instances.slice(0, 1),
+      hidden: [{ id: 7, dimension: "bot", name: "Loser", since: "2026-12-26T12:00:00.000Z", inUse: true }],
+    };
+    answer = () => Promise.resolve(new Response(JSON.stringify(gone)));
+    const viewer = await render();
+    expect(viewer.wrapper.find('[aria-label="Hide Loser from the statistics"]').exists()).toBe(false);
+    viewer.wrapper.unmount();
+
+    session.value = { user: { username: "sam", role: "admin" }, setupRequired: false } as typeof session.value;
+    await router.push("/statistics?bot=Loser&bot=Mixed&instance=%5B%22instance%22%2C%221111111%22%2C%22alpha%22%5D");
+    const { wrapper, click } = await render();
+    document.body.append(wrapper.element);
+    expect(wrapper.findAll('[aria-label^="Hide "]')).toHaveLength(1);
+    const reads = fetch as unknown as ReturnType<typeof vi.fn>;
+    const respond = reads.getMockImplementation() as (input: URL, init?: RequestInit) => Promise<Response>;
+    const sent: string[] = [];
+    reads.mockImplementation((input: URL, init?: RequestInit) => {
+      if (!input.pathname.includes("/statistics/hidden")) return respond(input, init);
+      sent.push(`${init?.method ?? ""} ${input.pathname.split("/v1/")[1] ?? ""} ${String(init?.body ?? "")}`.trim());
+      answer = () => Promise.resolve(new Response(JSON.stringify(init?.method === "DELETE" ? STATS : hidden)));
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+    await wrapper.get('[aria-label="Hide Loser from the statistics"]').trigger("click");
+    // Another view meanwhile changes nothing about it.
+    await click("Month");
+    await flushPromises();
+    expect(document.activeElement?.tagName).toBe("SUMMARY");
+    expect(wrapper.text()).toContain("Loser is hidden from the statistics.");
+    expect(wrapper.get("details").text()).toMatch(/Hidden bots and instances: 1.*Loser/s);
+    // No filter is left on what is not there any more.
+    expect(searches.at(-1)).toBe("?days=90&bot=Mixed");
+    await wrapper.get('[aria-label="Show again: Bot: Loser"]').trigger("click");
+    // In use again: it asks first.
+    expect(sent).toHaveLength(1);
+    await wrapper.get("dialog .btn--danger").trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Bot: Loser is no longer hidden.");
+    expect(wrapper.find("details").exists()).toBe(false);
+    expect(sent).toEqual(['POST statistics/hidden {"dimension":"bot","key":"Loser"}', "DELETE statistics/hidden/7"]);
+  });
+
+  it("keeps the filter on other bots when the range changes while it hides", async () => {
+    session.value = { user: { username: "sam", role: "admin" }, setupRequired: false } as typeof session.value;
+    const gone = { ...STATS, groups: { ...STATS.groups, bot: bots.map((b) => ({ ...b, gone: true })) } };
+    answer = () => Promise.resolve(new Response(JSON.stringify(gone)));
+    await router.push("/statistics?bot=Loser&bot=Mixed");
+    const { wrapper, click } = await render();
+    const pending: ((response: Response) => void)[] = [];
+    answer = () => new Promise((resolve) => pending.push(resolve));
+    await wrapper.get('[aria-label="Hide Loser from the statistics"]').trigger("click");
+    await flushPromises();
+    await click("30 days");
+    // Neither traded in that range.
+    const hidden = [1, 2].map((id) => ({
+      id,
+      dimension: "bot",
+      name: "Loser",
+      since: `2026-12-2${String(id)}T12:00:00.000Z`,
+    }));
+    const later = JSON.stringify({ ...STATS, bots: [], hidden });
+    answer = () => Promise.resolve(new Response(later));
+    expect(pending).toHaveLength(2);
+    for (const respond of pending) respond(new Response(later));
+    await flushPromises();
+    expect(router.currentRoute.value.query["bot"]).toEqual(["Mixed"]);
+    // Two of one name are told apart by the time.
+    const labels = wrapper.findAll('[aria-label^="Show again"]').map((b) => b.attributes("aria-label"));
+    expect(labels).toHaveLength(2);
+    expect(new Set(labels).size).toBe(2);
+  });
+
+  it("does not touch the next page's address or a focus that moved on while it hides", async () => {
+    session.value = { user: { username: "sam", role: "admin" }, setupRequired: false } as typeof session.value;
+    const gone = { ...STATS, groups: { ...STATS.groups, bot: bots.map((b) => ({ ...b, gone: true })) } };
+    const hidden = {
+      ...STATS,
+      bots: STATS.bots.filter((b) => b.key !== "Loser"),
+      hidden: [{ id: 7, dimension: "bot", name: "Loser", since: "2026-12-26T12:00:00.000Z" }],
+    };
+    // The router forgets where it is once the last app using it is gone.
+    const app = mount({ template: "<i />" }, { global: { plugins: [router] } });
+    for (const leave of [false, true]) {
+      answer = () => Promise.resolve(new Response(JSON.stringify(gone)));
+      await router.push("/statistics?bot=Loser&bot=Mixed");
+      const { wrapper } = await render();
+      document.body.append(wrapper.element);
+      let respond: (() => void) | undefined;
+      answer = () =>
+        new Promise((resolve) => {
+          respond = () => resolve(new Response(JSON.stringify(hidden)));
+        });
+      const button = wrapper.get<HTMLButtonElement>('[aria-label="Hide Loser from the statistics"]');
+      button.element.focus();
+      await button.trigger("click");
+      await flushPromises();
+      const other = wrapper.get<HTMLButtonElement>("thead button").element;
+      other.focus();
+      if (leave) {
+        await router.push("/journal?bot=Loser");
+        wrapper.unmount();
+        unmount = undefined;
+      }
+      respond!();
+      await flushPromises();
+      if (leave) expect(router.currentRoute.value.fullPath).toBe("/journal?bot=Loser");
+      else {
+        expect(document.activeElement).toBe(other);
+        expect(router.currentRoute.value.query["bot"]).toEqual(["Mixed"]);
+        wrapper.unmount();
+      }
+    }
+    app.unmount();
   });
 
   it("compares and filters by tag, also trades without one", async () => {

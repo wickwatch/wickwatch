@@ -78,13 +78,17 @@ export function tradeGroupStats(items: StatisticsDeal[]): TradeGroupStats {
 
 const key = (...parts: string[]) => JSON.stringify(parts);
 
-const instanceKey = (i: StatisticsDeal) =>
+/** Tells the instances apart, also those of the same name on different accounts. */
+export const instanceKey = (i: Pick<StatisticsDeal, "account" | "instance">): string =>
   i.instance === undefined ? key("none") : key("instance", i.account.number, i.instance);
 
+/** The key of the bots of an algo, the same for all its versions. */
+// A name that is only a version has no family.
+export const algoKey = (algo: string): string => key("algo", algoFamilyKey(algo) || algo);
+
 /** Tells the bots apart. One whose algo is not known (set up outside wickwatch, say) counts by its instance. */
-export const botKey = (i: StatisticsDeal): string =>
-  // A name that is only a version has no family.
-  i.instance !== undefined && i.algo ? key("algo", algoFamilyKey(i.algo) || i.algo) : instanceKey(i);
+export const botKey = (i: Pick<StatisticsDeal, "account" | "instance" | "algo">): string =>
+  i.instance !== undefined && i.algo ? algoKey(i.algo) : instanceKey(i);
 
 /** The keys to keep per dimension; all of a dimension that is missing or empty. */
 export type StatisticsFilters = Partial<Record<StatisticsDimension, readonly string[] | undefined>>;

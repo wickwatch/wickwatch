@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import type { Statistics, StatisticsDimension, TradeGroup, TradeGroupStats } from "@wickwatch/core";
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
+import type { HiddenTrades, Statistics, StatisticsDimension, TradeGroup, TradeGroupStats } from "@wickwatch/core";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import { api, errorKey, saveBlob } from "../api";
 import AppSpinner from "../components/AppSpinner.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
+import HiddenTradesList from "../components/HiddenTradesList.vue";
 import IconButton from "../components/IconButton.vue";
 import IncompleteTrades from "../components/IncompleteTrades.vue";
 import SignedValue from "../components/SignedValue.vue";
@@ -21,9 +23,10 @@ import {
   type Filters,
 } from "../composables/useTradeFilters";
 import { formatNumber, formatPercent, usesDecimalComma } from "../format";
+import { isAdmin } from "../session";
 
 /** Closed trades compared by bot, instance, symbol, account, direction, the month they closed in, or the weekday or hour they were opened in. */
-const { locale } = useI18n();
+const { t, locale } = useI18n();
 const { labelOf } = useTradeLabels();
 
 /** Below that, a good or bad result says little about the bot. */
@@ -68,23 +71,66 @@ const exportCsv = () =>
     { error },
   );
 
+/** What the offers depend on besides the trades themselves. */
+const scope = () => JSON.stringify([days.value, filters.value.account ?? []]);
+let offersScope: string | undefined;
+/** Set when something was hidden, until the next figures: its key, and what the filters offered before. */
+let justHidden:
+  { kind: "bot" | "instance"; key: string; offered: typeof offers.value; scope: string | undefined } | undefined;
+/** A filter on what was hidden would leave nothing: also on an instance of the bot, or the bot of its only instance. */
+function dropHidden() {
+  const hidden = justHidden;
+  justHidden = undefined;
+  if (!hidden) return;
+  // With another range or other accounts, more can be missing than what was hidden.
+  const comparable = hidden.scope === offersScope;
+  const remaining = (kind: "bot" | "instance", list: "bots" | "instances") =>
+    (filters.value[kind] ?? []).filter((key) => {
+      if (kind === hidden.kind && key === hidden.key) return false;
+      const isIn = (from: typeof offers.value) => from?.[list].some((o) => o.key === key);
+      return !comparable || !isIn(hidden.offered) || isIn(offers.value);
+    });
+  const [bot, instance] = [remaining("bot", "bots"), remaining("instance", "instances")];
+  const { bot: bots = [], instance: instances = [] } = filters.value;
+  if (bot.length === bots.length && instance.length === instances.length) return;
+  before.clear();
+  select({ filters: { ...filters.value, bot, instance } });
+}
+
+/** The page was left: an answer must not change the address of the next one. */
+let left = false;
+onBeforeUnmount(() => {
+  left = true;
+});
 let latest = 0;
-async function load() {
+let newest: Promise<void> | undefined;
+/** Done when the newest figures are there, also when a change of the filters overtook this load. */
+function load(): Promise<void> {
+  newest = read();
+  return newest;
+}
+async function read() {
   const asked = ++latest;
+  const asOf = scope();
   loading.value = true;
   error.value = undefined;
   try {
     const loaded = await inTimeZone((zone) => api.statistics(query(zone)));
-    if (asked !== latest) return;
+    if (left) return;
+    if (asked !== latest) return await newest;
     data.value = loaded;
     offers.value = loaded;
+    offersScope = asOf;
+    dropHidden();
   } catch (e) {
-    if (asked !== latest) return;
+    if (left) return;
+    if (asked !== latest) return await newest;
     // Not the figures of the filter before under the new one.
-    const focused = card.value?.contains(document.activeElement);
+    const active = document.activeElement;
+    const focused = card.value?.contains(active) || (hiddenList.value?.$el as Node | undefined)?.contains(active);
     data.value = undefined;
     error.value = errorKey(e);
-    // The table goes, and with it a row button that had the focus.
+    // The table and the hidden ones go, and with them a button that had the focus.
     if (focused) void nextTick(() => bar.value?.focus());
   } finally {
     if (asked === latest) loading.value = false;
@@ -199,6 +245,59 @@ function linkOf(group: TradeGroup): RouteLocationRaw | undefined {
   if (dimension.value === "account" && group.account) return { name: "account", params: { number: group.account } };
   return undefined;
 }
+const hiddenList = ref<InstanceType<typeof HiddenTradesList>>();
+const { busy: changing, running, notice, run: change } = useAsyncAction();
+/** To the hidden ones, or the filters when there are none (any more, or after a failed load); not away from where one went meanwhile. */
+async function focusHidden(from: Element | null) {
+  await nextTick();
+  const active = document.activeElement;
+  if (left || (active && active !== document.body && active !== from)) return;
+  if (data.value?.hidden.length) hiddenList.value?.focus();
+  else bar.value?.focus();
+}
+/** A deleted bot or instance; can be brought back, so it does not ask. Its row goes, and the focus with it. */
+function hide(group: TradeGroup) {
+  // Read now: another view can be chosen while it runs.
+  const [kind, name, from] = [dimension.value, nameOf(group), document.activeElement];
+  if (kind !== "bot" && kind !== "instance") return;
+  return change(
+    async () => {
+      const hidden = { kind, key: group.key, offered: offers.value, scope: offersScope };
+      await api.hideFromStatistics(kind, group.key);
+      justHidden = hidden;
+      await load();
+      await focusHidden(from);
+    },
+    { done: () => t("statistics.hiddenDone", { name }), error, as: `hide ${group.key}` },
+  );
+}
+/** One that is in use again asks first, as it could not be hidden again. */
+const asking = ref<{ entry: HiddenTrades; name: string }>();
+function askShow(entry: HiddenTrades, name: string) {
+  if (entry.inUse) asking.value = { entry, name };
+  else void show(entry, name);
+}
+const showing = ref<number>();
+async function show({ id }: HiddenTrades, name: string) {
+  asking.value = undefined;
+  const from = document.activeElement;
+  showing.value = id;
+  await change(
+    async () => {
+      await api.showInStatistics(id);
+      await load();
+      await focusHidden(from);
+    },
+    {
+      done: () =>
+        [t("statistics.shownDone", { name }), ...(data.value?.hidden.length ? [t("statistics.shownOthers")] : [])].join(
+          " ",
+        ),
+      error,
+    },
+  );
+  showing.value = undefined;
+}
 const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < FEW_TRADES));
 </script>
 
@@ -240,6 +339,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
       <p class="visually-hidden">
         {{ loading || !data ? "" : $t("statistics.loaded", { count: data.total.trades }, data.total.trades) }}
       </p>
+      <p v-if="notice" class="muted hint">{{ notice }}</p>
       <IncompleteTrades :data="data" :months="filters.month ?? []" />
     </div>
     <AppSpinner v-if="loading && !data" />
@@ -321,6 +421,17 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
                 />
                 <RouterLink v-if="group && linkOf(group)" :to="linkOf(group) ?? '/'">{{ nameOf(group) }}</RouterLink>
                 <template v-else>{{ group ? nameOf(group) : $t("statistics.total") }}</template>
+                <IconButton
+                  v-if="group?.gone && isAdmin"
+                  icon="exclude"
+                  variant="ghost"
+                  small
+                  class="hide"
+                  :label="$t('statistics.hide', { name: nameOf(group) })"
+                  :disabled="changing"
+                  :aria-busy="running === `hide ${group.key}`"
+                  @click="hide(group)"
+                />
               </th>
               <td class="num">
                 <span class="mono">{{ stats.trades }}</span>
@@ -366,6 +477,22 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
         <p>{{ $t("statistics.streakHint") }}</p>
       </div>
     </section>
+    <HiddenTradesList
+      v-if="data"
+      ref="hiddenList"
+      :hidden="data.hidden"
+      :busy="changing"
+      :showing="showing"
+      @show="askShow"
+    />
+    <ConfirmDialog
+      :open="asking !== undefined"
+      :title="$t('statistics.show')"
+      :message="asking ? $t('statistics.showInUse', { name: asking.name }) : ''"
+      :confirm-label="$t('statistics.show')"
+      @confirm="asking && show(asking.entry, asking.name)"
+      @cancel="asking = undefined"
+    />
   </div>
 </template>
 
@@ -452,6 +579,10 @@ tbody th {
   vertical-align: middle;
 }
 
+.row .btn.hide {
+  margin-left: var(--ww-space-1);
+}
+
 tbody th,
 tbody td {
   vertical-align: baseline;
@@ -488,7 +619,7 @@ tbody td {
   gap: var(--ww-space-3);
 }
 
-.notices:not(:has(.banner)) {
+.notices:not(:has(.banner, .hint)) {
   display: contents;
 }
 

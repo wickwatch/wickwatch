@@ -1,10 +1,19 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { canonicalTimeZone, JournalCalendar, Statistics, Trades } from "@wickwatch/core";
+import { canonicalTimeZone, HiddenDimension, JournalCalendar, Statistics, Trades } from "@wickwatch/core";
 import { DAY_KEY, JOURNAL, MONTH_KEY } from "@wickwatch/core/rules";
 import Type from "typebox";
+import { actor, requireAdmin } from "../plugins/auth";
 import { ErrorBody } from "../plugins/errors";
+import { audit } from "../services/audit";
+import { showTrades } from "../services/hidden-trades";
 import { loadCalendar, loadTrades, TRADE_CURSOR } from "../services/trades";
-import { exportDeals, loadStatistics, type StatisticsDeps, type StatisticsQuery } from "../services/statistics";
+import {
+  exportDeals,
+  hideGroup,
+  loadStatistics,
+  type StatisticsDeps,
+  type StatisticsQuery,
+} from "../services/statistics";
 
 /** A filter: one key, or several (in the query by repeating the parameter). */
 const keys = (item: Type.TString, description: string) =>
@@ -78,7 +87,7 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
           "currencies of a group, R only its trades with a known initial stop loss (`rTrades`). " +
           "`month` is that of the closing, `weekday` and `hour` those of the opening, in `timeZone`. Filters of different kinds all apply; of several " +
           "values of one kind, any. A trade with several tags counts in each group of `tag`, so these do not add up to the total. " +
-          "`incomplete` names accounts that miss trades of the range: `older` ones not loaded yet, or all since `until`.",
+          "`incomplete` names accounts that miss trades of the range: `older` ones not loaded yet, or all since `until`. Deleted instances and bots in `hidden` are left out.",
         querystring: StatisticsQueryParams,
         response: { 200: Statistics, 400: ErrorBody, 404: ErrorBody, 502: ErrorBody, 503: ErrorBody },
       },
@@ -90,6 +99,53 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
     },
   );
 
+  app.post(
+    "/statistics/hidden",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        tags: ["overview"],
+        summary: "Leave a deleted instance or bot out of the statistics",
+        description:
+          "By its `key` in `groups.instance` or `groups.bot`; 409 `bot_in_use` while it exists or an instance runs it. Only trades " +
+          "opened until now, so a new instance of that name counts. The trades stay stored: accounts, challenges and the " +
+          "journal do not change.",
+        body: Type.Object({ dimension: HiddenDimension, key: Type.String({ minLength: 1, maxLength: 500 }) }),
+        response: { 204: Type.Null(), 403: ErrorBody, 404: ErrorBody, 409: ErrorBody, 502: ErrorBody, 503: ErrorBody },
+      },
+    },
+    async (request, reply) => {
+      const result = await hideGroup(deps, request.body);
+      if ("error" in result) return reply.code(result.error === "not_found" ? 404 : 409).send(result);
+      await audit(deps.db, {
+        action: "statistics.hide",
+        target: result.name,
+        details: { dimension: request.body.dimension },
+        ...actor(request),
+      });
+      return reply.code(204).send(null);
+    },
+  );
+
+  app.delete(
+    "/statistics/hidden/:id",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        tags: ["overview"],
+        summary: "Show a hidden instance or bot in the statistics again",
+        params: Type.Object({ id: Type.Integer() }),
+        response: { 204: Type.Null(), 403: ErrorBody, 404: ErrorBody },
+      },
+    },
+    async (request, reply) => {
+      const name = await showTrades(deps.db, request.params.id);
+      if (name === undefined) return reply.code(404).send({ error: "not_found" });
+      await audit(deps.db, { action: "statistics.show", target: name, ...actor(request) });
+      return reply.code(204).send(null);
+    },
+  );
+
   app.get(
     "/trades",
     {
@@ -97,7 +153,7 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
         tags: ["journal"],
         summary: "Closed trades of all accounts with their notes and tags, newest first",
         description:
-          "The trades `/statistics` counts, one entry per closed deal, with the same filters and also by tag and note, in pages: " +
+          "The trades `/statistics` counts and those hidden there, one entry per closed deal, with the same filters and also by tag and note, in pages: " +
           "`next` of one page is `before` of the next. `total` is over all matching trades, not only the page; `bots`, " +
           "`instances`, `symbols`, `months` and `tags` are what can be filtered by.",
         querystring: Type.Object({ ...StatisticsQueryParams.properties, ...TradesQueryParams.properties }),

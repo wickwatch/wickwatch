@@ -56,12 +56,33 @@ export const TradeGroup = Type.Object({
   account: Type.Optional(Type.String()),
   /** Runtime ref of an instance that still exists, for a link to its page. */
   ref: Type.Optional(Type.String()),
+  /** Set for an `instance` that was deleted, and a `bot` no instance runs any more: these can be hidden. */
+  gone: Type.Optional(Type.Boolean()),
   stats: TradeGroupStats,
 });
 export type TradeGroup = Type.Static<typeof TradeGroup>;
 
 export const StatisticsOption = Type.Pick(TradeGroup, ["key", "name", "account"]);
 export type StatisticsOption = Type.Static<typeof StatisticsOption>;
+
+/** Whether an instance is hidden, or a bot on whatever instances it ran. */
+export const HiddenDimension = Type.Union([Type.Literal("bot"), Type.Literal("instance")]);
+export type HiddenDimension = Type.Static<typeof HiddenDimension>;
+
+/** A deleted instance or a bot no instance runs any more that is left out of the statistics. */
+export const HiddenTrades = Type.Object({
+  id: Type.Integer(),
+  dimension: HiddenDimension,
+  /** Of the instance or bot; several, with commas, when its versions were filed under different names since. */
+  name: Type.String(),
+  /** The account number, for an instance and a bot that counts by its instance. */
+  account: Type.Optional(Type.String()),
+  /** Its trades opened before then are hidden; later ones are of a new one with its name. */
+  since: IsoTime,
+  /** Set when there is an instance of that name, or one runs the bot, again: it cannot be hidden again once shown. */
+  inUse: Type.Optional(Type.Boolean()),
+});
+export type HiddenTrades = Type.Static<typeof HiddenTrades>;
 
 /** The trades opened on one weekday in one hour. */
 export const HeatmapCell = Type.Object({
@@ -110,6 +131,8 @@ export const Statistics = Type.Object({
   tags: Type.Array(StatisticsOption),
   /** The time zone of `month`, `weekday` and `hour`. */
   timeZone: Type.String(),
+  /** What is left out of all figures and options, by name. */
+  hidden: Type.Array(HiddenTrades),
   /** The accounts asked for that miss trades of the range. */
   incomplete: Type.Array(
     Type.Object({

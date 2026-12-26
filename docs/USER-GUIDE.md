@@ -74,7 +74,7 @@ Open the instance, tab **Configuration**:
 - The same banner appears when the container runs with other runtime settings than it would get now, e.g. without the memory limit (`INSTANCE_MEMORY_LIMIT`) or with another restart policy (`INSTANCE_RESTART_POLICY`). **Apply version N** builds it again with them; **Apply to all** on the Algos page does so for every instance that differs only in these settings, leaving those with an open position alone. wickwatch never does so on its own.
 - **Start, Stop, Restart** are in the page head, and in every row of the instance table on the Overview.
 - The history lists every version with author, comment and what changed. **Restore…** takes an old version back as a new one. **Download .cbotset** gives the parameters of a version as a file.
-- **Duplicate** (menu in the page head) starts a new instance with the same settings. **Delete** removes the instance with its history and its container; nothing changes at the broker.
+- **Duplicate** (menu in the page head) starts a new instance with the same settings. **Delete** removes the instance with its history and its container; nothing changes at the broker. Its trades stay in the [statistics](#statistics), where admins can hide them.
 
 If a version cannot start, e.g. because of empty text parameters, the Configuration tab says so and applying is blocked until you fix it with **Edit**.
 
@@ -135,12 +135,13 @@ The same things are **filters**: choose one or more values each, e.g. two symbol
 - **Export CSV** saves the trades of the chosen range and filters, one line each, with times in the same time zone. Trades closed exactly at their entry price are in it with their costs, though the page does not count them as trades (nor in a series). When trades are missing, the file name ends in `-incomplete`. In German the file has decimal commas and semicolons, as spreadsheets expect there.
 - A position closed in parts counts once per part, as on the instance page.
 - Trades belong to instances by the same rules as everywhere else, manual corrections included; those of no instance have their own row. A bot counts with the algo its instance ran when the trade opened, also after the instance was deleted. Trades from before wickwatch set the instance up count by the instance name, as do those of bots set up elsewhere.
+- **Hide deleted bots:** the trades of a deleted bot stay in the statistics, as they happened. If you do not want to see them, e.g. of a test bot, admins hide it with the button behind its name, by **instance** or by **bot** (all instances it ran on). The button is only there for deleted instances and for bots no instance runs any more. Hidden trades are in no figure, filter or CSV export of this page; accounts, challenges and the journal still have them. Below the table the page says how many are hidden, and brings them back; a trade stays out as long as its bot or its instance is hidden. A bot takes its trades along from all instances, also from one that still exists and runs another bot now. Only trades opened until then are hidden: a new instance of the same name counts again. While there is one, bringing back the old trades asks first, as they could not be hidden again. If you file an algo under another name (see Algos), its hidden trades stay hidden, and shown ones stay shown.
 
 The trades come from wickwatch's own database, so paused accounts are included. After the update that added this, the older trades of each account are loaded in the background. The page names the accounts that miss older trades, or newer ones because wickwatch did not ask the broker for more than three days, as it was paused or got no answer.
 
 By **tag**, a trade with several tags counts in the group of each, so the groups do not add up to the total; trades without one have a group of their own. The CSV export has tags and notes as its last columns.
 
-**Show trades** opens the [Journal](#journal) with the same time range and filters: the trades behind the figures.
+**Show trades** opens the [Journal](#journal) with the same time range and filters: the trades behind the figures, and those of hidden bots and instances.
 
 ### Journal
 

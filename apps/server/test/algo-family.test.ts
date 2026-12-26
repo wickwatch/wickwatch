@@ -97,7 +97,7 @@ describe("algo families", () => {
     await noteAlgo(t.db, { accountId, instance: "x1", algo: { id: old.id, name: "alpha" }, since });
     const moved = await inject("PATCH", `/algos/${String(old.id)}`, { name: "Family", version: "v1" });
     // The statistics count its past trades for the family.
-    expect((await loadAlgoTimes(t.db))(accountId, "x1", "2026-10-02T00:00:00.000Z")).toBe("Family");
+    expect((await loadAlgoTimes(t.db))(accountId, "x1", "2026-10-02T00:00:00.000Z")?.name).toBe("Family");
     expect(moved.json()).toMatchObject({ id: old.id, name: "Family", version: "v1" });
 
     const detail = (await inject("GET", "/managed-instances/x1")).json<{

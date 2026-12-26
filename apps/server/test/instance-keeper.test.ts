@@ -96,7 +96,7 @@ describe("instance keeper", () => {
     await run(1, "2026-09-30T04:00:00.000Z");
     await run(2, "2026-09-30T08:00:00.000Z");
     const algoAt = await loadAlgoTimes(t.db);
-    const at = (hour: string) => algoAt(account_id, "bot-a", `2026-09-30T${hour}:00:00.000Z`);
+    const at = (hour: string) => algoAt(account_id, "bot-a", `2026-09-30T${hour}:00:00.000Z`)?.name;
     expect(["04", "07", "09"].map(at)).toEqual(["A", "A", "B"]);
     expect(await t.db.selectFrom("instance_algos").select("id").execute()).toHaveLength(3);
   });

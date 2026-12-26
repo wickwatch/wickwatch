@@ -7125,7 +7125,7 @@
         "tags": [
           "overview"
         ],
-        "description": "From the stored trades, without asking the broker. Without `days`, all trades. Money figures are per currency (`money`) and never added up across currencies; win rate and R span the currencies of a group, R only its trades with a known initial stop loss (`rTrades`). `month` is that of the closing, `weekday` and `hour` those of the opening, in `timeZone`. Filters of different kinds all apply; of several values of one kind, any. A trade with several tags counts in each group of `tag`, so these do not add up to the total. `incomplete` names accounts that miss trades of the range: `older` ones not loaded yet, or all since `until`.",
+        "description": "From the stored trades, without asking the broker. Without `days`, all trades. Money figures are per currency (`money`) and never added up across currencies; win rate and R span the currencies of a group, R only its trades with a known initial stop loss (`rTrades`). `month` is that of the closing, `weekday` and `hour` those of the opening, in `timeZone`. Filters of different kinds all apply; of several values of one kind, any. A trade with several tags counts in each group of `tag`, so these do not add up to the total. `incomplete` names accounts that miss trades of the range: `older` ones not loaded yet, or all since `until`. Deleted instances and bots in `hidden` are left out.",
         "parameters": [
           {
             "schema": {
@@ -7306,6 +7306,7 @@
                     "months",
                     "tags",
                     "timeZone",
+                    "hidden",
                     "incomplete"
                   ],
                   "properties": {
@@ -7443,6 +7444,9 @@
                               "ref": {
                                 "type": "string"
                               },
+                              "gone": {
+                                "type": "boolean"
+                              },
                               "stats": {
                                 "type": "object",
                                 "required": [
@@ -7547,6 +7551,9 @@
                               },
                               "ref": {
                                 "type": "string"
+                              },
+                              "gone": {
+                                "type": "boolean"
                               },
                               "stats": {
                                 "type": "object",
@@ -7653,6 +7660,9 @@
                               "ref": {
                                 "type": "string"
                               },
+                              "gone": {
+                                "type": "boolean"
+                              },
                               "stats": {
                                 "type": "object",
                                 "required": [
@@ -7757,6 +7767,9 @@
                               },
                               "ref": {
                                 "type": "string"
+                              },
+                              "gone": {
+                                "type": "boolean"
                               },
                               "stats": {
                                 "type": "object",
@@ -7863,6 +7876,9 @@
                               "ref": {
                                 "type": "string"
                               },
+                              "gone": {
+                                "type": "boolean"
+                              },
                               "stats": {
                                 "type": "object",
                                 "required": [
@@ -7967,6 +7983,9 @@
                               },
                               "ref": {
                                 "type": "string"
+                              },
+                              "gone": {
+                                "type": "boolean"
                               },
                               "stats": {
                                 "type": "object",
@@ -8073,6 +8092,9 @@
                               "ref": {
                                 "type": "string"
                               },
+                              "gone": {
+                                "type": "boolean"
+                              },
                               "stats": {
                                 "type": "object",
                                 "required": [
@@ -8178,6 +8200,9 @@
                               "ref": {
                                 "type": "string"
                               },
+                              "gone": {
+                                "type": "boolean"
+                              },
                               "stats": {
                                 "type": "object",
                                 "required": [
@@ -8282,6 +8307,9 @@
                               },
                               "ref": {
                                 "type": "string"
+                              },
+                              "gone": {
+                                "type": "boolean"
                               },
                               "stats": {
                                 "type": "object",
@@ -8526,6 +8554,53 @@
                     "timeZone": {
                       "type": "string"
                     },
+                    "hidden": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "dimension",
+                          "name",
+                          "since"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "dimension": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "bot"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance"
+                                ]
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "account": {
+                            "type": "string"
+                          },
+                          "since": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "Z$"
+                          },
+                          "inUse": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
                     "incomplete": {
                       "type": "array",
                       "items": {
@@ -8670,13 +8745,292 @@
         }
       }
     },
+    "/api/v1/statistics/hidden": {
+      "post": {
+        "summary": "Leave a deleted instance or bot out of the statistics",
+        "tags": [
+          "overview"
+        ],
+        "description": "By its `key` in `groups.instance` or `groups.bot`; 409 `bot_in_use` while it exists or an instance runs it. Only trades opened until now, so a new instance of that name counts. The trades stay stored: accounts, challenges and the journal do not change.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "dimension",
+                  "key"
+                ],
+                "properties": {
+                  "dimension": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "bot"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "instance"
+                        ]
+                      }
+                    ]
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/hidden/{id}": {
+      "delete": {
+        "summary": "Show a hidden instance or bot in the statistics again",
+        "tags": [
+          "overview"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/trades": {
       "get": {
         "summary": "Closed trades of all accounts with their notes and tags, newest first",
         "tags": [
           "journal"
         ],
-        "description": "The trades `/statistics` counts, one entry per closed deal, with the same filters and also by tag and note, in pages: `next` of one page is `before` of the next. `total` is over all matching trades, not only the page; `bots`, `instances`, `symbols`, `months` and `tags` are what can be filtered by.",
+        "description": "The trades `/statistics` counts and those hidden there, one entry per closed deal, with the same filters and also by tag and note, in pages: `next` of one page is `before` of the next. `total` is over all matching trades, not only the page; `bots`, `instances`, `symbols`, `months` and `tags` are what can be filtered by.",
         "parameters": [
           {
             "schema": {

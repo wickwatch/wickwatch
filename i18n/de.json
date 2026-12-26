@@ -326,7 +326,8 @@
       "holiday_calendar_in_use": "Ein Zeitplan nutzt diesen Kalender; entferne ihn dort zuerst.",
       "holiday_calendar_built_in": "Mitgelieferte Kalender lassen sich nicht löschen.",
       "holiday_days_invalid": "Jeder Tag muss ein gültiges Datum sein und darf nur einmal vorkommen.",
-      "journal_changed": "Der Eintrag wurde inzwischen geändert. Dein Text ist nicht gespeichert: Kopiere, was du brauchst, und lade dann die gespeicherte Fassung."
+      "journal_changed": "Der Eintrag wurde inzwischen geändert. Dein Text ist nicht gespeichert: Kopiere, was du brauchst, und lade dann die gespeicherte Fassung.",
+      "bot_in_use": "Diese Instanz gibt es noch, oder eine führt diesen Bot aus. Ausblenden lassen sich nur gelöschte Instanzen und Bots, die keine Instanz mehr ausführt."
     }
   },
   "parameterIssue": {
@@ -644,7 +645,17 @@
     "coverage": "aus {count} von {total} Trades",
     "monthCutOff": "Der Zeitraum lässt Trades eines gewählten Monats weg. Wähle „Alle“, um ganze Monate zu zählen.",
     "showTrades": "Trades anzeigen",
-    "untagged": "Ohne Tag"
+    "untagged": "Ohne Tag",
+    "hide": "{name} in der Statistik ausblenden",
+    "hiddenDone": "{name} ist in der Statistik ausgeblendet.",
+    "shownDone": "{name} ist nicht mehr ausgeblendet.",
+    "hiddenCount": "Ausgeblendete Bots und Instanzen: {count}",
+    "hiddenHint": "Ihre Trades fehlen in allen Zahlen dieser Seite und im CSV-Export; ein Trade fehlt, solange sein Bot oder seine Instanz ausgeblendet ist. Konten, Challenges und das Journal enthalten sie weiter.",
+    "hiddenSince": "Trades, die vor {time} eröffnet wurden",
+    "show": "Wieder einblenden",
+    "shownOthers": "Trades, die ein anderer Eintrag ausblendet, bleiben ausgeblendet.",
+    "showInUse": "{name} ist wieder in Benutzung. Die alten Trades würden dann mit den neuen zusammen zählen und ließen sich in dieser Zeit nicht wieder ausblenden.",
+    "hiddenName": "{kind}: {name}"
   },
   "trade": {
     "opened": "Eröffnet",
@@ -1219,7 +1230,9 @@
       "holiday_calendar_update": "Feiertagskalender geändert",
       "holiday_calendar_delete": "Feiertagskalender gelöscht",
       "journal_update": "Notiz oder Tags eines Trades geändert",
-      "market_update": "Märkte geändert"
+      "market_update": "Märkte geändert",
+      "statistics_hide": "In der Statistik ausgeblendet",
+      "statistics_show": "In der Statistik wieder eingeblendet"
     },
     "groups": {
       "account": "Konten",
@@ -1237,7 +1250,8 @@
       "platform": "Plattform",
       "holiday_calendar": "Feiertagskalender",
       "journal": "Trade-Journal",
-      "market": "Märkte"
+      "market": "Märkte",
+      "statistics": "Statistik"
     },
     "period": "Zeitraum",
     "periods": {

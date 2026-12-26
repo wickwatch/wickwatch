@@ -46,6 +46,7 @@ Added along the way:
 - [x] Statistics by weekday and time of day, winning and losing streaks, CSV export.
 - [x] Statistics filters for each dimension, heatmap of weekday by hour.
 - [x] Statistics by month, and over MCP for AI clients.
+- [x] Hide deleted bots and instances in the statistics.
 - [x] Trade journal: a note and tags per trade.
 - [x] Journal page with all trades and filters, trades over MCP for AI clients.
 - [x] Calendar of daily results in the journal, statistics by tag ([concept](concepts/trade-journal.md)).

@@ -410,6 +410,24 @@ export interface MarketSymbolsTable {
   market: string;
 }
 
+/** A deleted instance or bot left out of the statistics: its trades opened before `since`. */
+export interface HiddenTradesTable {
+  id: Generated<number>;
+  dimension: "bot" | "instance";
+  /** `instanceKey()`; null for a bot of a known algo, which has `hidden_algos`. */
+  key: string | null;
+  name: string;
+  /** Null for a bot of a known algo. */
+  account_id: number | null;
+  since: string;
+}
+
+/** What instances ran of a hidden bot. */
+export interface HiddenAlgosTable {
+  instance_algo_id: number;
+  hidden_id: number;
+}
+
 export interface Database {
   users: UsersTable;
   credentials: CredentialsTable;
@@ -444,4 +462,6 @@ export interface Database {
   log_rule_actions: LogRuleActionsTable;
   settings: SettingsTable;
   market_symbols: MarketSymbolsTable;
+  hidden_algos: HiddenAlgosTable;
+  hidden_trades: HiddenTradesTable;
 }
