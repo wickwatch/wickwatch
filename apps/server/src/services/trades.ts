@@ -47,7 +47,7 @@ function dayOf({ deal }: StatisticsDeal, timeZone = "UTC"): string {
 }
 
 /**
- * The closed trades the statistics count, newest first and in pages, with their notes and tags; undefined for an unknown
+ * The closed trades the statistics count and those hidden there, newest first and in pages, with their notes and tags; undefined for an unknown
  * account. Like the statistics, without asking the broker.
  */
 export async function loadTrades(

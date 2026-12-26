@@ -1,5 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { canonicalTimeZone, JournalCalendar, Statistics, Trades } from "@wickwatch/core";
+import { canonicalTimeZone, HiddenDimension, JournalCalendar, Statistics, Trades } from "@wickwatch/core";
 import { DAY_KEY, JOURNAL, MONTH_KEY } from "@wickwatch/core/rules";
 import Type from "typebox";
 import { actor, requireAdmin } from "../plugins/auth";
@@ -110,14 +110,19 @@ export const statisticsRoutes: FastifyPluginAsyncTypebox<StatisticsDeps> = async
           "By its `key` in `groups.instance` or `groups.bot`; 409 `bot_in_use` while it exists or an instance runs it. Only trades " +
           "opened until now, so a new instance of that name counts. The trades stay stored: accounts, challenges and the " +
           "journal do not change.",
-        body: Type.Object({ key: Type.String({ minLength: 1, maxLength: 500 }) }),
+        body: Type.Object({ dimension: HiddenDimension, key: Type.String({ minLength: 1, maxLength: 500 }) }),
         response: { 204: Type.Null(), 403: ErrorBody, 404: ErrorBody, 409: ErrorBody, 502: ErrorBody, 503: ErrorBody },
       },
     },
     async (request, reply) => {
-      const result = await hideGroup(deps, request.body.key);
+      const result = await hideGroup(deps, request.body);
       if ("error" in result) return reply.code(result.error === "not_found" ? 404 : 409).send(result);
-      await audit(deps.db, { action: "statistics.hide", target: result.name, ...actor(request) });
+      await audit(deps.db, {
+        action: "statistics.hide",
+        target: result.name,
+        details: { dimension: request.body.dimension },
+        ...actor(request),
+      });
       return reply.code(204).send(null);
     },
   );

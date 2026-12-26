@@ -7,9 +7,19 @@ import { isAdmin } from "../session";
 import IconButton from "./IconButton.vue";
 
 /** The deleted bots and instances left out of the statistics, folded; admins bring them back here. */
-defineProps<{ hidden: HiddenTrades[]; busy: boolean }>();
-const emit = defineEmits<{ show: [entry: HiddenTrades] }>();
-const { locale } = useI18n();
+defineProps<{
+  hidden: HiddenTrades[];
+  busy: boolean;
+  /** The entry being brought back. */ showing: number | undefined;
+}>();
+const emit = defineEmits<{ show: [entry: HiddenTrades, name: string] }>();
+const { t, locale } = useI18n();
+/** Tells apart instances of the same name on different accounts, and a bot from its instance. */
+const nameOf = (h: HiddenTrades) =>
+  t("statistics.hiddenName", {
+    kind: t(`statistics.dimensions.${h.dimension}`),
+    name: h.account ? `${h.name} · ${h.account}` : h.name,
+  });
 const summary = ref<HTMLElement>();
 defineExpose({ focus: () => summary.value?.focus() });
 </script>
@@ -21,16 +31,17 @@ defineExpose({ focus: () => summary.value?.focus() });
     <ul>
       <li v-for="h in hidden" :key="h.id">
         <span class="hidden__name">
-          {{ h.account ? `${h.name} · ${h.account}` : h.name }}
+          {{ nameOf(h) }}
           <span class="muted">{{ $t("statistics.hiddenSince", { time: formatDateTime(locale, h.since) }) }}</span>
         </span>
         <IconButton
           v-if="isAdmin"
           icon="restore"
-          :label="$t('table.actionOn', { action: $t('statistics.show'), name: h.name })"
+          :label="$t('table.actionOn', { action: $t('statistics.show'), name: nameOf(h) })"
           small
           :disabled="busy"
-          @click="emit('show', h)"
+          :aria-busy="showing === h.id"
+          @click="emit('show', h, nameOf(h))"
         />
       </li>
     </ul>

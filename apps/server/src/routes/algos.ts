@@ -21,6 +21,7 @@ import type { AlgosTable } from "../db/schema";
 import { actor, requireAdmin } from "../plugins/auth";
 import { ErrorBody } from "../plugins/errors";
 import { metadataReader, schemaOf } from "../services/algo-metadata";
+import { refileHidden } from "../services/hidden-trades";
 import { audit } from "../services/audit";
 import { latestConfigIds } from "../services/instance-configs";
 import { algoSettingsOf } from "../services/parameter-checks";
@@ -281,6 +282,7 @@ export const algoRoutes: FastifyPluginAsyncTypebox<{ db: Db; adapters: Adapters;
             .set({ algo_name: name, algo_version: version })
             .where("algo_id", "=", row.id)
             .execute();
+          await refileHidden(trx, { algoId: row.id, from: row.name, to: name });
           await trx.updateTable("instance_algos").set({ algo_name: name }).where("algo_id", "=", row.id).execute();
           if (name === row.name) return { templates: 0, settings: false };
           const left = await trx.selectFrom("algos").select("id").where("name", "=", row.name).executeTakeFirst();

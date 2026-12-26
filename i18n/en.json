@@ -327,7 +327,7 @@
       "holiday_calendar_built_in": "Calendars that come with wickwatch cannot be deleted.",
       "holiday_days_invalid": "Every day must be a real date and be there only once.",
       "journal_changed": "The entry was changed meanwhile. Your text is not saved: copy what you need, then load the saved version.",
-      "bot_in_use": "This instance still exists, or one runs this bot. Only deleted ones can be hidden."
+      "bot_in_use": "This instance still exists, or one runs this bot. Only deleted instances and bots that no instance runs any more can be hidden."
     }
   },
   "parameterIssue": {
@@ -648,11 +648,14 @@
     "untagged": "Without a tag",
     "hide": "Hide {name} from the statistics",
     "hiddenDone": "{name} is hidden from the statistics.",
-    "shownDone": "{name} counts in the statistics again.",
+    "shownDone": "{name} is no longer hidden.",
     "hiddenCount": "Hidden bots and instances: {count}",
-    "hiddenHint": "Their trades are in no figure on this page or in the CSV export. Accounts, challenges and the journal still have them.",
+    "hiddenHint": "Their trades are in no figure on this page or in the CSV export; a trade stays out as long as its bot or its instance is hidden. Accounts, challenges and the journal still have them.",
     "hiddenSince": "Trades opened before {time}",
-    "show": "Show again"
+    "show": "Show again",
+    "shownOthers": "Trades that another entry hides stay hidden.",
+    "showInUse": "{name} is in use again. Its old trades would then count together with the new ones and could not be hidden again while it is in use.",
+    "hiddenName": "{kind}: {name}"
   },
   "trade": {
     "opened": "Opened",

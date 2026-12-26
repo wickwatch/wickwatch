@@ -165,15 +165,22 @@ describe("StatisticsView", () => {
 
   it("lets admins hide a deleted bot and bring it back", async () => {
     const gone = { ...STATS, groups: { ...STATS.groups, bot: bots.map((b, i) => (i ? b : { ...b, gone: true })) } };
-    const hidden = { ...STATS, hidden: [{ id: 7, name: "Loser", since: "2026-12-26T12:00:00.000Z" }] };
+    const hidden = {
+      ...STATS,
+      bots: STATS.bots.filter((b) => b.key !== "Loser"),
+      // Its only instance goes with it.
+      instances: STATS.instances.slice(0, 1),
+      hidden: [{ id: 7, dimension: "bot", name: "Loser", since: "2026-12-26T12:00:00.000Z", inUse: true }],
+    };
     answer = () => Promise.resolve(new Response(JSON.stringify(gone)));
     const viewer = await render();
     expect(viewer.wrapper.find('[aria-label="Hide Loser from the statistics"]').exists()).toBe(false);
     viewer.wrapper.unmount();
 
     session.value = { user: { username: "sam", role: "admin" }, setupRequired: false } as typeof session.value;
-    await router.push("/statistics?bot=Loser&bot=Mixed");
-    const { wrapper } = await render();
+    await router.push("/statistics?bot=Loser&bot=Mixed&instance=%5B%22instance%22%2C%221111111%22%2C%22alpha%22%5D");
+    const { wrapper, click } = await render();
+    document.body.append(wrapper.element);
     expect(wrapper.findAll('[aria-label^="Hide "]')).toHaveLength(1);
     const reads = fetch as unknown as ReturnType<typeof vi.fn>;
     const respond = reads.getMockImplementation() as (input: URL, init?: RequestInit) => Promise<Response>;
@@ -185,15 +192,22 @@ describe("StatisticsView", () => {
       return Promise.resolve(new Response(null, { status: 204 }));
     });
     await wrapper.get('[aria-label="Hide Loser from the statistics"]').trigger("click");
+    // Another view meanwhile changes nothing about it.
+    await click("Month");
     await flushPromises();
+    expect(document.activeElement?.tagName).toBe("SUMMARY");
     expect(wrapper.text()).toContain("Loser is hidden from the statistics.");
     expect(wrapper.get("details").text()).toMatch(/Hidden bots and instances: 1.*Loser/s);
     // No filter is left on what is not there any more.
     expect(searches.at(-1)).toBe("?days=90&bot=Mixed");
-    await wrapper.get('[aria-label="Show again: Loser"]').trigger("click");
+    await wrapper.get('[aria-label="Show again: Bot: Loser"]').trigger("click");
+    // In use again: it asks first.
+    expect(sent).toHaveLength(1);
+    await wrapper.get("dialog .btn--danger").trigger("click");
     await flushPromises();
+    expect(wrapper.text()).toContain("Bot: Loser is no longer hidden.");
     expect(wrapper.find("details").exists()).toBe(false);
-    expect(sent).toEqual(['POST statistics/hidden {"key":"Loser"}', "DELETE statistics/hidden/7"]);
+    expect(sent).toEqual(['POST statistics/hidden {"dimension":"bot","key":"Loser"}', "DELETE statistics/hidden/7"]);
   });
 
   it("compares and filters by tag, also trades without one", async () => {

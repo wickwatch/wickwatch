@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import { api, errorKey, saveBlob } from "../api";
 import AppSpinner from "../components/AppSpinner.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 import HiddenTradesList from "../components/HiddenTradesList.vue";
 import IconButton from "../components/IconButton.vue";
 import IncompleteTrades from "../components/IncompleteTrades.vue";
@@ -83,10 +84,11 @@ async function load() {
   } catch (e) {
     if (asked !== latest) return;
     // Not the figures of the filter before under the new one.
-    const focused = card.value?.contains(document.activeElement);
+    const active = document.activeElement;
+    const focused = card.value?.contains(active) || (hiddenList.value?.$el as Node | undefined)?.contains(active);
     data.value = undefined;
     error.value = errorKey(e);
-    // The table goes, and with it a row button that had the focus.
+    // The table and the hidden ones go, and with them a button that had the focus.
     if (focused) void nextTick(() => bar.value?.focus());
   } finally {
     if (asked === latest) loading.value = false;
@@ -202,36 +204,68 @@ function linkOf(group: TradeGroup): RouteLocationRaw | undefined {
   return undefined;
 }
 const hiddenList = ref<InstanceType<typeof HiddenTradesList>>();
-const { busy: changing, notice, run: change } = useAsyncAction();
+const { busy: changing, running, notice, run: change } = useAsyncAction();
+/** To the hidden ones, or the filters when there are none (any more, or after a failed load). */
+async function focusHidden() {
+  await nextTick();
+  if (data.value?.hidden.length) hiddenList.value?.focus();
+  else bar.value?.focus();
+}
 /** A deleted bot or instance; can be brought back, so it does not ask. Its row goes, and the focus with it. */
-const hide = (group: TradeGroup) =>
-  change(
+function hide(group: TradeGroup) {
+  // Read now: another view can be chosen while it runs.
+  const [kind, name] = [dimension.value, nameOf(group)];
+  if (kind !== "bot" && kind !== "instance") return;
+  return change(
     async () => {
-      await api.hideFromStatistics(group.key);
-      const chosen = filters.value[dimension.value];
-      // Else the filter would leave nothing; a change of it loads by itself.
-      if (chosen?.includes(group.key)) {
-        setFilter(
-          dimension.value,
-          chosen.filter((key) => key !== group.key),
-        );
-      } else await load();
-      void nextTick(() => hiddenList.value?.focus());
-    },
-    { done: () => t("statistics.hiddenDone", { name: nameOf(group) }), error },
-  );
-const show = (entry: HiddenTrades) =>
-  change(
-    async () => {
-      await api.showInStatistics(entry.id);
+      const offered = offers.value;
+      await api.hideFromStatistics(kind, group.key);
       await load();
-      void nextTick(() => {
-        if (hiddenList.value && data.value?.hidden.length) hiddenList.value.focus();
-        else bar.value?.focus();
-      });
+      // A filter on what went would leave nothing: also on an instance of the bot, or the bot of its only instance.
+      const left = (d: "bot" | "instance", list: "bots" | "instances") =>
+        (filters.value[d] ?? []).filter((key) => {
+          const isIn = (from = offers.value) => from?.[list].some((o) => o.key === key);
+          return !(d === kind && key === group.key) && (isIn() || !isIn(offered));
+        });
+      const next = { bot: left("bot", "bots"), instance: left("instance", "instances") };
+      if (
+        next.bot.length < (filters.value.bot ?? []).length ||
+        next.instance.length < (filters.value.instance ?? []).length
+      ) {
+        before.clear();
+        select({ filters: { ...filters.value, ...next } });
+      }
+      await focusHidden();
     },
-    { done: () => t("statistics.shownDone", { name: entry.name }), error },
+    { done: () => t("statistics.hiddenDone", { name }), error, as: `hide ${group.key}` },
   );
+}
+/** One that is in use again asks first, as it could not be hidden again. */
+const asking = ref<{ entry: HiddenTrades; name: string }>();
+function askShow(entry: HiddenTrades, name: string) {
+  if (entry.inUse) asking.value = { entry, name };
+  else void show(entry, name);
+}
+const showing = ref<number>();
+async function show({ id }: HiddenTrades, name: string) {
+  asking.value = undefined;
+  showing.value = id;
+  await change(
+    async () => {
+      await api.showInStatistics(id);
+      await load();
+      await focusHidden();
+    },
+    {
+      done: () =>
+        [t("statistics.shownDone", { name }), ...(data.value?.hidden.length ? [t("statistics.shownOthers")] : [])].join(
+          " ",
+        ),
+      error,
+    },
+  );
+  showing.value = undefined;
+}
 const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < FEW_TRADES));
 </script>
 
@@ -363,6 +397,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
                   class="hide"
                   :label="$t('statistics.hide', { name: nameOf(group) })"
                   :disabled="changing"
+                  :aria-busy="running === `hide ${group.key}`"
                   @click="hide(group)"
                 />
               </th>
@@ -410,7 +445,22 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
         <p>{{ $t("statistics.streakHint") }}</p>
       </div>
     </section>
-    <HiddenTradesList v-if="data" ref="hiddenList" :hidden="data.hidden" :busy="changing" @show="show" />
+    <HiddenTradesList
+      v-if="data"
+      ref="hiddenList"
+      :hidden="data.hidden"
+      :busy="changing"
+      :showing="showing"
+      @show="askShow"
+    />
+    <ConfirmDialog
+      :open="asking !== undefined"
+      :title="$t('statistics.show')"
+      :message="asking ? $t('statistics.showInUse', { name: asking.name }) : ''"
+      :confirm-label="$t('statistics.show')"
+      @confirm="asking && show(asking.entry, asking.name)"
+      @cancel="asking = undefined"
+    />
   </div>
 </template>
 

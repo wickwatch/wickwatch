@@ -8560,12 +8560,29 @@
                         "type": "object",
                         "required": [
                           "id",
+                          "dimension",
                           "name",
                           "since"
                         ],
                         "properties": {
                           "id": {
                             "type": "integer"
+                          },
+                          "dimension": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "bot"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "instance"
+                                ]
+                              }
+                            ]
                           },
                           "name": {
                             "type": "string"
@@ -8577,6 +8594,9 @@
                             "type": "string",
                             "format": "date-time",
                             "pattern": "Z$"
+                          },
+                          "inUse": {
+                            "type": "boolean"
                           }
                         }
                       }
@@ -8739,9 +8759,26 @@
               "schema": {
                 "type": "object",
                 "required": [
+                  "dimension",
                   "key"
                 ],
                 "properties": {
+                  "dimension": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "bot"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "instance"
+                        ]
+                      }
+                    ]
+                  },
                   "key": {
                     "type": "string",
                     "minLength": 1,

@@ -65,15 +65,22 @@ export type TradeGroup = Type.Static<typeof TradeGroup>;
 export const StatisticsOption = Type.Pick(TradeGroup, ["key", "name", "account"]);
 export type StatisticsOption = Type.Static<typeof StatisticsOption>;
 
+/** Whether an instance is hidden, or a bot on whatever instances it ran. */
+export const HiddenDimension = Type.Union([Type.Literal("bot"), Type.Literal("instance")]);
+export type HiddenDimension = Type.Static<typeof HiddenDimension>;
+
 /** A deleted instance or a bot no instance runs any more that is left out of the statistics. */
 export const HiddenTrades = Type.Object({
   id: Type.Integer(),
+  dimension: HiddenDimension,
   /** Of the instance or bot. */
   name: Type.String(),
-  /** The account number, for an instance. */
+  /** The account number, for an instance and a bot that counts by its instance. */
   account: Type.Optional(Type.String()),
   /** Its trades opened before then are hidden; later ones are of a new one with its name. */
   since: IsoTime,
+  /** Set when there is an instance of that name, or one runs the bot, again: it cannot be hidden again once shown. */
+  inUse: Type.Optional(Type.Boolean()),
 });
 export type HiddenTrades = Type.Static<typeof HiddenTrades>;
 

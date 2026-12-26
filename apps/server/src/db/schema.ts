@@ -413,10 +413,11 @@ export interface MarketSymbolsTable {
 /** A deleted instance or bot left out of the statistics: its trades opened before `since`. */
 export interface HiddenTradesTable {
   id: Generated<number>;
-  /** `instanceKey()` or `botKey()`. */
+  dimension: "bot" | "instance";
+  /** `botKey()` or `instanceKey()`, by the dimension. */
   key: string;
   name: string;
-  /** Null for a bot. */
+  /** Null for a bot of a known algo. */
   account_id: number | null;
   since: string;
 }

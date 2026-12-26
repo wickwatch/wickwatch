@@ -11,6 +11,7 @@ import {
   type RuntimeInstance,
   type Statistics,
   type StatisticsDeal,
+  type HiddenDimension,
   type StatisticsFilters,
   type TradeGroup,
 } from "@wickwatch/core";
@@ -19,7 +20,7 @@ import type { AccountDirectory } from "../accounts";
 import type { Db } from "../db";
 import type { DealStore } from "./deal-store";
 import type { GlobalPauseService } from "./global-pause";
-import { hideTrades, readHidden } from "./hidden-trades";
+import { HIDDEN_KEYS, hideTrades, readHidden } from "./hidden-trades";
 import { loadAlgoTimes } from "./instance-algos";
 import { positionKey, readEntries } from "./journal";
 import { loadOverrides, loadRemembered } from "./overrides";
@@ -126,17 +127,17 @@ async function keysInUse(
  */
 export async function hideGroup(
   deps: StatisticsDeps,
-  key: string,
+  { dimension, key }: { dimension: HiddenDimension; key: string },
   now = new Date(),
 ): Promise<{ name: string } | { error: "not_found" | "bot_in_use" }> {
   const read = await loadDeals(deps, {}, now);
-  const item = read?.items.findLast((i) => i.instance !== undefined && [instanceKey(i), botKey(i)].includes(key));
+  const item = read?.items.findLast((i) => i.instance !== undefined && HIDDEN_KEYS[dimension](i) === key);
   if (!read || item?.instance === undefined) return { error: "not_found" };
   if ((await keysInUse(deps, read, now)).has(key)) return { error: "bot_in_use" };
   const single = instanceKey(item) === key;
   const name = single || !item.algo ? item.instance : algoBaseName(item.algo);
   const accountId = single ? (read.known.find((e) => e.number === item.account.number)?.id ?? null) : null;
-  await hideTrades(deps.db, { key, name, accountId }, now);
+  await hideTrades(deps.db, { dimension, key, name, accountId }, now);
   return { name };
 }
 
@@ -219,7 +220,7 @@ export async function loadStatistics(
         return ref === undefined ? group : { ...group, ref };
       }),
     },
-    hidden: hidden.list,
+    hidden: hidden.list(inUse),
     incomplete: missingTrades(read, pause, now),
   };
 }
