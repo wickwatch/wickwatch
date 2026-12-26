@@ -3079,6 +3079,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "account_open_risk"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "challenge_passed"
                                 ]
                               },
@@ -4629,6 +4635,12 @@
                                 "type": "string",
                                 "enum": [
                                   "challenge_inactive"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "account_open_risk"
                                 ]
                               },
                               {

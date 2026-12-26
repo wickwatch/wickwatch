@@ -1,5 +1,5 @@
 import type { Alert, ApiToken, Overview, RuleResult } from "@wickwatch/core";
-import { isAlertOnlyRule } from "@wickwatch/core/rules";
+import { alertMessageKey, isAlertOnlyRule } from "@wickwatch/core/rules";
 import de from "../../../../i18n/de.json" with { type: "json" };
 import en from "../../../../i18n/en.json" with { type: "json" };
 import type { Locale } from "../config";
@@ -45,7 +45,8 @@ export type Resolution = "recovered" | "resolved" | "removed";
 /** The alert as one line of text, with its level in words: colour never carries meaning alone. */
 export function alertText(alert: Alert, locale: Locale, resolution?: Resolution): string {
   const t = (key: string) => lookup(locale, key) ?? lookup("en", key) ?? key;
-  const { reason, rule, since, last } = alert.params;
+  const { reason, rule, since, last, risk, left, currency, approximate } = alert.params;
+  const amount = (value: string | number) => `${money(locale, Number(value))} ${currency ?? ""}`.trim();
   const params = {
     ...alert.params,
     subject: alert.subject,
@@ -53,13 +54,15 @@ export function alertText(alert: Alert, locale: Locale, resolution?: Resolution)
     ...(rule !== undefined ? { rule: t(`challenge.rule.${String(rule)}`) } : {}),
     ...(since !== undefined ? { since: formatTime(locale, String(since)) } : {}),
     ...(last !== undefined ? { last: formatTime(locale, String(last)) } : {}),
+    ...(risk !== undefined ? { risk: amount(risk) } : {}),
+    ...(left !== undefined ? { left: `${approximate ? "≈ " : ""}${amount(left)}` } : {}),
   };
   if (resolution === "removed") {
     return fill(t(alert.code.startsWith("instance_") ? "alert.removed.instance" : "alert.removed.account"), params);
   }
   const key = `alert.recovered.${alert.code}`;
   const recovered = resolution === "recovered" ? (lookup(locale, key) ?? lookup("en", key)) : undefined;
-  const message = fill(recovered ?? t(`alert.${alert.code}`), params);
+  const message = fill(recovered ?? t(`alert.${alertMessageKey(alert)}`), params);
   return resolution ? fill(t("alert.resolved"), { message }) : `${t(`alert.level.${alert.level}`)}: ${message}`;
 }
 

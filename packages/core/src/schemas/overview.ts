@@ -133,6 +133,8 @@ export const AlertCode = Type.Union([
   Type.Literal("challenge_limit"),
   /** No executed trade for a while: the firm closes inactive accounts (rule `inactivity`). */
   Type.Literal("challenge_inactive"),
+  /** More is lost if every stop is hit than is left until a loss limit of the challenge. */
+  Type.Literal("account_open_risk"),
   Type.Literal("challenge_passed"),
   Type.Literal("challenge_guard"),
   /** The server clock is off (subject "host"); bots, trading days and daily resets depend on it. */

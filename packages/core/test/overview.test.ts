@@ -355,6 +355,55 @@ describe("buildOverview", () => {
       { level: "error", code: "challenge_breached", subject: "111", params: { rule: "inactivity" } },
     ]);
   });
+
+  it("warns when more is lost at the stops than is left until a loss limit, and not once it is breached", () => {
+    // 5 points in profit are 50, so 15 points to the stop are 150.
+    const open = { ...position("", 50), entry: 100, price: 105, sl: 90, volume: 1, side: "buy" as const };
+    const alerts = (left: [number, number], status: RuleResult["status"] = "ok", positions: Position[] = [open]) => {
+      const rule = { status: "ok", value: 1, limit: 5, usage: 0.2, unit: "percent" } as const;
+      const rules: RuleResult[] = [
+        { ...rule, id: "dailyLoss", status, left: left[0], approximate: true },
+        { ...rule, id: "maxLoss", left: left[1] },
+      ];
+      return buildOverview({
+        time,
+        labelPrefix: "ww",
+        instances: [],
+        lastLogs: new Map(),
+        accounts: [
+          {
+            number: "111",
+            displayName: "Main",
+            currency: "USD",
+            challenge: { name: "Prop", day: 2, status: "running", rules, tradingDayStart: "2026-09-25T00:00:00.000Z" },
+            data: {
+              stats: { balance: 1000, equity: 1050, time: time.toISOString() },
+              positions,
+              dealsToday: [],
+            },
+          },
+        ],
+      }).alerts;
+    };
+    const params = { risk: 150, currency: "USD" };
+    const alert = { level: "warning", code: "account_open_risk", subject: "111" };
+    expect(alerts([150, 400])).toEqual([]);
+    expect(alerts([149, 400])).toEqual([
+      { ...alert, params: { ...params, rule: "dailyLoss", left: 149, approximate: "true" } },
+    ]);
+    // The limit reached first.
+    expect(alerts([149, 100])).toEqual([{ ...alert, params: { ...params, rule: "maxLoss", left: 100 } }]);
+    expect(alerts([0, 100], "breached").map((x) => x.code)).toEqual(["challenge_breached"]);
+    expect(alerts([1, 1], "ok", [])).toEqual([]);
+    // One without a stop is not in the sum, and named.
+    const { sl: _, ...noStop } = open;
+    expect(alerts([400, 100], "ok", [open, { ...noStop, id: "b" }])[0]?.params).toEqual({
+      ...params,
+      rule: "maxLoss",
+      left: 100,
+      unknown: 1,
+    });
+  });
 });
 
 describe("trades of no instance on the account page", () => {

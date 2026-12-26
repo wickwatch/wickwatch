@@ -347,6 +347,43 @@ describe("AlertNotifier", () => {
     expect(posted()).toEqual([]);
   });
 
+  it("posts the open risk once until it is over, not while the positions are unknown", async () => {
+    const risky: Alert = {
+      level: "warning",
+      code: "account_open_risk",
+      subject: "5902789",
+      params: { rule: "dailyLoss", risk: 1500.5, left: 1200, currency: "USD", approximate: "true" },
+    };
+    let openPositions: number | undefined = 2;
+    const n = notifier({
+      load: () => {
+        const now = overview(alerts);
+        return Promise.resolve({
+          ...now,
+          accounts: now.accounts.map((a) => ({ ...a, openPositions })) as typeof now.accounts,
+        });
+      },
+    });
+    const texts = () => posted().map((e) => e.text);
+    alerts = [risky];
+    await n.check();
+    alerts = [{ ...risky, params: { ...risky.params, risk: 1600 } }];
+    await n.check();
+    // The broker does not answer.
+    openPositions = undefined;
+    alerts = [];
+    await n.check();
+    expect(texts()).toEqual([
+      "Warning: Account 5902789: if every stop loss is hit, 1,500.50 USD is lost, but only ≈ 1,200.00 USD is left until the Daily loss limit",
+    ]);
+    expect(posted()[0]).toMatchObject({ account: "5902789" });
+    openPositions = 0;
+    await n.check();
+    expect(texts().slice(1)).toEqual([
+      "Resolved: Account 5902789: the known open risk is no longer higher than what is left until the loss limits",
+    ]);
+  });
+
   it("stays idle without URLs", () => {
     vi.useFakeTimers();
     try {
@@ -362,6 +399,13 @@ describe("AlertNotifier", () => {
 });
 
 describe("alertText", () => {
+  it("says when the open risk is not known of all positions", () => {
+    const params = { rule: "dailyLoss", risk: 1500.5, left: 1200, currency: "USD", unknown: 2 };
+    expect(alertText({ level: "warning", code: "account_open_risk", subject: "1", params }, "de")).toBe(
+      "Achtung: Konto 1: Greift jeder Stop-Loss, gehen mindestens 1.500,50 USD verloren (Positionen mit unbekanntem Risiko, nicht enthalten: 2), aber bis zum Limit Tagesverlust bleiben nur 1.200,00 USD",
+    );
+  });
+
   it("uses the UI translations with the level in words", () => {
     expect(alertText(disconnected, "de")).toBe(
       "Achtung: alpha: Verbindung zum Broker seit 28.09.26, 16:34 UTC unterbrochen",

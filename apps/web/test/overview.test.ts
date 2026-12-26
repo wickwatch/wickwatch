@@ -1,6 +1,7 @@
-import type { Exposure, Overview } from "@wickwatch/core";
+import type { Alert, Exposure, Overview } from "@wickwatch/core";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AlertList from "../src/components/AlertList.vue";
 import OpenRisk from "../src/components/OpenRisk.vue";
 import { i18n, setLocale } from "../src/i18n";
 import { router } from "../src/router";
@@ -164,6 +165,42 @@ describe("OverviewView", () => {
     expect(text).toContain("Not reachable");
     expect(text).toContain("Account 2222222 not reachable: Login failed – check the credentials.");
     expect(text).toContain("2 of 2 instances active");
+    wrapper.unmount();
+  });
+
+  it("says in the alert how much is lost at the stops and how much is left", async () => {
+    const params = { rule: "dailyLoss", risk: 1500.5, left: 1200, currency: "USD", approximate: "true" };
+    const alerts = [{ level: "warning", code: "account_open_risk", subject: "1111111", params }];
+    const respond = fetchMock.getMockImplementation() as (input: URL) => Promise<Response>;
+    fetchMock.mockImplementation((input: URL) =>
+      input.pathname.endsWith("/overview") ? json({ ...overview, alerts }) : respond(input),
+    );
+    const wrapper = await render();
+    expect(wrapper.text()).toContain(
+      "Account 1111111: if every stop loss is hit, 1,500.50 USD is lost, but only ≈ 1,200.00 USD is left until the Daily loss limit",
+    );
+    wrapper.unmount();
+  });
+
+  it("announces an alert that came while the page was open, once", async () => {
+    const [failed] = overview.alerts;
+    const stopped: Alert = { level: "warning", code: "instance_stopped", subject: "alpha", params: {} };
+    const wrapper = mount(AlertList, { props: { alerts: [failed!] }, global: { plugins: [i18n] } });
+    const news = () => wrapper.get("[role=status]").text();
+    expect(news()).toBe("");
+    await wrapper.setProps({ alerts: [failed!, stopped] });
+    expect(news()).toBe("Warning: alpha is stopped");
+    // The same alerts with other figures.
+    await wrapper.setProps({ alerts: [{ ...failed!, params: { reason: "timeout" } }, stopped] });
+    expect(news()).toBe("");
+    const unclear = (symbol: string): Alert => {
+      const params = { symbol, instances: "a, b" };
+      return { level: "warning", code: "attribution_ambiguous", subject: "1111111", params };
+    };
+    await wrapper.setProps({ alerts: [unclear("US30")] });
+    await wrapper.setProps({ alerts: [unclear("US30"), unclear("EURUSD")] });
+    expect(news()).toMatch(/EURUSD/);
+    expect(news()).not.toMatch(/US30/);
     wrapper.unmount();
   });
 

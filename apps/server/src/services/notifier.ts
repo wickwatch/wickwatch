@@ -66,6 +66,7 @@ const SUCCESSORS: Partial<Record<Alert["code"], Alert["code"][]>> = {
   instance_disconnected: INSTANCE_STATES,
   instance_silent: INSTANCE_STATES,
   challenge_limit: ["challenge_breached"],
+  account_open_risk: ["challenge_breached"],
   challenge_inactive: ["challenge_breached"],
 };
 
@@ -93,6 +94,10 @@ function resolutionOf(alert: Alert, overview: Overview): Resolution {
   const turned = overview.alerts.some((a) => a.subject === alert.subject && successors.includes(a.code));
   return turned ? "resolved" : "recovered";
 }
+
+/** Whether the open risk is over cannot be said while the broker does not answer or is not asked: it is not posted then. */
+const positionsUnknown = ({ code, subject }: { code: string; subject: string }, { accounts }: Overview) =>
+  code === "account_open_risk" && accounts.some((a) => a.number === subject && a.openPositions === undefined);
 
 /** The market of the alert's instance, or of every instance of its account, is closed; unknown hours count as open. */
 function marketClosed(alert: Alert, overview: Overview, now: Date): boolean {
@@ -181,7 +186,7 @@ export class AlertNotifier {
       this.pendingSince.delete(key);
     }
     for (const row of sent) {
-      if (current.has(row.key)) continue;
+      if (current.has(row.key) || positionsUnknown(row, overview)) continue;
       if (now.getTime() - this.since(row.key, now) < (this.options.resolveDelayMs ?? 0)) continue;
       const alert = {
         level: row.level,

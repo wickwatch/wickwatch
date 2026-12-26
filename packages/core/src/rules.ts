@@ -3,6 +3,7 @@
 
 import type { LogRule } from "./schemas/algo";
 import type { RuleId } from "./schemas/challenge";
+import type { Alert } from "./schemas/overview";
 import type { InstanceStatus, LogFilter, LogLine } from "./schemas/runtime";
 import type { InstancePause } from "./schemas/schedule";
 import type { AdapterErrorCode } from "./errors";
@@ -173,6 +174,10 @@ export function isDay(key: string): boolean {
   const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
   return DAY_KEY.test(key) && new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day;
 }
+
+/** The i18n key of an alert's text under `alert`: the open risk has another one when it is not known of all positions. */
+export const alertMessageKey = ({ code, params }: Pick<Alert, "code" | "params">): string =>
+  code === "account_open_risk" && params["unknown"] ? "account_open_risk_partial" : code;
 
 /** Limits of the markets: the length of a name, and how many symbols can have one, over all markets together. */
 export const MARKETS = { name: 60, symbols: 1000 } as const;

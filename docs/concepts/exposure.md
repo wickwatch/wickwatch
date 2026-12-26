@@ -1,6 +1,6 @@
 # Exposure across accounts
 
-Status: steps 1 and 2 built (open risk by account and market, `get_exposure`); the alert is not.
+Status: built.
 
 ## Goal
 
@@ -55,7 +55,7 @@ A row links to its account or instance. As everywhere, a warning has a text and 
 
 ## Alerts
 
-One alert, `account_open_risk`: the open risk of an account is higher than what is left of its daily or max loss limit. It is on for accounts with a challenge profile, needs no threshold, and is sent once until it is over. wickwatch closes nothing because of it; that stays with the loss guard.
+One alert, `account_open_risk`: the open risk of an account is higher than what is left of its daily or max loss limit. It is on for accounts with a challenge profile that have not breached a rule yet (a breach has an alert of its own), needs no threshold, and is sent once until it is over. wickwatch closes nothing because of it; that stays with the loss guard.
 
 A limit per market (e.g. "at most 2 % on US indices") would be a second step, once real figures show which values make sense.
 
@@ -67,7 +67,7 @@ A limit per market (e.g. "at most 2 % on US indices") would be a second step, on
 
 ## Where it goes
 
-- Core: `exposure.ts`, pure, from positions, equity and limits; the amount left until a limit comes out of `challenge.ts`.
+- Core, pure: `openRisk()` in `risk.ts` values an account's positions at their stops and compares the sum with its limits; `exposure.ts` builds the section from it, `overview.ts` the alert. The amount left until a limit comes out of `challenge.ts`.
 - Database: one migration, `market_symbols`: the market of each symbol that has one.
 - Server: `GET /exposure` from the data of `OverviewLoader`; `GET` and `PUT /markets`, audit-logged.
 - Web: the section on the overview, a card and dialog for the markets on the Accounts page.
