@@ -399,6 +399,13 @@ describe("AlertNotifier", () => {
 });
 
 describe("alertText", () => {
+  it("says when the open risk is not known of all positions", () => {
+    const params = { rule: "dailyLoss", risk: 1500.5, left: 1200, currency: "USD", unknown: 2 };
+    expect(alertText({ level: "warning", code: "account_open_risk", subject: "1", params }, "de")).toBe(
+      "Achtung: Konto 1: Greift jeder Stop-Loss, gehen mindestens 1.500,50 USD verloren (Positionen mit unbekanntem Risiko, nicht enthalten: 2), aber bis zum Limit Tagesverlust bleiben nur 1.200,00 USD",
+    );
+  });
+
   it("uses the UI translations with the level in words", () => {
     expect(alertText(disconnected, "de")).toBe(
       "Achtung: alpha: Verbindung zum Broker seit 28.09.26, 16:34 UTC unterbrochen",

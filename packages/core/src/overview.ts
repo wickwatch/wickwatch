@@ -336,15 +336,17 @@ function alerts(
       const params = { days: inactive.value, limit: inactive.limit };
       result.push({ level: "warning", code: "challenge_inactive", subject: account.number, params });
     }
-    // A breached one has nothing left to lose.
+    // A breached rule has an alert of its own: the challenge is lost already.
     if (account.data && !breached) {
-      const { risk, limits } = openRisk(account.data.positions, challenge);
+      const { positions, risk, limits } = openRisk(account.data.positions, challenge);
+      const unknown = positions.filter((p) => p.risk === undefined).length;
       const [nearest] = limits.filter((l) => l.exceeded).sort((a, b) => a.left - b.left);
       if (nearest) {
         const params = {
           rule: nearest.rule,
           risk,
           left: nearest.left,
+          ...(unknown ? { unknown } : {}),
           ...(account.currency ? { currency: account.currency } : {}),
           ...(nearest.approximate ? { approximate: "true" } : {}),
         };

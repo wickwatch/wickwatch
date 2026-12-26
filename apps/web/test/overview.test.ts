@@ -1,6 +1,7 @@
-import type { Exposure, Overview } from "@wickwatch/core";
+import type { Alert, Exposure, Overview } from "@wickwatch/core";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AlertList from "../src/components/AlertList.vue";
 import OpenRisk from "../src/components/OpenRisk.vue";
 import { i18n, setLocale } from "../src/i18n";
 import { router } from "../src/router";
@@ -178,6 +179,21 @@ describe("OverviewView", () => {
     expect(wrapper.text()).toContain(
       "Account 1111111: if every stop loss is hit, 1,500.50 USD is lost, but only ≈ 1,200.00 USD is left until the Daily loss limit",
     );
+    wrapper.unmount();
+  });
+
+  it("announces an alert that came while the page was open, once", async () => {
+    const [failed] = overview.alerts;
+    const stopped: Alert = { level: "warning", code: "instance_stopped", subject: "alpha", params: {} };
+    const wrapper = mount(AlertList, { props: { alerts: [failed!] }, global: { plugins: [i18n] } });
+    const news = () => wrapper.get("[role=status]").text();
+    expect(news()).toBe("");
+    await wrapper.setProps({ alerts: [failed!, stopped] });
+    expect(news()).toBe("Warning: alpha is stopped");
+    await wrapper.setProps({ alerts: [{ ...failed!, params: { reason: "timeout" } }, stopped] });
+    expect(news()).toBe("Warning: alpha is stopped");
+    await wrapper.setProps({ alerts: [failed!] });
+    expect(news()).toBe("");
     wrapper.unmount();
   });
 

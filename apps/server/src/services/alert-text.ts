@@ -1,5 +1,5 @@
 import type { Alert, ApiToken, Overview, RuleResult } from "@wickwatch/core";
-import { isAlertOnlyRule } from "@wickwatch/core/rules";
+import { alertMessageKey, isAlertOnlyRule } from "@wickwatch/core/rules";
 import de from "../../../../i18n/de.json" with { type: "json" };
 import en from "../../../../i18n/en.json" with { type: "json" };
 import type { Locale } from "../config";
@@ -62,7 +62,7 @@ export function alertText(alert: Alert, locale: Locale, resolution?: Resolution)
   }
   const key = `alert.recovered.${alert.code}`;
   const recovered = resolution === "recovered" ? (lookup(locale, key) ?? lookup("en", key)) : undefined;
-  const message = fill(recovered ?? t(`alert.${alert.code}`), params);
+  const message = fill(recovered ?? t(`alert.${alertMessageKey(alert)}`), params);
   return resolution ? fill(t("alert.resolved"), { message }) : `${t(`alert.level.${alert.level}`)}: ${message}`;
 }
 
