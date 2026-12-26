@@ -207,6 +207,8 @@ export const api = {
   /** The account's deals of the last `days`, also those of no instance. Asks the broker: not for every poll. */
   accountDeals: (number: string, days: number) =>
     request<AccountDeals>(`accounts/${encodeURIComponent(number)}/deals?days=${String(days)}`),
+  hideFromStatistics: (key: string) => post<undefined>("statistics/hidden", { key }),
+  showInStatistics: (id: number) => send<undefined>("DELETE", `statistics/hidden/${String(id)}`),
   statistics: (query: StatisticsQuery) => request<Statistics>(`statistics?${statisticsParams(query)}`),
   /** One page, newest first; `before` is `next` of the one before, `day` the only day wanted. */
   trades: (query: StatisticsQuery, { day, before }: { day?: string | undefined; before?: string | undefined } = {}) => {

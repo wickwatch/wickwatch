@@ -326,7 +326,8 @@
       "holiday_calendar_in_use": "A schedule uses this calendar; remove it there first.",
       "holiday_calendar_built_in": "Calendars that come with wickwatch cannot be deleted.",
       "holiday_days_invalid": "Every day must be a real date and be there only once.",
-      "journal_changed": "The entry was changed meanwhile. Your text is not saved: copy what you need, then load the saved version."
+      "journal_changed": "The entry was changed meanwhile. Your text is not saved: copy what you need, then load the saved version.",
+      "bot_in_use": "This instance still exists, or one runs this bot. Only deleted ones can be hidden."
     }
   },
   "parameterIssue": {
@@ -644,7 +645,14 @@
     "coverage": "from {count} of {total} trades",
     "monthCutOff": "The time range leaves out trades of a chosen month. Choose “All” to count whole months.",
     "showTrades": "Show trades",
-    "untagged": "Without a tag"
+    "untagged": "Without a tag",
+    "hide": "Hide {name} from the statistics",
+    "hiddenDone": "{name} is hidden from the statistics.",
+    "shownDone": "{name} counts in the statistics again.",
+    "hiddenCount": "Hidden bots and instances: {count}",
+    "hiddenHint": "Their trades are in no figure on this page or in the CSV export. Accounts, challenges and the journal still have them.",
+    "hiddenSince": "Trades opened before {time}",
+    "show": "Show again"
   },
   "trade": {
     "opened": "Opened",
@@ -1219,7 +1227,9 @@
       "holiday_calendar_update": "Holiday calendar changed",
       "holiday_calendar_delete": "Holiday calendar deleted",
       "journal_update": "Trade note or tags changed",
-      "market_update": "Markets changed"
+      "market_update": "Markets changed",
+      "statistics_hide": "Hidden from the statistics",
+      "statistics_show": "Shown in the statistics again"
     },
     "groups": {
       "account": "Accounts",
@@ -1237,7 +1247,8 @@
       "platform": "Platform",
       "holiday_calendar": "Holiday calendars",
       "journal": "Trade journal",
-      "market": "Markets"
+      "market": "Markets",
+      "statistics": "Statistics"
     },
     "period": "Time range",
     "periods": {

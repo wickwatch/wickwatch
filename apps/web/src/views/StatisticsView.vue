@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { Statistics, StatisticsDimension, TradeGroup, TradeGroupStats } from "@wickwatch/core";
+import type { HiddenTrades, Statistics, StatisticsDimension, TradeGroup, TradeGroupStats } from "@wickwatch/core";
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import { api, errorKey, saveBlob } from "../api";
 import AppSpinner from "../components/AppSpinner.vue";
+import HiddenTradesList from "../components/HiddenTradesList.vue";
 import IconButton from "../components/IconButton.vue";
 import IncompleteTrades from "../components/IncompleteTrades.vue";
 import SignedValue from "../components/SignedValue.vue";
@@ -21,9 +22,10 @@ import {
   type Filters,
 } from "../composables/useTradeFilters";
 import { formatNumber, formatPercent, usesDecimalComma } from "../format";
+import { isAdmin } from "../session";
 
 /** Closed trades compared by bot, instance, symbol, account, direction, the month they closed in, or the weekday or hour they were opened in. */
-const { locale } = useI18n();
+const { t, locale } = useI18n();
 const { labelOf } = useTradeLabels();
 
 /** Below that, a good or bad result says little about the bot. */
@@ -199,6 +201,37 @@ function linkOf(group: TradeGroup): RouteLocationRaw | undefined {
   if (dimension.value === "account" && group.account) return { name: "account", params: { number: group.account } };
   return undefined;
 }
+const hiddenList = ref<InstanceType<typeof HiddenTradesList>>();
+const { busy: changing, notice, run: change } = useAsyncAction();
+/** A deleted bot or instance; can be brought back, so it does not ask. Its row goes, and the focus with it. */
+const hide = (group: TradeGroup) =>
+  change(
+    async () => {
+      await api.hideFromStatistics(group.key);
+      const chosen = filters.value[dimension.value];
+      // Else the filter would leave nothing; a change of it loads by itself.
+      if (chosen?.includes(group.key)) {
+        setFilter(
+          dimension.value,
+          chosen.filter((key) => key !== group.key),
+        );
+      } else await load();
+      void nextTick(() => hiddenList.value?.focus());
+    },
+    { done: () => t("statistics.hiddenDone", { name: nameOf(group) }), error },
+  );
+const show = (entry: HiddenTrades) =>
+  change(
+    async () => {
+      await api.showInStatistics(entry.id);
+      await load();
+      void nextTick(() => {
+        if (hiddenList.value && data.value?.hidden.length) hiddenList.value.focus();
+        else bar.value?.focus();
+      });
+    },
+    { done: () => t("statistics.shownDone", { name: entry.name }), error },
+  );
 const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < FEW_TRADES));
 </script>
 
@@ -240,6 +273,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
       <p class="visually-hidden">
         {{ loading || !data ? "" : $t("statistics.loaded", { count: data.total.trades }, data.total.trades) }}
       </p>
+      <p v-if="notice" class="muted hint">{{ notice }}</p>
       <IncompleteTrades :data="data" :months="filters.month ?? []" />
     </div>
     <AppSpinner v-if="loading && !data" />
@@ -321,6 +355,16 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
                 />
                 <RouterLink v-if="group && linkOf(group)" :to="linkOf(group) ?? '/'">{{ nameOf(group) }}</RouterLink>
                 <template v-else>{{ group ? nameOf(group) : $t("statistics.total") }}</template>
+                <IconButton
+                  v-if="group?.gone && isAdmin"
+                  icon="exclude"
+                  variant="ghost"
+                  small
+                  class="hide"
+                  :label="$t('statistics.hide', { name: nameOf(group) })"
+                  :disabled="changing"
+                  @click="hide(group)"
+                />
               </th>
               <td class="num">
                 <span class="mono">{{ stats.trades }}</span>
@@ -366,6 +410,7 @@ const fewShown = computed(() => lines.value.some(({ stats }) => stats.trades < F
         <p>{{ $t("statistics.streakHint") }}</p>
       </div>
     </section>
+    <HiddenTradesList v-if="data" ref="hiddenList" :hidden="data.hidden" :busy="changing" @show="show" />
   </div>
 </template>
 
@@ -452,6 +497,10 @@ tbody th {
   vertical-align: middle;
 }
 
+.row .btn.hide {
+  margin-left: var(--ww-space-1);
+}
+
 tbody th,
 tbody td {
   vertical-align: baseline;
@@ -488,7 +537,7 @@ tbody td {
   gap: var(--ww-space-3);
 }
 
-.notices:not(:has(.banner)) {
+.notices:not(:has(.banner, .hint)) {
   display: contents;
 }
 

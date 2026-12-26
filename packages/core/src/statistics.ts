@@ -78,11 +78,12 @@ export function tradeGroupStats(items: StatisticsDeal[]): TradeGroupStats {
 
 const key = (...parts: string[]) => JSON.stringify(parts);
 
-const instanceKey = (i: StatisticsDeal) =>
+/** Tells the instances apart, also those of the same name on different accounts. */
+export const instanceKey = (i: Pick<StatisticsDeal, "account" | "instance">): string =>
   i.instance === undefined ? key("none") : key("instance", i.account.number, i.instance);
 
 /** Tells the bots apart. One whose algo is not known (set up outside wickwatch, say) counts by its instance. */
-export const botKey = (i: StatisticsDeal): string =>
+export const botKey = (i: Pick<StatisticsDeal, "account" | "instance" | "algo">): string =>
   // A name that is only a version has no family.
   i.instance !== undefined && i.algo ? key("algo", algoFamilyKey(i.algo) || i.algo) : instanceKey(i);
 

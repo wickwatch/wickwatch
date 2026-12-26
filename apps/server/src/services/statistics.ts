@@ -1,8 +1,10 @@
 import {
+  botKey,
   buildStatistics,
   createAttributor,
   dealsCsv,
   filterDeals,
+  instanceKey,
   readLabels,
   toIsoTime,
   type RuntimeAdapter,
@@ -10,11 +12,14 @@ import {
   type Statistics,
   type StatisticsDeal,
   type StatisticsFilters,
+  type TradeGroup,
 } from "@wickwatch/core";
+import { algoBaseName } from "@wickwatch/core/rules";
 import type { AccountDirectory } from "../accounts";
 import type { Db } from "../db";
 import type { DealStore } from "./deal-store";
 import type { GlobalPauseService } from "./global-pause";
+import { hideTrades, readHidden } from "./hidden-trades";
 import { loadAlgoTimes } from "./instance-algos";
 import { positionKey, readEntries } from "./journal";
 import { loadOverrides, loadRemembered } from "./overrides";
@@ -85,7 +90,54 @@ export async function loadDeals(
       };
     }),
   );
-  return { from, instances, loaded, items };
+  return { from, instances, loaded, items, known, algoOf };
+}
+
+/** The keys of the instances that exist, set up in wickwatch or found by their labels, and of the bots they run. */
+async function keysInUse(
+  { db, labelPrefix }: StatisticsDeps,
+  {
+    instances,
+    known,
+    algoOf,
+  }: Pick<NonNullable<Awaited<ReturnType<typeof loadDeals>>>, "instances" | "known" | "algoOf">,
+  now: Date,
+): Promise<Set<string>> {
+  const managed = await db.selectFrom("instances").select(["account_id", "name"]).execute();
+  const existing = [
+    ...managed.map((i) => ({ entry: known.find((e) => e.id === i.account_id), instance: i.name })),
+    ...instances.map((i) => {
+      const { account, instance } = readLabels(labelPrefix, i.labels);
+      return { entry: known.find((e) => e.number === account), instance: instance ?? i.ref };
+    }),
+  ];
+  return new Set(
+    existing.flatMap(({ entry, instance }) => {
+      if (!entry) return [];
+      const item = { account: entry, instance, algo: algoOf(entry.id, instance, now.toISOString()) };
+      return [instanceKey(item), botKey(item)];
+    }),
+  );
+}
+
+/**
+ * Leaves the trades of a deleted instance, or of a bot no instance runs any more, out of the statistics from now on;
+ * its name, or why not.
+ */
+export async function hideGroup(
+  deps: StatisticsDeps,
+  key: string,
+  now = new Date(),
+): Promise<{ name: string } | { error: "not_found" | "bot_in_use" }> {
+  const read = await loadDeals(deps, {}, now);
+  const item = read?.items.findLast((i) => i.instance !== undefined && [instanceKey(i), botKey(i)].includes(key));
+  if (!read || item?.instance === undefined) return { error: "not_found" };
+  if ((await keysInUse(deps, read, now)).has(key)) return { error: "bot_in_use" };
+  const single = instanceKey(item) === key;
+  const name = single || !item.algo ? item.instance : algoBaseName(item.algo);
+  const accountId = single ? (read.known.find((e) => e.number === item.account.number)?.id ?? null) : null;
+  await hideTrades(deps.db, { key, name, accountId }, now);
+  return { name };
 }
 
 /** Finds the instance that still exists by its account and name. */
@@ -126,8 +178,10 @@ export async function exportDeals(
   const { timeZone = "UTC", decimalComma } = query;
   const read = await loadDeals(deps, query, now);
   if (!read) return undefined;
+  const hidden = await readHidden(deps.db, read.known);
+  const shown = read.items.filter((i) => !hidden.has(i));
   return {
-    csv: dealsCsv(filterDeals(read.items, query), { timeZone, decimalComma }),
+    csv: dealsCsv(filterDeals(shown, query), { timeZone, decimalComma }),
     incomplete: missingTrades(read, deps.pause, now).length > 0,
   };
 }
@@ -145,18 +199,27 @@ export async function loadStatistics(
   const read = await loadDeals(deps, query, now);
   if (!read) return undefined;
   const { from, instances, items } = read;
-  const { groups, ...rest } = buildStatistics(items, query);
+  const [hidden, inUse] = await Promise.all([readHidden(deps.db, read.known), keysInUse(deps, read, now)]);
+  const { groups, ...rest } = buildStatistics(
+    items.filter((i) => !hidden.has(i)),
+    query,
+  );
+  /** Those of no instance have no name, and cannot be deleted. */
+  const marked = (group: TradeGroup): TradeGroup =>
+    group.name === undefined || inUse.has(group.key) ? group : { ...group, gone: true };
   const find = instanceFinder(instances, labelPrefix);
   return {
     range: { ...(from ? { from: toIsoTime(from) } : {}), to: toIsoTime(now) },
     ...rest,
     groups: {
       ...groups,
-      instance: groups.instance.map((group) => {
+      bot: groups.bot.map(marked),
+      instance: groups.instance.map(marked).map((group) => {
         const ref = find(group.account, group.name)?.ref;
         return ref === undefined ? group : { ...group, ref };
       }),
     },
+    hidden: hidden.list,
     incomplete: missingTrades(read, pause, now),
   };
 }

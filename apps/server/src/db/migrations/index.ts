@@ -35,6 +35,7 @@ import { deals } from "./0033-deals";
 import { instanceAlgos } from "./0034-instance-algos";
 import { journal } from "./0035-journal";
 import { markets } from "./0036-markets";
+import { hiddenTrades } from "./0037-hidden-trades";
 
 // Migrations are imported statically so they end up in the server bundle.
 // Keys sort lexicographically and define the order; never rename or remove one.
@@ -75,4 +76,5 @@ export const migrations: Record<string, Migration> = {
   "0034-instance-algos": instanceAlgos,
   "0035-journal": journal,
   "0036-markets": markets,
+  "0037-hidden-trades": hiddenTrades,
 };

@@ -99,6 +99,88 @@ describe("GET /statistics", () => {
     ]);
   });
 
+  it("hides deleted instances and bots from the figures, not later ones of that name, and shows them again", async () => {
+    const admin = await loginAs(t, "admin");
+    const send = (method: "POST" | "DELETE", path: string, payload?: object, as = admin) =>
+      t.app.inject({
+        method,
+        url: `/api/v1/statistics/hidden${path}`,
+        headers: { cookie: as },
+        ...(payload ? { payload } : {}),
+      });
+    const ran = (instance: string, algo: string) =>
+      noteAlgo(t.db, { accountId, instance, algo: { id: null, name: algo }, since: daysAgo(50) });
+    await ran("bot-a", "Kept");
+    await ran("probe", "Probe-v1.0");
+    await ran("probe-2", "Probe-v1.1");
+    const at = new Date().toISOString();
+    await t.db
+      .insertInto("attribution_remembered")
+      .values(
+        [
+          ["p3", "probe"],
+          ["p2", "probe-2"],
+        ].map(([position_id = "", instance = ""]) => ({
+          account_id: accountId,
+          position_id,
+          instance,
+          created_at: at,
+        })),
+      )
+      .execute();
+    await store.record(accountId, daysAgo(30), new Date(), [deal(4), deal(3), deal(2)], new Date());
+
+    const query = "?account=1111111";
+    const { groups } = (await get(query)).body;
+    const names = (list: Statistics["groups"]["bot"]) => list.map((g) => [g.name, g.gone]);
+    expect(names(groups.bot)).toEqual([
+      ["Kept", undefined],
+      ["Probe", true],
+    ]);
+    expect(names(groups.instance)).toEqual([
+      ["bot-a", undefined],
+      ["probe", true],
+      ["probe-2", true],
+    ]);
+    const [kept, probe] = groups.bot.map((g) => g.key);
+    expect((await send("POST", "", { key: probe }, cookie)).statusCode).toBe(403);
+    expect((await send("POST", "", { key: '["none"]' })).statusCode).toBe(404);
+    const refused = await send("POST", "", { key: kept });
+    expect([refused.statusCode, refused.json()]).toEqual([409, { error: "bot_in_use" }]);
+
+    // One of its instances only, then the bot with all of them.
+    expect((await send("POST", "", { key: groups.instance[1]?.key })).statusCode).toBe(204);
+    expect((await get(query)).body.total.trades).toBe(2);
+    expect((await send("POST", "", { key: probe })).statusCode).toBe(204);
+    const { body } = await get(query);
+    expect([body.total.trades, body.bots.length, body.instances.length]).toEqual([1, 1, 1]);
+    expect(body.hidden).toMatchObject([{ name: "Probe" }, { name: "probe", account: "1111111" }]);
+    const read = async (path: string) => await t.app.inject({ url: `/api/v1/${path}`, headers: { cookie } });
+    expect((await read(`statistics/trades.csv${query}`)).body).not.toContain("probe");
+    // The journal still has them.
+    expect((await read(`trades${query}`)).json<{ total: { trades: number } }>().total.trades).toBe(3);
+
+    // A new instance of that name counts.
+    const later = new Date(Date.now() + DAY_MS).toISOString();
+    await t.db
+      .updateTable("hidden_trades")
+      .set({ since: daysAgo(2.5).toISOString() })
+      .execute();
+    expect((await get(query)).body.total.trades).toBe(2);
+    await t.db.updateTable("hidden_trades").set({ since: later }).execute();
+
+    for (const { id } of body.hidden) expect((await send("DELETE", `/${String(id)}`)).statusCode).toBe(204);
+    expect((await send("DELETE", "/999")).statusCode).toBe(404);
+    expect((await get(query)).body).toMatchObject({ total: { trades: 3 }, hidden: [] });
+    const actions = await t.db.selectFrom("audit_log").select(["action", "target"]).orderBy("id").execute();
+    expect(actions.filter((a) => a.action.startsWith("statistics."))).toEqual([
+      { action: "statistics.hide", target: "probe" },
+      { action: "statistics.hide", target: "Probe" },
+      { action: "statistics.show", target: "Probe" },
+      { action: "statistics.show", target: "probe" },
+    ]);
+  });
+
   it("counts a trade for the algo its instance ran when it opened, also for a name used again", async () => {
     const ran = (algo: string, days: number) =>
       noteAlgo(t.db, { accountId, instance: "bot-a", algo: { id: null, name: algo }, since: daysAgo(days) });
