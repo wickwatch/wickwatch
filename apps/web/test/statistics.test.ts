@@ -210,6 +210,49 @@ describe("StatisticsView", () => {
     expect(sent).toEqual(['POST statistics/hidden {"dimension":"bot","key":"Loser"}', "DELETE statistics/hidden/7"]);
   });
 
+  it("does not touch the next page's address or a focus that moved on while it hides", async () => {
+    session.value = { user: { username: "sam", role: "admin" }, setupRequired: false } as typeof session.value;
+    const gone = { ...STATS, groups: { ...STATS.groups, bot: bots.map((b) => ({ ...b, gone: true })) } };
+    const hidden = {
+      ...STATS,
+      bots: STATS.bots.filter((b) => b.key !== "Loser"),
+      hidden: [{ id: 7, dimension: "bot", name: "Loser", since: "2026-12-26T12:00:00.000Z" }],
+    };
+    // The router forgets where it is once the last app using it is gone.
+    const app = mount({ template: "<i />" }, { global: { plugins: [router] } });
+    for (const leave of [false, true]) {
+      answer = () => Promise.resolve(new Response(JSON.stringify(gone)));
+      await router.push("/statistics?bot=Loser&bot=Mixed");
+      const { wrapper } = await render();
+      document.body.append(wrapper.element);
+      let respond: (() => void) | undefined;
+      answer = () =>
+        new Promise((resolve) => {
+          respond = () => resolve(new Response(JSON.stringify(hidden)));
+        });
+      const button = wrapper.get<HTMLButtonElement>('[aria-label="Hide Loser from the statistics"]');
+      button.element.focus();
+      await button.trigger("click");
+      await flushPromises();
+      const other = wrapper.get<HTMLButtonElement>("thead button").element;
+      other.focus();
+      if (leave) {
+        await router.push("/journal?bot=Loser");
+        wrapper.unmount();
+        unmount = undefined;
+      }
+      respond!();
+      await flushPromises();
+      if (leave) expect(router.currentRoute.value.fullPath).toBe("/journal?bot=Loser");
+      else {
+        expect(document.activeElement).toBe(other);
+        expect(router.currentRoute.value.query["bot"]).toEqual(["Mixed"]);
+        wrapper.unmount();
+      }
+    }
+    app.unmount();
+  });
+
   it("compares and filters by tag, also trades without one", async () => {
     await router.push("/statistics?tag=NEWS&tag=news&tag=%20");
     const { wrapper, click, names } = await render();

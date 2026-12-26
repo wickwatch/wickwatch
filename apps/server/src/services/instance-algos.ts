@@ -55,10 +55,12 @@ export async function syncAlgos(
   }
 }
 
-/** Looks up the algo an instance of an account ran at a time; undefined when wickwatch had not set it up then. */
+/** Looks up the algo an instance of an account ran at a time, with the `id` of its row; undefined when wickwatch had not set it up then. */
 export async function loadAlgoTimes(db: Db) {
   const rows = await db.selectFrom("instance_algos").selectAll().orderBy("id").execute();
   const byInstance = groupBy(rows, (row) => JSON.stringify([row.account_id, row.instance]));
-  return (accountId: number, instance: string, time: string): string | undefined =>
-    byInstance.get(JSON.stringify([accountId, instance]))?.findLast((row) => row.since <= time)?.algo_name ?? undefined;
+  return (accountId: number, instance: string, time: string): { id: number; name: string } | undefined => {
+    const row = byInstance.get(JSON.stringify([accountId, instance]))?.findLast((r) => r.since <= time);
+    return row?.algo_name ? { id: row.id, name: row.algo_name } : undefined;
+  };
 }

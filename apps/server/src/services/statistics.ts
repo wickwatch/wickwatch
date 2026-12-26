@@ -20,7 +20,7 @@ import type { AccountDirectory } from "../accounts";
 import type { Db } from "../db";
 import type { DealStore } from "./deal-store";
 import type { GlobalPauseService } from "./global-pause";
-import { HIDDEN_KEYS, hideTrades, readHidden } from "./hidden-trades";
+import { HIDDEN_KEYS, hideAlgo, hideInstance, readHidden } from "./hidden-trades";
 import { loadAlgoTimes } from "./instance-algos";
 import { positionKey, readEntries } from "./journal";
 import { loadOverrides, loadRemembered } from "./overrides";
@@ -85,7 +85,7 @@ export async function loadDeals(
         deal,
         account: { number: entry.number, displayName: entry.displayName, currency: entry.currency },
         instance,
-        algo: instance === undefined ? undefined : algoOf(entry.id, instance, deal.openedAt ?? deal.time),
+        algo: instance === undefined ? undefined : algoOf(entry.id, instance, deal.openedAt ?? deal.time)?.name,
         tags: noted?.tags,
         note: noted?.note || undefined,
       };
@@ -115,7 +115,7 @@ async function keysInUse(
   return new Set(
     existing.flatMap(({ entry, instance }) => {
       if (!entry) return [];
-      const item = { account: entry, instance, algo: algoOf(entry.id, instance, now.toISOString()) };
+      const item = { account: entry, instance, algo: algoOf(entry.id, instance, now.toISOString())?.name };
       return [instanceKey(item), botKey(item)];
     }),
   );
@@ -134,10 +134,14 @@ export async function hideGroup(
   const item = read?.items.findLast((i) => i.instance !== undefined && HIDDEN_KEYS[dimension](i) === key);
   if (!read || item?.instance === undefined) return { error: "not_found" };
   if ((await keysInUse(deps, read, now)).has(key)) return { error: "bot_in_use" };
-  const single = instanceKey(item) === key;
-  const name = single || !item.algo ? item.instance : algoBaseName(item.algo);
-  const accountId = single ? (read.known.find((e) => e.number === item.account.number)?.id ?? null) : null;
-  await hideTrades(deps.db, { dimension, key, name, accountId }, now);
+  if (dimension === "bot" && item.algo) {
+    await hideAlgo(deps.db, item.algo, now);
+    return { name: algoBaseName(item.algo) };
+  }
+  const name = item.instance;
+  const accountId = read.known.find((e) => e.number === item.account.number)?.id;
+  if (accountId === undefined) return { error: "not_found" };
+  await hideInstance(deps.db, { dimension, key, name, accountId }, now);
   return { name };
 }
 
@@ -179,7 +183,7 @@ export async function exportDeals(
   const { timeZone = "UTC", decimalComma } = query;
   const read = await loadDeals(deps, query, now);
   if (!read) return undefined;
-  const hidden = await readHidden(deps.db, read.known);
+  const hidden = await readHidden(deps.db, read.known, read.algoOf);
   const shown = read.items.filter((i) => !hidden.has(i));
   return {
     csv: dealsCsv(filterDeals(shown, query), { timeZone, decimalComma }),
@@ -200,7 +204,7 @@ export async function loadStatistics(
   const read = await loadDeals(deps, query, now);
   if (!read) return undefined;
   const { from, instances, items } = read;
-  const [hidden, inUse] = await Promise.all([readHidden(deps.db, read.known), keysInUse(deps, read, now)]);
+  const [hidden, inUse] = await Promise.all([readHidden(deps.db, read.known, read.algoOf), keysInUse(deps, read, now)]);
   const { groups, ...rest } = buildStatistics(
     items.filter((i) => !hidden.has(i)),
     query,

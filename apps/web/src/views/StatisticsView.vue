@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { HiddenTrades, Statistics, StatisticsDimension, TradeGroup, TradeGroupStats } from "@wickwatch/core";
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import { api, errorKey, saveBlob } from "../api";
@@ -71,18 +71,55 @@ const exportCsv = () =>
     { error },
   );
 
+/** Set when something was hidden: what the filters offered before. */
+let offeredBefore: typeof offers.value;
+/** A filter on what was hidden would leave nothing: also on an instance of the bot, or the bot of its only instance. */
+function dropHidden() {
+  const earlier = offeredBefore;
+  offeredBefore = undefined;
+  if (!earlier) return;
+  const next = { ...filters.value };
+  for (const [kind, list] of [
+    ["bot", "bots"],
+    ["instance", "instances"],
+  ] as const) {
+    const gone = (key: string) => {
+      const isIn = (from = offers.value) => from?.[list].some((o) => o.key === key);
+      return isIn(earlier) && !isIn();
+    };
+    if (next[kind]?.some(gone)) next[kind] = next[kind].filter((key) => !gone(key));
+    else continue;
+    before.clear();
+  }
+  if (JSON.stringify(next) !== JSON.stringify(filters.value)) select({ filters: next });
+}
+
+/** The page was left: an answer must not change the address of the next one. */
+let left = false;
+onBeforeUnmount(() => {
+  left = true;
+});
 let latest = 0;
-async function load() {
+let newest: Promise<void> | undefined;
+/** Done when the newest figures are there, also when a change of the filters overtook this load. */
+function load(): Promise<void> {
+  newest = read();
+  return newest;
+}
+async function read() {
   const asked = ++latest;
   loading.value = true;
   error.value = undefined;
   try {
     const loaded = await inTimeZone((zone) => api.statistics(query(zone)));
-    if (asked !== latest) return;
+    if (left) return;
+    if (asked !== latest) return await newest;
     data.value = loaded;
     offers.value = loaded;
+    dropHidden();
   } catch (e) {
-    if (asked !== latest) return;
+    if (left) return;
+    if (asked !== latest) return await newest;
     // Not the figures of the filter before under the new one.
     const active = document.activeElement;
     const focused = card.value?.contains(active) || (hiddenList.value?.$el as Node | undefined)?.contains(active);
@@ -205,37 +242,25 @@ function linkOf(group: TradeGroup): RouteLocationRaw | undefined {
 }
 const hiddenList = ref<InstanceType<typeof HiddenTradesList>>();
 const { busy: changing, running, notice, run: change } = useAsyncAction();
-/** To the hidden ones, or the filters when there are none (any more, or after a failed load). */
-async function focusHidden() {
+/** To the hidden ones, or the filters when there are none (any more, or after a failed load); not away from where one went meanwhile. */
+async function focusHidden(from: Element | null) {
   await nextTick();
+  const active = document.activeElement;
+  if (left || (active && active !== document.body && active !== from)) return;
   if (data.value?.hidden.length) hiddenList.value?.focus();
   else bar.value?.focus();
 }
 /** A deleted bot or instance; can be brought back, so it does not ask. Its row goes, and the focus with it. */
 function hide(group: TradeGroup) {
   // Read now: another view can be chosen while it runs.
-  const [kind, name] = [dimension.value, nameOf(group)];
+  const [kind, name, from] = [dimension.value, nameOf(group), document.activeElement];
   if (kind !== "bot" && kind !== "instance") return;
   return change(
     async () => {
-      const offered = offers.value;
       await api.hideFromStatistics(kind, group.key);
+      offeredBefore = offers.value;
       await load();
-      // A filter on what went would leave nothing: also on an instance of the bot, or the bot of its only instance.
-      const left = (d: "bot" | "instance", list: "bots" | "instances") =>
-        (filters.value[d] ?? []).filter((key) => {
-          const isIn = (from = offers.value) => from?.[list].some((o) => o.key === key);
-          return !(d === kind && key === group.key) && (isIn() || !isIn(offered));
-        });
-      const next = { bot: left("bot", "bots"), instance: left("instance", "instances") };
-      if (
-        next.bot.length < (filters.value.bot ?? []).length ||
-        next.instance.length < (filters.value.instance ?? []).length
-      ) {
-        before.clear();
-        select({ filters: { ...filters.value, ...next } });
-      }
-      await focusHidden();
+      await focusHidden(from);
     },
     { done: () => t("statistics.hiddenDone", { name }), error, as: `hide ${group.key}` },
   );
@@ -249,12 +274,13 @@ function askShow(entry: HiddenTrades, name: string) {
 const showing = ref<number>();
 async function show({ id }: HiddenTrades, name: string) {
   asking.value = undefined;
+  const from = document.activeElement;
   showing.value = id;
   await change(
     async () => {
       await api.showInStatistics(id);
       await load();
-      await focusHidden();
+      await focusHidden(from);
     },
     {
       done: () =>

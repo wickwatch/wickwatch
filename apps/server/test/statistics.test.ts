@@ -1,8 +1,8 @@
-import { algoKey, buildLabels, type Deal, type RuntimeInstance, type Statistics } from "@wickwatch/core";
+import { buildLabels, type Deal, type RuntimeInstance, type Statistics } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbAccountDirectory } from "../src/accounts";
 import { DealStore } from "../src/services/deal-store";
-import { hideTrades, refileHidden } from "../src/services/hidden-trades";
+import { hideAlgo } from "../src/services/hidden-trades";
 import { noteAlgo } from "../src/services/instance-algos";
 import { loginAs, startApp, type TestApp } from "./helpers";
 
@@ -156,8 +156,8 @@ describe("GET /statistics", () => {
     const { body } = await get(query);
     expect([body.total.trades, body.bots.length, body.instances.length]).toEqual([1, 1, 1]);
     expect(body.hidden).toMatchObject([
-      { dimension: "bot", name: "Probe" },
       { dimension: "instance", name: "probe", account: "1111111" },
+      { dimension: "bot", name: "Probe" },
     ]);
     const read = async (path: string) => await t.app.inject({ url: `/api/v1/${path}`, headers: { cookie } });
     expect((await read(`statistics/trades.csv${query}`)).body).not.toContain("probe");
@@ -178,8 +178,8 @@ describe("GET /statistics", () => {
     expect(actions.filter((a) => a.action.startsWith("statistics."))).toEqual([
       { action: "statistics.hide", target: "probe" },
       { action: "statistics.hide", target: "Probe" },
-      { action: "statistics.show", target: "Probe" },
       { action: "statistics.show", target: "probe" },
+      { action: "statistics.show", target: "Probe" },
     ]);
   });
 
@@ -212,49 +212,39 @@ describe("GET /statistics", () => {
     expect(await bots()).toEqual([["Sample", 2]]);
   });
 
-  it("keeps a hidden bot hidden under a new algo name, and shows all where it joins one that is shown", async () => {
-    const ran = (instance: string, id: number, name: string) =>
-      t.db
-        .insertInto("instance_algos")
-        .values({ account_id: accountId, instance, algo_id: id, algo_name: name, since: daysAgo(50).toISOString() })
+  it("hides the same trades when versions are filed under other algo names", async () => {
+    const at = new Date().toISOString();
+    const runs = [
+      ["one", "Probe-v1.0", 5],
+      ["two", "Probe-v1.1", 4],
+      ["three", "Shown", 3],
+    ] as const;
+    for (const [name, algo, day] of runs) {
+      await t.db
+        .insertInto("attribution_remembered")
+        .values({ account_id: accountId, position_id: `p${String(day)}`, instance: name, created_at: at })
         .execute();
-    const algo = async (name: string) =>
-      (
-        await t.db
-          .insertInto("algos")
-          .values({
-            name,
-            version: "1",
-            file_path: `${name}/1/x`,
-            sha256: name,
-            size: 1,
-            full_access: 0,
-            metadata: "{}",
-            uploaded_at: daysAgo(50).toISOString(),
-          })
-          .returning("id")
-          .executeTakeFirstOrThrow()
-      ).id;
-    const [a, b] = [await algo("First"), await algo("Second")];
-    await ran("one", a, "First");
-    await ran("two", b, "Second");
-    const hidden = async () =>
-      (await t.db.selectFrom("hidden_trades").select(["key", "name"]).execute()).map((h) => [h.key, h.name]);
-    const refile = async (algoId: number, from: string, to: string) => {
-      await refileHidden(t.db, { algoId, from, to });
-      await t.db.updateTable("instance_algos").set({ algo_name: to }).where("algo_id", "=", algoId).execute();
+      await noteAlgo(t.db, { accountId, instance: name, algo: { id: null, name: algo }, since: daysAgo(50) });
+    }
+    await store.record(accountId, daysAgo(30), new Date(), [deal(5), deal(4), deal(3)], new Date());
+    const refile = (instance: string, algo_name: string) =>
+      t.db.updateTable("instance_algos").set({ algo_name }).where("instance", "=", instance).execute();
+    const read = async () => {
+      const { groups, hidden } = (await get("?account=1111111")).body;
+      return [groups.bot.map((g) => [g.name, g.stats.trades]), hidden.map((h) => h.name)];
     };
-    await hideTrades(t.db, { dimension: "bot", key: algoKey("First"), name: "First", accountId: null });
-    await refile(a, "First", "Third-v1.0");
-    expect(await hidden()).toEqual([[algoKey("Third"), "Third"]]);
-    // A shown bot filed under the hidden one's name must not lose its trades.
-    await refile(b, "Second", "Third");
-    expect(await hidden()).toEqual([]);
-    // And a hidden one that joins a shown one is part of that.
-    await refile(b, "Third", "Second");
-    await hideTrades(t.db, { dimension: "bot", key: algoKey("Second"), name: "Second", accountId: null });
-    await refile(b, "Second", "Third");
-    expect(await hidden()).toEqual([]);
+    await hideAlgo(t.db, "Probe");
+    expect(await read()).toEqual([[["Shown", 1]], ["Probe"]]);
+    // One version after the other, then a shown bot under the same name.
+    await refile("one", "Archive");
+    expect((await read())[0]).toEqual([["Shown", 1]]);
+    await refile("two", "Archive");
+    expect(await read()).toEqual([[["Shown", 1]], ["Archive"]]);
+    await refile("three", "Archive");
+    expect(await read()).toEqual([[["Archive", 1]], ["Archive"]]);
+    // Hidden again, it is one entry over all of them.
+    await hideAlgo(t.db, "Archive");
+    expect(await read()).toEqual([[], ["Archive"]]);
   });
 
   it("counts a trade for the algo its instance ran when it opened, also for a name used again", async () => {

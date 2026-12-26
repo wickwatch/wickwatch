@@ -84,6 +84,7 @@ describe("database", () => {
       "deal_coverage",
       "deals",
       "guard_trips",
+      "hidden_algos",
       "hidden_trades",
       "holiday_calendars",
       "instance_algos",
