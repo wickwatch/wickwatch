@@ -190,10 +190,17 @@ describe("OverviewView", () => {
     expect(news()).toBe("");
     await wrapper.setProps({ alerts: [failed!, stopped] });
     expect(news()).toBe("Warning: alpha is stopped");
+    // The same alerts with other figures.
     await wrapper.setProps({ alerts: [{ ...failed!, params: { reason: "timeout" } }, stopped] });
-    expect(news()).toBe("Warning: alpha is stopped");
-    await wrapper.setProps({ alerts: [failed!] });
     expect(news()).toBe("");
+    const unclear = (symbol: string): Alert => {
+      const params = { symbol, instances: "a, b" };
+      return { level: "warning", code: "attribution_ambiguous", subject: "1111111", params };
+    };
+    await wrapper.setProps({ alerts: [unclear("US30")] });
+    await wrapper.setProps({ alerts: [unclear("US30"), unclear("EURUSD")] });
+    expect(news()).toMatch(/EURUSD/);
+    expect(news()).not.toMatch(/US30/);
     wrapper.unmount();
   });
 

@@ -35,15 +35,18 @@ const message = (alert: Alert) =>
  * change with every poll.
  */
 const news = ref("");
-const keyOf = (alert: Alert) => `${alert.code}:${alert.subject}`;
+/** An account has one attribution alert per symbol or instances, not only one per code. */
+const keyOf = ({ code, subject, params }: Alert) =>
+  [code, subject, ...(code.startsWith("attribution_") ? [params["symbol"] ?? params["instances"]] : [])].join(":");
 watch(
   () => props.alerts,
   (now, before) => {
     const known = new Set(before.map(keyOf));
-    const added = now.filter((a) => !known.has(keyOf(a)));
-    if (added.length) news.value = added.map((a) => `${t(`alert.level.${a.level}`)}: ${message(a)}`).join(" ");
-    // Emptied, so the same alert is announced again when it comes back.
-    else if (now.length < before.length) news.value = "";
+    // Emptied with the next poll: its figures would soon differ from those in the alert.
+    news.value = now
+      .filter((a) => !known.has(keyOf(a)))
+      .map((a) => `${t(`alert.level.${a.level}`)}: ${message(a)}`)
+      .join(" ");
   },
 );
 </script>
