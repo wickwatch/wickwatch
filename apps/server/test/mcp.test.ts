@@ -106,6 +106,7 @@ describe("MCP endpoint", () => {
     }>().result.tools;
     expect(tools.map((x) => x.name)).toEqual([
       "get_overview",
+      "get_exposure",
       "get_alerts",
       "get_account",
       "get_position_changes",

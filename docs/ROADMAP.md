@@ -39,7 +39,8 @@ Added along the way:
 - Backtests and optimisation runs started from an instance, backtest vs. live comparison, `.optset` export.
 - [x] Daily summaries (`DAILY_SUMMARY_TIME`); notifications for challenge limits, breaches, passed challenges and the loss guard exist too.
 - [x] Schedules: pauses on weekends, holidays and around economic news, per instance.
-- Exposure across accounts, canary rollout of algo versions.
+- [x] Open risk of all accounts at their stops, by account and symbol.
+- Exposure: own markets across symbol names, an alert for accounts ([concept](concepts/exposure.md)); canary rollout of algo versions.
 - [x] Statistics across instances, bots, symbols and accounts.
 - [x] Statistics by weekday and time of day, winning and losing streaks, CSV export.
 - [x] Statistics filters for each dimension, heatmap of weekday by hour.

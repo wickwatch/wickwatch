@@ -35,6 +35,7 @@ import type {
   InstanceStatus,
   LogFilter,
   LogPeriod,
+  Exposure,
   JournalCalendar,
   JournalEntry,
   JournalInput,
@@ -221,6 +222,7 @@ export const api = {
     const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1];
     return { name: name ?? "wickwatch-trades.csv", blob: await res.blob() };
   },
+  exposure: () => request<Exposure>("exposure"),
   host: () => request<HostStatus>("host"),
   instanceAction: (ref: string, action: InstanceAction) =>
     post<undefined>(`instances/${encodeURIComponent(ref)}/${action}`),

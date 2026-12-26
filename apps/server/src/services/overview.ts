@@ -1,5 +1,6 @@
 import {
   buildAccountDetail,
+  buildExposure,
   buildOverview,
   createAttributor,
   CRASH_ALERT_MS,
@@ -15,6 +16,7 @@ import {
   type AdapterErrorCode,
   type ChallengeProfile,
   type Deal,
+  type Exposure,
   type GlobalPause,
   type InstanceSummary,
   type Updates,
@@ -200,6 +202,11 @@ export class OverviewLoader {
     const instances = this.withHours(overview.instances, entries, now, unwatched);
     const alerts = [...overview.alerts, ...silenceAlerts(instances)];
     return { ...overview, ...(pause ? { pause } : {}), instances, alerts };
+  }
+
+  /** What the open positions stand to lose, from the same data as the overview. */
+  async exposure(now = new Date()): Promise<Exposure> {
+    return buildExposure((await this.input(now)).input);
   }
 
   /**

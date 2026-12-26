@@ -1,4 +1,4 @@
-import { AccountDetail, HostStatus, Overview } from "@wickwatch/core";
+import { AccountDetail, Exposure, HostStatus, Overview } from "@wickwatch/core";
 import Type from "typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { Adapters } from "../adapters";
@@ -20,6 +20,22 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
       },
     },
     async () => overview.overview(),
+  );
+
+  app.get(
+    "/exposure",
+    {
+      schema: {
+        tags: ["overview"],
+        summary: "What the open positions of all accounts stand to lose at their stops",
+        description:
+          "From the current prices to the current stop losses, per account next to what is left until its loss limits, and " +
+          "per symbol across accounts. Stops are taken to fill at their price; gaps and slippage cost more. A position " +
+          "without a stop loss has an unknown risk and is counted in `unknown`.",
+        response: { 200: Exposure },
+      },
+    },
+    async () => overview.exposure(),
   );
 
   app.get(

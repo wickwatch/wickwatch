@@ -11,6 +11,7 @@ import GlobalPauseBanner from "../components/GlobalPauseBanner.vue";
 import GlobalPauseDialog from "../components/GlobalPauseDialog.vue";
 import IconButton from "../components/IconButton.vue";
 import InstanceTable from "../components/InstanceTable.vue";
+import OpenRisk from "../components/OpenRisk.vue";
 import type { Notice } from "../composables/notice";
 import { useEmergencyStop } from "../composables/useEmergencyStop";
 import { useInstanceActions } from "../composables/useInstanceActions";
@@ -53,6 +54,8 @@ onMounted(() => {
 const notRunning = computed(() =>
   managed.value.filter((m) => !(data.value?.instances ?? []).some((i) => i.ref === m.name || i.name === m.name)),
 );
+/** Also while an account's positions are not known, as it did not answer or everything is paused: that is not none. */
+const showRisk = computed(() => data.value?.accounts.some((a) => a.openPositions !== 0));
 const pausing = ref(false);
 function onPauseChange(change: Notice) {
   pausing.value = false;
@@ -114,6 +117,8 @@ const instanceLabel = computed(() => `${system.value?.labelPrefix ?? DEFAULT_LAB
           />
         </div>
       </section>
+
+      <OpenRisk v-if="showRisk" :time="data.time" />
 
       <section class="section" aria-labelledby="instances-title">
         <div class="section__head">

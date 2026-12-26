@@ -4,6 +4,7 @@ export * from "./runtime";
 export * from "./broker";
 export * from "./config";
 export * from "./overview";
+export * from "./exposure";
 export * from "./instance";
 export * from "./challenge";
 export * from "./account";

@@ -1,4 +1,4 @@
-import type { Overview } from "@wickwatch/core";
+import type { Exposure, Overview } from "@wickwatch/core";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n, setLocale } from "../src/i18n";
@@ -49,6 +49,50 @@ const overview: Overview = {
   alerts: [{ level: "error", code: "account_error", subject: "2222222", params: { reason: "auth_failed" } }],
 };
 
+const side = { positions: 1, accounts: 1, unknown: 0 };
+const EXPOSURE: Exposure = {
+  time: overview.time,
+  accounts: [
+    {
+      number: "1111111",
+      displayName: "Prop A",
+      currency: "USD",
+      equity: 104390.6,
+      positions: 2,
+      pendingOrders: 1,
+      risk: 1500.5,
+      riskPct: 1.44,
+      unknown: 1,
+      limits: [
+        { rule: "dailyLoss", left: 1200, exceeded: true },
+        { rule: "maxLoss", left: 9000, exceeded: false, approximate: true },
+      ],
+    },
+  ],
+  symbols: [
+    {
+      symbol: "GER40",
+      buy: { ...side, risk: [{ currency: "USD", amount: 1500.5 }] },
+      sell: { ...side, unknown: 1, risk: [] },
+    },
+  ],
+  positions: [
+    {
+      id: "1",
+      symbol: "GER40",
+      side: "buy",
+      volume: 1.5,
+      account: "1111111",
+      instance: "alpha",
+      ref: "alpha",
+      risk: 1500.5,
+    },
+    { id: "2", symbol: "GER40", side: "sell", volume: 1, account: "1111111", unknown: "stop" },
+  ],
+  missing: [{ number: "2222222", displayName: "Prop B", reason: "auth_failed" }],
+};
+let exposure: () => Promise<Response>;
+
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
 
@@ -82,9 +126,11 @@ beforeEach(() => {
     newsCalendar: false,
     charts: false,
   };
+  exposure = () => json(EXPOSURE);
   fetchMock = vi.fn((input: URL) => {
     const path = input.pathname;
     if (path.endsWith("/overview")) return json(overview);
+    if (path.endsWith("/exposure")) return exposure();
     if (path.endsWith("/emergency-stop"))
       return json({ stoppedInstances: ["alpha"], failedInstances: [], closed: 1, cancelled: 0 });
     if (path.endsWith("/instances/alpha/stop")) return json({ error: "unavailable" }, 503);
@@ -116,6 +162,68 @@ describe("OverviewView", () => {
     expect(text).toContain("Account 2222222 not reachable: Login failed – check the credentials.");
     expect(text).toContain("2 of 2 instances active");
     wrapper.unmount();
+  });
+
+  it("shows the open risk by account next to its limits, and by symbol with its positions", async () => {
+    const wrapper = await render();
+    const section = wrapper.get("[aria-labelledby=exposure-title]");
+    const [accounts, symbols] = section.findAll("table");
+    expect(accounts!.text()).toMatch(/1,500\.50 USD.*1\.4%/s);
+    expect(accounts!.text()).toMatch(/Daily: 1,200\.00 USD.*Less than the open risk.*Max: ≈ 9,000\.00 USD/s);
+    expect(accounts!.text()).toMatch(/2 positions.*1 with unknown risk.*1 pending order, not included/s);
+    expect(section.text()).toContain("Prop B · 2222222");
+    expect(section.text()).toContain("≈ Estimated:");
+    expect(symbols!.findAll("tbody tr")).toHaveLength(1);
+    await symbols!.get("button").trigger("click");
+    expect(symbols!.get("button").attributes("aria-expanded")).toBe("true");
+    const rows = symbols!.findAll("tbody tr").map((r) => r.text());
+    expect(rows[1]).toMatch(/alpha.*Prop A.*1,500\.50 USD.*Lots: 1\.5/s);
+    expect(rows[2]).toMatch(/No instance.*No stop loss, risk unknown/s);
+    wrapper.unmount();
+  });
+
+  it("shows no old risk when it did not load, and asks for none without open positions", async () => {
+    exposure = () => json({ error: "internal" }, 500);
+    const failed = await render();
+    const section = failed.get("[aria-labelledby=exposure-title]");
+    expect(section.find("[role=alert]").exists()).toBe(true);
+    expect(section.find("table").exists()).toBe(false);
+    failed.unmount();
+
+    fetchMock.mockClear();
+    const flat = { ...overview, accounts: overview.accounts.slice(0, 1).map((a) => ({ ...a, openPositions: 0 })) };
+    const respond = fetchMock.getMockImplementation() as (input: URL) => Promise<Response>;
+    fetchMock.mockImplementation((input: URL) => (input.pathname.endsWith("/overview") ? json(flat) : respond(input)));
+    const wrapper = await render();
+    expect(wrapper.find("[aria-labelledby=exposure-title]").exists()).toBe(false);
+    expect(fetchMock.mock.calls.some(([url]) => (url as URL).pathname.endsWith("/exposure"))).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("says that positions are not known when an account did not answer or all is paused, not for a paused account", async () => {
+    const respond = fetchMock.getMockImplementation() as (input: URL) => Promise<Response>;
+    const shown = async (reason: Exposure["missing"][number]["reason"]) => {
+      const account = { number: "1111111", displayName: "Prop A", instances: { total: 0, running: 0 } };
+      // An account the user paused is known to have no position.
+      const state =
+        reason === "account_paused" ? { state: "paused", openPositions: 0 } : { state: "error", error: reason };
+      exposure = () =>
+        json({ ...EXPOSURE, accounts: [], symbols: [], positions: [], missing: [{ ...account, reason }] });
+      fetchMock.mockImplementation((input: URL) =>
+        input.pathname.endsWith("/overview")
+          ? json({ ...overview, accounts: [{ ...account, ...state }] })
+          : respond(input),
+      );
+      const wrapper = await render();
+      const section = wrapper.find("[aria-labelledby=exposure-title]");
+      const result = section.exists() ? [section.text(), section.find("table").exists()] : undefined;
+      wrapper.unmount();
+      return result;
+    };
+    const unknown = [expect.stringMatching(/Positions not known.*Prop A · 1111111/), false];
+    expect(await shown("timeout")).toEqual(unknown);
+    expect(await shown("paused")).toEqual(unknown);
+    expect(await shown("account_paused")).toBeUndefined();
   });
 
   it("shows a lost broker connection instead of running, with the time in the alert", async () => {
@@ -162,7 +270,9 @@ describe("OverviewView", () => {
     const labels = wrapper.findAll("button").map((b) => b.text());
     expect(labels).not.toContain("Stop");
     expect(labels).not.toContain("Emergency stop");
-    const actions = wrapper.findAll("tbody button").map((b) => b.attributes("aria-label") ?? "");
+    const actions = wrapper
+      .findAll("[aria-labelledby=instances-title] tbody button")
+      .map((b) => b.attributes("aria-label") ?? "");
     expect(actions.length).toBeGreaterThan(0);
     expect(actions.every((label) => label.startsWith("Show log: "))).toBe(true);
     wrapper.unmount();

@@ -11,6 +11,7 @@ export * from "./market-hours";
 export * from "./setup-log";
 export * from "./alive-log";
 export * from "./overview";
+export * from "./exposure";
 export * from "./operations";
 export * from "./risk";
 export * from "./deals-csv";

@@ -37,6 +37,7 @@ All tools only read and give the same data as the REST API for the token's role.
 | Tool | Arguments | What it returns | Role |
 | --- | --- | --- | --- |
 | `get_overview` | – | All accounts (balance, equity, today's P&L, open positions, challenge status), all instances (status, uptime, broker connection, crashes, sign of life, open positions, today's P&L, last log line) and the current alerts. Names the account numbers and instance refs the other tools take. | viewer |
+| `get_exposure` | – | What the open positions of all accounts stand to lose if every stop loss is hit now: per account in money and % of the equity, next to what is `left` until each loss limit of the challenge; per symbol across accounts, buys and sells apart; and the single positions. `unknown` counts positions without a stop loss, or whose stop cannot be valued yet. `missing` names accounts whose positions are not known. | viewer |
 | `get_alerts` | – | The current alerts only: stopped, crashed, disconnected or silent instances, broker errors, challenge limits and breaches, an unsynchronised clock. | viewer |
 | `get_account` | `number` | One account: summary with the challenge evaluation (profit target, daily loss, max drawdown, trading days, days without a trade), its instances, open positions and pending orders with their instance. | viewer |
 | `get_position_changes` | `account`, `positionId` | What changed on one position while it was open, oldest first: stop loss, take profit, volume (a partial close, or more added) and entry price, each with the old and the new value and the time wickwatch noticed it (it compares about once a minute). Also for a closed position, by the `positionId` of its deals. Not who changed it; changes from before wickwatch first saw the position are missing. | viewer |
@@ -78,6 +79,7 @@ With `get_statistics` a model can follow a question step by step: compare by one
 - "Which bots got worse over the last three months, compared by R?"
 - "When does this bot lose money: which weekdays, hours and symbols?"
 - "Which of my accounts depends most on a single bot?"
+- "If every stop is hit now, does each of my challenges survive the day?"
 - "Which of my tags cost me the most, measured in R?"
 - "What do the losing trades of this bot in November have in common? Look at the trades and my notes."
 - "Which tags would you suggest for the trades without one?" (It can only suggest them: you set tags in wickwatch.)

@@ -107,6 +107,7 @@ export function evaluateChallenge(input: ChallengeInput): ChallengeEvaluation {
     });
   }
 
+  const leftUntil = (floor: number) => round(Math.max(0, equity - floor));
   const dayLow = Math.min(equity, input.today?.minEquity ?? equity);
   const dayStartBalance = balance - input.realizedToday;
 
@@ -133,6 +134,7 @@ export function evaluateChallenge(input: ChallengeInput): ChallengeEvaluation {
       limit: rules.dailyLoss.limitPct,
       usage,
       unit: "percent",
+      left: usage >= 1 ? 0 : leftUntil(reference - (rules.dailyLoss.limitPct / 100) * basis),
       ...(rules.dailyLoss.reference !== "balance-at-day-start" && !recorded ? { approximate: true } : {}),
     });
   }
@@ -156,6 +158,7 @@ export function evaluateChallenge(input: ChallengeInput): ChallengeEvaluation {
       limit: rules.maxLoss.limitPct,
       usage,
       unit: "percent",
+      left: usage >= 1 ? 0 : leftUntil(base - (rules.maxLoss.limitPct / 100) * startBalance),
       ...(type === "trailing-eod-balance" && input.peakDayStartBalance?.approximate ? { approximate: true } : {}),
     });
   }
