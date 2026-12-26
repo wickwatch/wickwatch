@@ -4,6 +4,8 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.16.0 – 2026-12-26
+
 ### Added
 - **Open risk** on the overview: what the open positions stand to lose if every stop loss is hit, per account next to what is left until its loss limits, and per market across accounts. In the API as `GET /exposure`, over MCP as `get_exposure`; loss limits of a challenge have `left`.
 - **Markets** under Accounts: which symbols are the same market, as brokers name them differently (`US30`, `US30.cash`). The open risk adds them up. In the API as `GET` and `PUT /markets`.
