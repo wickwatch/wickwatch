@@ -167,6 +167,20 @@ describe("OverviewView", () => {
     wrapper.unmount();
   });
 
+  it("says in the alert how much is lost at the stops and how much is left", async () => {
+    const params = { rule: "dailyLoss", risk: 1500.5, left: 1200, currency: "USD", approximate: "true" };
+    const alerts = [{ level: "warning", code: "account_open_risk", subject: "1111111", params }];
+    const respond = fetchMock.getMockImplementation() as (input: URL) => Promise<Response>;
+    fetchMock.mockImplementation((input: URL) =>
+      input.pathname.endsWith("/overview") ? json({ ...overview, alerts }) : respond(input),
+    );
+    const wrapper = await render();
+    expect(wrapper.text()).toContain(
+      "Account 1111111: if every stop loss is hit, 1,500.50 USD is lost, but only ≈ 1,200.00 USD is left until the Daily loss limit",
+    );
+    wrapper.unmount();
+  });
+
   it("shows the open risk by account next to its limits, and by market with its positions", async () => {
     const wrapper = await render();
     const section = wrapper.get("[aria-labelledby=exposure-title]");

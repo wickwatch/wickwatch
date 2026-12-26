@@ -2,7 +2,7 @@ import type { AdapterErrorCode } from "./errors";
 import { createAttributor, type AttributionOverrides, type Attributor, type TradeItem } from "./attribution";
 import { readLabels } from "./labels";
 import { mayTrade } from "./operations";
-import { withPositionR, withRisk } from "./risk";
+import { openRisk, withPositionR, withRisk } from "./risk";
 import type {
   AccountDeal,
   AccountDetail,
@@ -335,6 +335,21 @@ function alerts(
     if (inactive && !breached) {
       const params = { days: inactive.value, limit: inactive.limit };
       result.push({ level: "warning", code: "challenge_inactive", subject: account.number, params });
+    }
+    // A breached one has nothing left to lose.
+    if (account.data && !breached) {
+      const { risk, limits } = openRisk(account.data.positions, challenge);
+      const [nearest] = limits.filter((l) => l.exceeded).sort((a, b) => a.left - b.left);
+      if (nearest) {
+        const params = {
+          rule: nearest.rule,
+          risk,
+          left: nearest.left,
+          ...(account.currency ? { currency: account.currency } : {}),
+          ...(nearest.approximate ? { approximate: "true" } : {}),
+        };
+        result.push({ level: "warning", code: "account_open_risk", subject: account.number, params });
+      }
     }
     if (breached) {
       result.push({

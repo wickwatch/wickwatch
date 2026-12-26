@@ -1,6 +1,6 @@
 # Exposure across accounts
 
-Status: steps 1 and 2 built (open risk by account and market, `get_exposure`); the alert is not.
+Status: built.
 
 ## Goal
 

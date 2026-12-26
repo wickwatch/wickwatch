@@ -1,4 +1,14 @@
-import type { Deal, Position, Side, TradeDeal, TradePosition } from "./schemas";
+import { groupBy } from "./group-by";
+import type {
+  ChallengeEvaluation,
+  Deal,
+  ExposureAccount,
+  ExposurePosition,
+  Position,
+  Side,
+  TradeDeal,
+  TradePosition,
+} from "./schemas";
 import { dealResult, positionGross, round2 } from "./money";
 
 /**
@@ -41,6 +51,58 @@ function stopRisk(side: Side, entry: number, initialStop: number, price: number,
   const perUnit = Math.abs(gross / move);
   const stopDistance = (entry - initialStop) * (side === "buy" ? 1 : -1);
   return stopDistance > 0 ? round2(stopDistance * perUnit) : undefined;
+}
+
+/** A P&L is reported in cents: from this one on, a price move is valued to within 5 %. */
+const MIN_GROSS = 0.1;
+
+/**
+ * What one lot of each symbol gains or loses per price unit, in the account currency, from the P&L of the account's own
+ * positions, so no contract sizes or exchange rates are needed. The largest P&L of a symbol is the most exact.
+ */
+function lotValues(positions: Position[]): Map<string, number> {
+  const values = new Map<string, number>();
+  for (const [symbol, own] of groupBy(positions, (p) => p.symbol)) {
+    const [best] = own
+      .map((p) => ({ gross: Math.abs(positionGross(p)), move: Math.abs((p.price ?? p.entry) - p.entry), p }))
+      .filter(({ gross, move }) => gross >= MIN_GROSS && move > 0)
+      .sort((a, b) => b.gross - a.gross);
+    if (best) values.set(symbol, best.gross / best.move / best.p.volume);
+  }
+  return values;
+}
+
+/** What a position loses from its current price to its current stop; nothing if the price is beyond it already. */
+function riskToStop(position: Position, lotValue: number | undefined): PositionOpenRisk {
+  const { price, sl, side, volume } = position;
+  if (sl === undefined) return { unknown: "stop" };
+  if (price === undefined || lotValue === undefined) return { unknown: "value" };
+  return { risk: round2(Math.max(0, (price - sl) * (side === "buy" ? 1 : -1)) * lotValue * volume) };
+}
+
+type PositionOpenRisk = Partial<Pick<ExposurePosition, "risk" | "unknown">>;
+
+/** What an account's open positions stand to lose at their current stops, next to what its challenge leaves. */
+export interface OpenRisk {
+  /** Of each position, in their order. */
+  positions: PositionOpenRisk[];
+  /** The sum of those that are known. */
+  risk: number;
+  limits: ExposureAccount["limits"];
+}
+
+/** `positions`: all of the account, as they value each other's price moves. */
+export function openRisk(positions: Position[], challenge?: ChallengeEvaluation): OpenRisk {
+  const values = lotValues(positions);
+  const risks = positions.map((p) => riskToStop(p, values.get(p.symbol)));
+  const risk = round2(risks.reduce((sum, p) => sum + (p.risk ?? 0), 0));
+  return {
+    positions: risks,
+    risk,
+    limits: (challenge?.rules ?? []).flatMap(({ id, left, approximate }) =>
+      left === undefined ? [] : [{ rule: id, left, exceeded: risk > left, ...(approximate ? { approximate } : {}) }],
+    ),
+  };
 }
 
 /** The result including costs in multiples of the risk, e.g. -1 when the initial stop was hit. */

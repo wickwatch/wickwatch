@@ -22,7 +22,7 @@ The core only knows these interfaces. Adapters translate to and from a concrete 
 | `market-hours.ts` | `marketState()`: open or closed by the weekly sessions, and when that changes next; `openTimeBetween()`: how long it was open in a time range; `sessionsToUtc()` for adapters |
 | `schedule.ts` | `pauseWindows()`: the pauses that schedules (weekend, holidays, one-off, news) make in a time range (pure) |
 | `holidays.ts` | Holiday calendars: `nextHolidays()`, `orderedDays()`, `mergeDays()` (new days from a file, the user's changes stay), `parseIcs()` |
-| `risk.ts` | `dealRisk()`, `dealR()`, `withRisk()`: risk in money and % and the result in R from `entryPrice` and `initialStopLoss`; `positionRisk()`, `withPositionR()`: the same for open positions at their current price |
+| `risk.ts` | `dealRisk()`, `dealR()`, `withRisk()`: risk in money and % and the result in R from `entryPrice` and `initialStopLoss`; `positionRisk()`, `withPositionR()`: the same for open positions at their current price; `openRisk()`: what an account's open positions lose at their current stops, against its loss limits |
 | `stats.ts` | `dealStats()`: key figures of a list of deals (win rate, profit factor, average and total R …) |
 | `statistics.ts` | `buildStatistics()`: key figures of closed deals per bot, instance, symbol, account, side, month of the closing, weekday and hour of the opening (also crossed, as a heatmap) and journal tag, filtered by any of them, money per currency (pure); `filterDeals()`: the deals that match such filters; `botKey()`, `maxDrawdown()`, `longestStreaks()` |
 | `deals-csv.ts` | `dealsCsv()`: closed deals as a CSV file, times in a time zone, with a decimal point or comma (pure) |

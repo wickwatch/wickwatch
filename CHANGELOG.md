@@ -7,6 +7,7 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 ### Added
 - **Open risk** on the overview: what the open positions stand to lose if every stop loss is hit, per account next to what is left until its loss limits, and per market across accounts. In the API as `GET /exposure`, over MCP as `get_exposure`; loss limits of a challenge have `left`.
 - **Markets** under Accounts: which symbols are the same market, as brokers name them differently (`US30`, `US30.cash`). The open risk adds them up. In the API as `GET` and `PUT /markets`.
+- **Alert for the open risk** (`account_open_risk`): an account with a challenge stands to lose more at its stops than is left until its daily or max loss limit. Also over the webhook; wickwatch closes nothing because of it.
 - **Journal** page: the closed trades of all accounts, newest first, with result, R, tags and note, and the filters of the statistics plus tag and note. **Show trades** in the statistics opens it with the current filters. In the API as `GET /trades`, in pages.
 - **Calendar** in the journal: net result, number of trades and notes per day of a month, to click a day and see its trades. In the API as `GET /journal/calendar`, and `day` in `GET /trades`.
 - **Tags in the statistics:** compare and filter closed trades by the tags of the journal. The CSV export has two more columns at the end, `tags` and `note`. In the API as `tag`.

@@ -437,6 +437,7 @@
       "instance_stop_failed": "The failed stop of {subject} is settled: it is down or was started again",
       "account_error": "Account {subject} is reachable again",
       "challenge_limit": "Account {subject}: {rule} is below the warning level again",
+      "account_open_risk": "Account {subject}: the known open risk is no longer higher than what is left until the loss limits",
       "challenge_inactive": "Account {subject} has traded again",
       "host_clock": "Server clock is in sync again",
       "holiday_calendar_ending": "The holiday calendar {subject} has days for {year} or is no longer used by a schedule"
@@ -463,6 +464,7 @@
     "account_error": "Account {subject} not reachable: {reason}",
     "challenge_breached": "Account {subject}: challenge rule breached – {rule}",
     "challenge_limit": "Account {subject}: {used} % of the {rule} limit used",
+    "account_open_risk": "Account {subject}: if every stop loss is hit, {risk} is lost, but only {left} is left until the {rule} limit",
     "challenge_inactive": "Account {subject}: no trade for {days} days – the firm closes the account after {limit} days without one",
     "challenge_passed": "Account {subject}: challenge goals reached",
     "attribution_ambiguous": "Account {subject}: trades on {symbol} cannot be attributed – {instances} share the symbol and one uses account-symbol",

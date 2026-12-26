@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { Alert } from "@wickwatch/core";
 import { useI18n } from "vue-i18n";
-import { formatDateTime } from "../format";
+import { formatDateTime, formatNumber } from "../format";
 import AppBanner from "./AppBanner.vue";
 
 defineProps<{ alerts: Alert[] }>();
 const { t, locale } = useI18n();
 const TONES = { error: "negative", warning: "warning", info: "positive" } as const;
 
+const amount = ({ params }: Alert, key: "risk" | "left") =>
+  `${formatNumber(locale.value, Number(params[key]))} ${params["currency"] ?? ""}`.trim();
 const message = (alert: Alert) =>
   t(`alert.${alert.code}`, {
     ...alert.params,
@@ -18,6 +20,12 @@ const message = (alert: Alert) =>
       ? { since: formatDateTime(locale.value, String(alert.params["since"])) }
       : {}),
     ...(alert.params["last"] !== undefined ? { last: formatDateTime(locale.value, String(alert.params["last"])) } : {}),
+    ...(alert.code === "account_open_risk"
+      ? {
+          risk: amount(alert, "risk"),
+          left: `${alert.params["approximate"] ? "≈ " : ""}${amount(alert, "left")}`,
+        }
+      : {}),
   });
 </script>
 
