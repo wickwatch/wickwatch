@@ -19,4 +19,5 @@ export * from "./platform";
 export * from "./algo-update";
 export * from "./statistics";
 export * from "./journal";
+export * from "./market";
 export * from "./trade";

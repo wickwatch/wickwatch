@@ -24,6 +24,7 @@ import { managedInstanceRoutes } from "./routes/managed-instances";
 import { platformRoutes } from "./routes/platform";
 import { pauseRoutes } from "./routes/pause";
 import { journalRoutes } from "./routes/journal";
+import { marketRoutes } from "./routes/markets";
 import { mcpRoutes } from "./routes/mcp";
 import { overviewRoutes } from "./routes/overview";
 import { parameterTemplateRoutes } from "./routes/parameter-templates";
@@ -242,6 +243,7 @@ export async function buildApp({
     pause,
   };
   await app.register(journalRoutes, { db, accounts, prefix: api });
+  await app.register(marketRoutes, { db, accounts, prefix: api });
   await app.register(statisticsRoutes, { ...statistics, prefix: api });
   await app.register(credentialRoutes, { db, cipher, adapters, prefix: api });
   await app.register(accountRoutes, {

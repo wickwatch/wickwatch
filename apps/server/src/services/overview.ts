@@ -39,6 +39,7 @@ import { pauseOf } from "./schedules";
 import { guardTripToday } from "./loss-guard";
 import type { MarketHoursCache } from "./market-hours";
 import { logRuleEvents } from "./log-rules";
+import { readMarketOf } from "./markets";
 import { loadOverrides, loadRemembered, rememberOwners } from "./overrides";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -206,7 +207,8 @@ export class OverviewLoader {
 
   /** What the open positions stand to lose, from the same data as the overview. */
   async exposure(now = new Date()): Promise<Exposure> {
-    return buildExposure((await this.input(now)).input);
+    const [{ input }, marketOf] = await Promise.all([this.input(now), readMarketOf(this.options.db)]);
+    return buildExposure(input, marketOf);
   }
 
   /**

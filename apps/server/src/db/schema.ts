@@ -404,6 +404,12 @@ export interface InstanceAlgosTable {
   since: string;
 }
 
+/** The market a symbol belongs to; symbols without one have no row. */
+export interface MarketSymbolsTable {
+  symbol: string;
+  market: string;
+}
+
 export interface Database {
   users: UsersTable;
   credentials: CredentialsTable;
@@ -437,4 +443,5 @@ export interface Database {
   news_events: NewsEventsTable;
   log_rule_actions: LogRuleActionsTable;
   settings: SettingsTable;
+  market_symbols: MarketSymbolsTable;
 }
