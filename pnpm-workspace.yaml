@@ -11,8 +11,9 @@ catalog:
 overrides:
   "@fastify/swagger-ui>@fastify/static": ^11.0.0
   "postcss-html>htmlparser2": ^12.0.0
-  "js-beautify>glob": ^14.0.9
-  "editorconfig>minimatch": ^11.0.22
+  "@fastify/static>glob": ^15.0.14
+  "js-beautify>glob": ^15.0.14
+  "editorconfig>minimatch": ^11.0.25
 
 allowBuilds:
   # Ships prebuilt binaries; building from source is not needed.
