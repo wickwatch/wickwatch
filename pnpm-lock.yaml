@@ -331,8 +331,8 @@ importers:
         specifier: ^6.0.1
         version: 6.0.1
       '@fontsource/space-grotesk':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.1
+        version: 6.0.1
       lightweight-charts:
         specifier: ^5.4.0
         version: 5.4.0
@@ -815,8 +815,8 @@ packages:
   '@fontsource/ibm-plex-sans@6.0.1':
     resolution: {integrity: sha512-wTPzf1m8ZlElMjLSAC3MC7pG/uc08PmPVh7GOzvPD7JnzCbquYXCs+UBBN5eFHd603awNg5doO+W9ketYUh6pQ==}
 
-  '@fontsource/space-grotesk@5.3.1':
-    resolution: {integrity: sha512-z5zh+8Ik923J2wJy51NxiDVcGEV5PAkYCXKJ4PMle6m6A6p4nIYKdTcN+MWxxRvsQG25/8Cg3FzY7gn0V9Xsnw==}
+  '@fontsource/space-grotesk@6.0.1':
+    resolution: {integrity: sha512-wnAy4EByT3+hvfRbGhoFWUJqwiypadw+KqMK6OBS/qz+NhKRYKG5zIiEzCHrCsADFgDN9tQuk75Y9CB0Pqws1A==}
 
   '@grpc/grpc-js@1.14.5':
     resolution: {integrity: sha512-7VZM+SVdEcUUqSQeNI3zM8Qs/BhQKZndPo2h5VkYkAM8Iz0wJIa8mKV5ekQGqG8UUsnkQ0NMxIxwkIHYvj0qOw==}
@@ -2986,7 +2986,7 @@ snapshots:
 
   '@fontsource/ibm-plex-sans@6.0.1': {}
 
-  '@fontsource/space-grotesk@5.3.1': {}
+  '@fontsource/space-grotesk@6.0.1': {}
 
   '@grpc/grpc-js@1.14.5':
     dependencies:
