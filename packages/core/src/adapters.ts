@@ -202,7 +202,10 @@ export interface BrokerAdapter {
     from: IsoTime,
     to: IsoTime,
   ): Promise<Candle[]>;
-  /** How long a bar of a period is, in seconds; undefined for one not based on time (ticks, renko, Heikin-Ashi). */
+  /**
+   * How long a bar of a period is, in seconds; undefined for one not based on time (ticks, renko, Heikin-Ashi). A
+   * calendar month is 30 days (2,592,000).
+   */
   periodSeconds?(period: string): number | undefined;
   /** Releases long-lived resources (sessions, processes) on shutdown. */
   dispose?(): Promise<void>;
