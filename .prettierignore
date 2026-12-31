@@ -5,3 +5,5 @@ docs/
 assets/
 design/tokens.css
 LICENSE
+# Local worktrees of Claude Code
+.claude/

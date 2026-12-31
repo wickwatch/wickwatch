@@ -98,7 +98,7 @@ export class DemoBrokerAdapter implements BrokerAdapter {
     return PERIOD_SECONDS[period];
   }
 
-  /** Bars of the demo price curve; the bar still open is left out, as brokers do. */
+  /** Bars of the demo price curve; the bar still open is left out, as some brokers do. */
   async candles(
     c: Credentials,
     account: string,

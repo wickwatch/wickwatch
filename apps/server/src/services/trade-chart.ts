@@ -121,8 +121,8 @@ export function openBar(parts: readonly Candle[], last: number, ms: number): Can
 
 export interface CandleCache {
   /**
-   * Candles of the account's symbol in the window; the same window is asked of the broker once while kept. Brokers
-   * give closed bars only: a window reaching the bar still open gets it built from a shorter period.
+   * Candles of the account's symbol in the window; the same window is asked of the broker once while kept. Some
+   * brokers give closed bars only: a window reaching the bar still open then gets it built from a shorter period.
    */
   get(account: AccountEntry, symbol: string, window: ChartWindow): Promise<Candle[]>;
 }
@@ -137,16 +137,18 @@ export function createCandleCache(broker: Pick<ChartBroker, "candles" | "timed">
 
   async function load(account: AccountEntry, symbol: string, { period, ms, from, to }: ChartWindow, at: number) {
     const c = await account.credentials();
-    const closed = await broker.candles(c, account.number, symbol, period, iso(from), iso(to));
+    const bars = await broker.candles(c, account.number, symbol, period, iso(from), iso(to));
     const part = partPeriod(broker.timed, ms);
-    const last = closed.at(-1);
-    if (to + ms <= at || !part || !last) return closed;
+    const last = bars.at(-1);
+    if (to + ms <= at || !part || !last) return bars;
     const lastStart = Date.parse(last.time);
+    // The broker gave the bar still open itself: nothing to build.
+    if (lastStart + ms > at) return bars;
     // The bar still open began after the last closed one and less than a bar ago.
     const since = Math.max(lastStart + ms, at - ms);
     const parts = await broker.candles(c, account.number, symbol, part.period, iso(since), iso(at));
     const open = openBar(parts, lastStart, ms);
-    return open ? [...closed, open] : closed;
+    return open ? [...bars, open] : bars;
   }
 
   return {
