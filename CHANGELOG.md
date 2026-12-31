@@ -4,6 +4,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+### Fixed
+- The chart of an open position showed "Invalid input" when the broker already gives the bar still open, as seen with cTrader CLI 5.12.1.
+
 ## 0.16.0 – 2026-12-26
 
 ### Added

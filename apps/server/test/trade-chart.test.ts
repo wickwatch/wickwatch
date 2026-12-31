@@ -133,6 +133,23 @@ describe("createCandleCache", () => {
     expect(candles).toHaveBeenCalledTimes(4);
   });
 
+  it("takes the bar still open from a broker that gives it, without asking for bars from the future", async () => {
+    const clock = at("2026-10-16T10:12:30.000Z");
+    const bars = ["2026-10-16T10:05:00.000Z", "2026-10-16T10:10:00.000Z"].map((time) => ({ ...candle, time }));
+    const candles = vi.fn((_c, _a, _s, _period, from: string, to: string) =>
+      from > to ? Promise.reject(new Error("range backwards")) : Promise.resolve(bars),
+    );
+    const cache = createCandleCache({ candles, timed: TIMED }, () => clock);
+    const live = {
+      period: "M5",
+      ms: 5 * MINUTE,
+      from: at("2026-10-16T10:05:00.000Z"),
+      to: at("2026-10-16T10:10:00.000Z"),
+    };
+    expect(await cache.get(account, "GER40", live)).toEqual(bars);
+    expect(candles).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps a window of closed bars and asks no shorter period for it", async () => {
     const candles = vi.fn().mockResolvedValue([candle]);
     const cache = createCandleCache({ candles, timed: TIMED }, later);

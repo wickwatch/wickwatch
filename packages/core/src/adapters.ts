@@ -191,8 +191,8 @@ export interface BrokerAdapter {
    */
   marketHours?(c: Credentials, account: string, symbol: string): Promise<MarketHours>;
   /**
-   * Closed bars of a symbol in a period, oldest first, those opening from `from` to `to`. Missing when the broker
-   * cannot tell; then `periodSeconds` is missing too. A chart needs `periods()` as well: the periods it can use. Asked only when a chart is opened, never on a hot path.
+   * Bars of a symbol in a period, oldest first, those opening from `from` to `to`; the bar still open may be left
+   * out. Missing when the broker cannot tell; then `periodSeconds` is missing too. A chart needs `periods()` as well: the periods it can use. Asked only when a chart is opened, never on a hot path.
    */
   candles?(
     c: Credentials,
