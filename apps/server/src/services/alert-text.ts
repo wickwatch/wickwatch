@@ -8,7 +8,7 @@ import type { Locale } from "../config";
 const MESSAGES: Record<Locale, unknown> = { en, de };
 
 function lookup(locale: Locale, key: string): string | undefined {
-  let node: unknown = MESSAGES[locale];
+  let node = MESSAGES[locale];
   for (const part of key.split(".")) {
     node = typeof node === "object" && node !== null ? (node as Record<string, unknown>)[part] : undefined;
   }

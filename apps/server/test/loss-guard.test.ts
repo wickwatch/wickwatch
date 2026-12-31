@@ -1,3 +1,4 @@
+import type { FastifyBaseLogger } from "fastify";
 import { readLabels, type ChallengeProfile } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbAccountDirectory } from "../src/accounts";
@@ -8,7 +9,7 @@ import { LossGuardService } from "../src/services/loss-guard";
 import { OverviewLoader } from "../src/services/overview";
 import { startApp, type TestApp } from "./helpers";
 
-const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never;
+const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as FastifyBaseLogger;
 const NOW = new Date("2026-09-25T12:00:00Z");
 
 let t: TestApp;

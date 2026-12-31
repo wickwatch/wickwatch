@@ -1,7 +1,8 @@
+import type { FastifyBaseLogger } from "fastify";
 import { describe, expect, it, vi } from "vitest";
 import { postJson, telegramHtml } from "../src/services/webhook";
 
-const log = { warn: vi.fn() } as never;
+const log = { warn: vi.fn() } as unknown as FastifyBaseLogger;
 
 describe("telegramHtml", () => {
   it("escapes the text, so a bot's log line or a name cannot break the message", () => {

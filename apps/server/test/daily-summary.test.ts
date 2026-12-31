@@ -1,9 +1,10 @@
+import type { FastifyBaseLogger } from "fastify";
 import type { Overview } from "@wickwatch/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DailySummary, localClock, type SummaryEvent } from "../src/services/daily-summary";
 import { startApp, type TestApp } from "./helpers";
 
-const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never;
+const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as FastifyBaseLogger;
 
 const overview: Overview = {
   time: "2026-09-30T19:30:00.000Z",
