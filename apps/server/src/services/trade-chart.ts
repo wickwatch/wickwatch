@@ -15,6 +15,9 @@ const CLOSED_TTL_MS = 6 * 60 * 60 * 1000;
 const LIVE_TTL_MS = 30_000;
 /** The bar still open is built from at most this many bars of a shorter period; it lags behind by one of them. */
 const MAX_PARTS = 300;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** How `periodSeconds` gives a month. */
+const MONTH_MS = 30 * DAY_MS;
 
 /** A period based on time and the length of its bars, in milliseconds. */
 export interface TimedPeriod {
@@ -100,15 +103,31 @@ export function partPeriod(timed: readonly TimedPeriod[], ms: number): TimedPeri
 }
 
 /**
+ * When the bar after the one opened at `start` opens. A period of 30 days is a calendar month (`periodSeconds`): its
+ * bars open around the first of a month, up to a day off it where the broker's session boundary is not midnight UTC.
+ */
+function nextOpening(start: number, ms: number): number {
+  if (ms !== MONTH_MS) return start + ms;
+  // Half a month on is in the bar's month, also when it opened on the evening before the first.
+  const middle = new Date(start + 15 * DAY_MS);
+  const first = (months: number) => Date.UTC(middle.getUTCFullYear(), middle.getUTCMonth() + months, 1);
+  const offset = start - first(0);
+  // Further off: the month began on days without trading, which says nothing about the next one.
+  return first(1) + (Math.abs(offset) < DAY_MS ? offset : 0);
+}
+
+/**
  * The bar still open, from the bars of a shorter period since the last closed one (`last`, its opening in ms): the
- * bar the newest part falls in, counted from `last` in steps of `ms` (bars of a day may open at the broker's session
- * boundary, not at midnight). Undefined without parts after the last closed bar.
+ * bar the newest part falls in, counted from `last` in steps of the period (bars of a day may open at the broker's
+ * session boundary, not at midnight). Undefined without parts after the last closed bar.
  */
 export function openBar(parts: readonly Candle[], last: number, ms: number): Candle | undefined {
   const newest = parts.at(-1);
   if (!newest) return undefined;
-  const start = last + Math.floor((Date.parse(newest.time) - last) / ms) * ms;
-  if (start <= last) return undefined;
+  const time = Date.parse(newest.time);
+  let start = last;
+  for (let next = nextOpening(start, ms); next <= time; next = nextOpening(start, ms)) start = next;
+  if (start === last) return undefined;
   const inBar = parts.filter((p) => Date.parse(p.time) >= start);
   return {
     time: new Date(start).toISOString(),
@@ -142,10 +161,11 @@ export function createCandleCache(broker: Pick<ChartBroker, "candles" | "timed">
     const last = bars.at(-1);
     if (to + ms <= at || !part || !last) return bars;
     const lastStart = Date.parse(last.time);
+    const next = nextOpening(lastStart, ms);
     // The broker gave the bar still open itself: nothing to build.
-    if (lastStart + ms > at) return bars;
+    if (next > at) return bars;
     // The bar still open began after the last closed one and less than a bar ago.
-    const since = Math.max(lastStart + ms, at - ms);
+    const since = Math.max(next, at - (ms === MONTH_MS ? 31 * DAY_MS : ms));
     const parts = await broker.candles(c, account.number, symbol, part.period, iso(since), iso(at));
     const open = openBar(parts, lastStart, ms);
     return open ? [...bars, open] : bars;

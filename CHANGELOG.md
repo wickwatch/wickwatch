@@ -6,6 +6,7 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ### Fixed
 - The chart of an open position showed "Invalid input" when the broker already gives the bar still open, as cTrader CLI 5.12.1 seems to do.
+- Charts with monthly bars showed an extra bar on the 31st, and none for March on its first two days: a month counted as 30 days.
 
 ## 0.16.0 – 2026-12-26
 

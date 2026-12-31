@@ -150,6 +150,35 @@ describe("createCandleCache", () => {
     expect(candles).toHaveBeenCalledTimes(1);
   });
 
+  it("counts the bars of a month by the calendar", async () => {
+    const DAY = 24 * HOUR;
+    const timed = timedPeriods(["H4", "Month"], (p) => (p === "Month" ? 30 * 86_400 : seconds(p)));
+    const load = async (now: string, last: string, newest: string) => {
+      const month = { ...candle, time: last };
+      const candles = vi.fn((_c, _a, _s, period: string) =>
+        Promise.resolve([period === "Month" ? month : { ...candle, time: newest }]),
+      );
+      const cache = createCandleCache({ candles, timed }, () => at(now));
+      const window = { period: "Month", ms: 30 * DAY, from: 0, to: Math.floor(at(now) / (30 * DAY)) * 30 * DAY };
+      return (await cache.get(account, "GER40", window)).map((c) => c.time);
+    };
+    const december = "2026-12-01T00:00:00.000Z";
+    // Day 31: the bar of December is still open, no second one.
+    expect(await load("2026-12-31T12:00:00.000Z", december, "2026-12-31T08:00:00.000Z")).toEqual([december]);
+    // 1 March: February with its 28 days is over.
+    expect(await load("2026-03-01T12:00:00.000Z", "2026-02-01T00:00:00.000Z", "2026-03-01T08:00:00.000Z")).toEqual([
+      "2026-02-01T00:00:00.000Z",
+      "2026-03-01T00:00:00.000Z",
+    ]);
+    // Bars that open at the broker's session boundary, on the evening before.
+    const evening = "2026-11-30T22:00:00.000Z";
+    expect(await load("2026-12-31T12:00:00.000Z", evening, "2026-12-31T08:00:00.000Z")).toEqual([evening]);
+    expect(await load("2026-12-31T23:00:00.000Z", evening, "2026-12-31T22:00:00.000Z")).toEqual([
+      evening,
+      "2026-12-31T22:00:00.000Z",
+    ]);
+  });
+
   it("keeps a window of closed bars and asks no shorter period for it", async () => {
     const candles = vi.fn().mockResolvedValue([candle]);
     const cache = createCandleCache({ candles, timed: TIMED }, later);
