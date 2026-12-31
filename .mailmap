@@ -1,3 +1,5 @@
 # GitHub writes web commits (e.g. squash merges) with the noreply address; both are the same person.
 # Matched by address only: the name on GitHub may differ (e.g. "Martin M.").
 Martin Mohr <mohrwurm@gmail.com> <104555737+mmohrx@users.noreply.github.com>
+# A squash merge with the author's own address also carries the name on GitHub.
+Martin Mohr <mohrwurm@gmail.com> <mohrwurm@gmail.com>
