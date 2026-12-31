@@ -1,3 +1,4 @@
+import type { FastifyBaseLogger } from "fastify";
 import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +13,7 @@ import { seedDemoChallenges } from "../src/demo-seed";
 import { AccountPoller } from "../src/services/poller";
 import { loginAs, startApp, type TestApp } from "./helpers";
 
-const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never;
+const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as FastifyBaseLogger;
 
 const profile: ChallengeProfile = {
   name: "Prop A – Phase 1",

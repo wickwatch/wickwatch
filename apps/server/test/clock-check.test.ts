@@ -1,3 +1,4 @@
+import type { FastifyBaseLogger } from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ClockCheck,
@@ -7,7 +8,7 @@ import {
   resetClockReading,
 } from "../src/services/clock-check";
 
-const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never;
+const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as FastifyBaseLogger;
 afterEach(() => {
   resetClockReading();
 });

@@ -20,7 +20,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "typebox": "^1.4.10"
+    "typebox": "1.4.10"
   },
   "peerDependencies": {
     "vitest": "^5.0.0"
