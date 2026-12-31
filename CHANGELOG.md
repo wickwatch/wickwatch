@@ -4,9 +4,17 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+## 0.16.1 – 2026-12-31
+
 ### Fixed
 - The chart of an open position showed "Invalid input" when the broker already gives the bar still open, as cTrader CLI 5.12.1 seems to do.
 - Charts with monthly bars showed an extra bar on the 31st, and none for March on its first two days: a month counted as 30 days.
+
+### Security
+- Transitive dependencies with known vulnerabilities updated: glob, minimatch and @grpc/grpc-js.
+
+### Changed
+- Dependencies updated: fastify 5.12.10, vue-i18n 11.7.3, vue-router 5.7.7, kysely 0.29.10, the @fontsource fonts 6.0.1, other fastify plugins, and the dev tooling.
 
 ## 0.16.0 – 2026-12-26
 
