@@ -21,8 +21,10 @@ wickwatch starts with a **demo adapter**: fake accounts, instances, positions an
 With Docker:
 
 ```sh
-docker run --rm -p 3000:3000 -e MASTER_KEY="$(openssl rand -base64 32)" -v wickwatch-data:/app/data ghcr.io/wickwatch/wickwatch:0.16.1
+docker run --rm -p 127.0.0.1:3000:3000 -e MASTER_KEY="$(openssl rand -base64 32)" ghcr.io/wickwatch/wickwatch:0.16.1
 ```
+
+It listens on this machine only and keeps nothing: every run starts fresh with a new key. On a server, first run `ssh -L 3000:localhost:3000 user@server` on your own computer.
 
 To build the image yourself instead: `docker build -t wickwatch .` and run `wickwatch` in place of the image name.
 
