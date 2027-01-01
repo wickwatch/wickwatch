@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LogLine } from "@wickwatch/core";
+import { marketState, type LogLine } from "@wickwatch/core";
 import { createDemoAdapters } from "../src";
 
 const now = () => new Date("2026-09-25T12:00:00.000Z");
@@ -50,6 +50,19 @@ describe("demo adapter", () => {
     const { deals } = await snapshot(1);
     expect(deals.length).toBeGreaterThan(0);
     expect(new Set(deals.map((d) => d.label))).toEqual(new Set(["alpha-ger40-a", "beta-nas100-a"]));
+  });
+
+  it("trades only while the market is open", async () => {
+    // A Sunday morning: the market has been closed since Friday evening.
+    const { broker } = createDemoAdapters({ now: () => new Date("2026-09-27T09:30:00.000Z") });
+    const hours = await broker.marketHours(c, "1111111", "GER40");
+    const deals = await broker.deals(c, "1111111", "2026-07-01T00:00:00.000Z", "2026-09-27T09:30:00.000Z");
+    const positions = await broker.positions(c, "1111111");
+    expect(deals.length).toBeGreaterThan(50);
+    expect(positions.length).toBeGreaterThan(0);
+    const times = [...deals.flatMap((d) => [d.openedAt!, d.time]), ...positions.map((p) => p.openedAt)];
+    expect(times.filter((t) => !marketState(hours, new Date(t)).open)).toEqual([]);
+    expect(deals.filter((d) => d.openedAt! > d.time)).toEqual([]);
   });
 
   it("parses setup lines and reports login failures in logs", async () => {

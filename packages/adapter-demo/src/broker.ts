@@ -1,6 +1,8 @@
 import {
   AdapterError,
   dealResult,
+  marketOpenSince,
+  marketState,
   toIsoTime,
   type AccountStats,
   type AlgoMetadata,
@@ -30,6 +32,11 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const MAX_DEAL_RANGE_MS = 400 * DAY_MS;
 const HISTORY_DAYS = 30;
+/** Index and metal CFD hours of a typical broker: Sun 22:00 – Fri 21:00 UTC with a daily break at 21:00. */
+const MARKET_HOURS: MarketHours = {
+  alwaysOpen: false,
+  sessions: [0, 1, 2, 3, 4].map((day) => ({ start: (day * 24 + 22) * 3600, end: ((day + 1) * 24 + 21) * 3600 })),
+};
 const LEVERAGE = 100;
 /** Commission of a round turn per lot, negative as a cost. */
 const COMMISSION_PER_LOT = -3;
@@ -147,19 +154,11 @@ export class DemoBrokerAdapter implements BrokerAdapter {
     return Object.keys(SYMBOLS);
   }
 
-  /** Index and metal CFD hours of a typical broker: Sun 22:00 – Fri 21:00 UTC with a daily break at 21:00. */
   async marketHours(c: Credentials, account: string, symbol: string): Promise<MarketHours> {
     authenticate(c);
     this.world.account(account);
     if (!Object.hasOwn(SYMBOLS, symbol)) throw new AdapterError("not_found", `Unknown symbol ${symbol}`);
-    const hour = 3600;
-    return {
-      alwaysOpen: false,
-      sessions: [0, 1, 2, 3, 4].map((day) => ({
-        start: day * 24 * hour + 22 * hour,
-        end: (day + 1) * 24 * hour + 21 * hour,
-      })),
-    };
+    return structuredClone(MARKET_HOURS);
   }
 
   async stats(c: Credentials, account: string): Promise<AccountStats> {
@@ -249,7 +248,10 @@ export class DemoBrokerAdapter implements BrokerAdapter {
       instance.positions.flatMap((seed, index): Position[] => {
         const id = numericId(this.world.seed, instance.name, "position", index);
         if (this.world.closedPositions.has(id)) return [];
-        const openedAt = new Date(Math.floor(now.getTime() / HOUR_MS) * HOUR_MS - seed.hoursAgo * HOUR_MS);
+        let opened = (Math.floor(now.getTime() / HOUR_MS) - seed.hoursAgo) * HOUR_MS;
+        // On a weekend or in the daily break, the position is from the last hour before the market closed.
+        while (!isOpen(opened)) opened -= HOUR_MS;
+        const openedAt = new Date(opened);
         const entry = this.world.price(instance.symbol, openedAt);
         const direction = seed.side === "buy" ? 1 : -1;
         const { contractSize } = this.world.symbol(instance.symbol);
@@ -305,7 +307,7 @@ export class DemoBrokerAdapter implements BrokerAdapter {
     );
   }
 
-  /** One closing deal per trade; roughly one trade per instance every 16 hours. */
+  /** One closing deal per trade; roughly one trade per instance every 16 hours the market is open. */
   private generateDeals(account: DemoAccount, from: number, to: number): Deal[] {
     const seed = this.world.seed;
     const deals: Deal[] = [];
@@ -316,7 +318,7 @@ export class DemoBrokerAdapter implements BrokerAdapter {
       for (const instance of instances) {
         if (random(seed, instance.name, "deal", slot) >= 0.06) continue;
         const time = slot * HOUR_MS + Math.floor(random(seed, instance.name, "time", slot) * HOUR_MS);
-        if (time < start || time > to) continue;
+        if (time < start || time > to || !isOpen(time)) continue;
         const pnl = round((random(seed, instance.name, "pnl", slot) - 0.42) * account.startBalance * 0.006, 2);
         const side = random(seed, instance.name, "side", slot) < 0.5 ? "buy" : "sell";
         const price = this.world.price(instance.symbol, new Date(time));
@@ -339,15 +341,25 @@ export class DemoBrokerAdapter implements BrokerAdapter {
           time: toIsoTime(new Date(time)),
           entryPrice,
           initialStopLoss,
-          // Held 1 to 20 hours, so some trades run over a day change.
-          openedAt: toIsoTime(
-            new Date(time - Math.floor((1 + random(seed, instance.name, "hold", slot) * 19) * HOUR_MS)),
-          ),
+          openedAt: toIsoTime(openingOf(time, random(seed, instance.name, "hold", slot))),
         });
       }
     }
     return deals.sort((a, b) => a.time.localeCompare(b.time));
   }
+}
+
+const isOpen = (time: number): boolean => marketState(MARKET_HOURS, new Date(time)).open;
+
+/**
+ * When a trade closed at `time` was opened: 1 to 20 hours before, so some run over a day change. If the market was
+ * closed then, some time since it last opened.
+ */
+function openingOf(time: number, share: number): Date {
+  const opened = time - Math.floor((1 + share * 19) * HOUR_MS);
+  if (isOpen(opened)) return new Date(opened);
+  const since = marketOpenSince(MARKET_HOURS, new Date(time))?.getTime() ?? time;
+  return new Date(since + Math.floor(share * (time - since)));
 }
 
 function authenticate(c: Credentials): void {

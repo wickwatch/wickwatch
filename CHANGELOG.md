@@ -4,6 +4,9 @@ All notable changes are listed here. The project follows [Semantic Versioning](h
 
 ## Unreleased
 
+### Fixed
+- The demo data had trades on weekends and in the daily break of the market. They are now within the trading hours the demo reports.
+
 ## 0.16.1 – 2026-12-31
 
 ### Fixed
