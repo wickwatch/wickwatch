@@ -55,7 +55,7 @@ describe("demo adapter", () => {
   it("trades only while the market is open", async () => {
     // A Sunday morning: the market has been closed since Friday evening.
     const { broker } = createDemoAdapters({ now: () => new Date("2026-09-27T09:30:00.000Z") });
-    const hours = await broker.marketHours!(c, "1111111", "GER40");
+    const hours = await broker.marketHours(c, "1111111", "GER40");
     const deals = await broker.deals(c, "1111111", "2026-07-01T00:00:00.000Z", "2026-09-27T09:30:00.000Z");
     const positions = await broker.positions(c, "1111111");
     expect(deals.length).toBeGreaterThan(50);
